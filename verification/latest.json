@@ -1,26 +1,26 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-27T21:16:26.674Z",
+  "generatedAt": "2026-11-28T20:01:45.531Z",
   "windowDays": 30,
   "cloudAudit": {
     "mode": "raw-nwp-nowcast",
-    "samples": 25,
-    "prospectiveSamples": 5,
-    "pendingProspective": 27,
-    "airportsCheckedNow": 9,
-    "layeredMaePct": 28.1,
-    "rawTotalMaePct": 31.4,
+    "samples": 29,
+    "prospectiveSamples": 6,
+    "pendingProspective": 12,
+    "airportsCheckedNow": 4,
+    "layeredMaePct": 25.6,
+    "rawTotalMaePct": 28.3,
     "persistenceMaePct": null,
     "falseClearRatePct": null
   },
   "geomagAudit": {
     "gfzHp30Bins30d": 1439,
-    "activeEvents30d": 57,
-    "stormEvents30d": 15,
-    "l1MatchedBins": 95,
-    "l1ActiveEvents": 0,
-    "l1RocAuc": null,
-    "smallSampleGuard": true
+    "activeEvents30d": 63,
+    "stormEvents30d": 16,
+    "l1MatchedBins": 141,
+    "l1ActiveEvents": 6,
+    "l1RocAuc": 0.898,
+    "smallSampleGuard": false
   },
   "sources": [
     "AviationWeather.gov & IEM Official Airport METAR Ceilometers (9 stations)",
