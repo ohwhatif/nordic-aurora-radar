@@ -1,25 +1,25 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-29T20:30:33.758Z",
+  "generatedAt": "2026-12-01T02:02:49.947Z",
   "windowDays": 30,
   "cloudAudit": {
     "mode": "raw-nwp-nowcast",
-    "samples": 38,
-    "prospectiveSamples": 7,
+    "samples": 47,
+    "prospectiveSamples": 8,
     "pendingProspective": 27,
     "airportsCheckedNow": 9,
-    "layeredMaePct": 30.4,
-    "rawTotalMaePct": 32.4,
+    "layeredMaePct": 30.1,
+    "rawTotalMaePct": 32.7,
     "persistenceMaePct": null,
-    "falseClearRatePct": null
+    "falseClearRatePct": 27.8
   },
   "geomagAudit": {
     "gfzHp30Bins30d": 1439,
-    "activeEvents30d": 68,
-    "stormEvents30d": 17,
-    "l1MatchedBins": 188,
+    "activeEvents30d": 53,
+    "stormEvents30d": 9,
+    "l1MatchedBins": 234,
     "l1ActiveEvents": 10,
-    "l1RocAuc": 0.843,
+    "l1RocAuc": 0.867,
     "smallSampleGuard": false
   },
   "sources": [
