@@ -4819,13 +4819,33 @@ export function summarizeCompass(dirResults, lang, opts = null) {
 }
 
 /** Decide whether real-time conditions warrant firing an aurora alert (including storm gaps & incoming CME) */
-export function shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal } = {}) {
-  if (!sc || sc.isTooBright) return { fire: false, reason: null };
-  const stormGapFire = !sc.outOfZone && sc.auroraScore >= 80 && sc.skyScore >= 20;
-  const substormFire = !sc.outOfZone && Boolean(goesSub?.active || fmiMag?.active) && sc.skyScore >= 25;
+export function shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal, sensitivity = 'standard' } = {}) {
+  if (!sc || sc.isTooBright || sc.outOfZone) return { fire: false, reason: null };
+  const mode = (sensitivity === 'sensitive' || sensitivity === 'strong') ? sensitivity : 'standard';
+  if (mode === 'sensitive') {
+    if (sc.total >= 20) return { fire: true, reason: 'score' };
+    if (sc.auroraScore >= 60 && sc.skyScore >= 20) return { fire: true, reason: 'storm-gap' };
+    if (Boolean(goesSub?.active || fmiMag?.active) && sc.skyScore >= 20) return { fire: true, reason: 'substorm' };
+    if (scNext && !scNext.outOfZone && !scNext.isTooBright && (scNext.total >= 25 || (bal?.shockActive && sc.skyScore >= 25))) {
+      return { fire: true, reason: 'incoming' };
+    }
+    return { fire: false, reason: null };
+  }
+  if (mode === 'strong') {
+    if (sc.total >= 65) return { fire: true, reason: 'score' };
+    if (sc.auroraScore >= 85 && sc.skyScore >= 30) return { fire: true, reason: 'storm-gap' };
+    const strongSub = Boolean((fmiMag?.active && fmiMag.level === 'high') || (goesSub?.active && (goesSub.jumpNt || 0) >= 35));
+    if (strongSub && sc.skyScore >= 35) return { fire: true, reason: 'substorm' };
+    if (scNext && !scNext.outOfZone && !scNext.isTooBright && scNext.total >= 65) {
+      return { fire: true, reason: 'incoming' };
+    }
+    return { fire: false, reason: null };
+  }
+  const stormGapFire = sc.auroraScore >= 80 && sc.skyScore >= 20;
+  const substormFire = Boolean(goesSub?.active || fmiMag?.active) && sc.skyScore >= 25;
   const nextCoupled = Boolean(scNext && !scNext.outOfZone && !scNext.isTooBright && ((scNext.auroraScore ?? 0) >= 40 || (scNext.total ?? 0) >= 35));
   const incomingFire = Boolean(scNext && !scNext.outOfZone && !scNext.isTooBright && (scNext.total >= 45 || (bal?.shockActive && sc.skyScore >= 30 && nextCoupled)));
-  if (!sc.outOfZone && sc.total >= 40) return { fire: true, reason: 'score' };
+  if (sc.total >= 40) return { fire: true, reason: 'score' };
   if (stormGapFire) return { fire: true, reason: 'storm-gap' };
   if (substormFire) return { fire: true, reason: 'substorm' };
   if (incomingFire) return { fire: true, reason: 'incoming' };

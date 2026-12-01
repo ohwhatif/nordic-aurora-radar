@@ -4133,3 +4133,41 @@ test('75. Hero Dual-Track Redesign, Sky Cam Long-Exposure Note & Restrained Veri
   assert.ok(verifJs.includes('less error than raw total'), 'verification-page.js must explain MAE delta in plain language');
 });
 
+test('76. Direction 3 Car/Cabin Standby Aurora HUD: 3-tier alert sensitivity, preference persistence, pure-OLED black CSS & SW v72', async () => {
+  const { loadAlertPrefs, saveAlertPrefs } = await import('../src/storage.js');
+  const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+
+  // (a) 3-tier sensitivity thresholds (sensitive >=20, standard >=40, strong >=65) + strict daylight gate
+  const sc22 = { total: 22, skyScore: 76, auroraScore: 28, isTooBright: false, outOfZone: null };
+  const sc50 = { total: 50, skyScore: 84, auroraScore: 60, isTooBright: false, outOfZone: null };
+  const sc72 = { total: 72, skyScore: 90, auroraScore: 85, isTooBright: false, outOfZone: null };
+  const scDay = { total: 0, skyScore: 90, auroraScore: 90, isTooBright: true, outOfZone: null };
+
+  assert.equal(api.shouldTriggerAuroraAlert({ sc: sc22, sensitivity: 'sensitive' }).fire, true, 'Sensitive mode must fire at index 22 (faint night-mode arc)');
+  assert.equal(api.shouldTriggerAuroraAlert({ sc: sc22, sensitivity: 'standard' }).fire, false, 'Standard mode must stay quiet at index 22');
+  assert.equal(api.shouldTriggerAuroraAlert({ sc: sc50, sensitivity: 'standard' }).fire, true, 'Standard mode must fire at index 50');
+  assert.equal(api.shouldTriggerAuroraAlert({ sc: sc50, sensitivity: 'strong' }).fire, false, 'Strong mode must stay quiet at index 50');
+  assert.equal(api.shouldTriggerAuroraAlert({ sc: sc72, sensitivity: 'strong' }).fire, true, 'Strong mode must fire at index 72');
+  assert.equal(api.shouldTriggerAuroraAlert({ sc: scDay, sensitivity: 'sensitive' }).fire, false, 'Daylight gate must never fire even in sensitive mode');
+
+  // (b) Persisted alert preferences with sanitization
+  const mem = new Map();
+  const mockStore = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+  assert.deepEqual(loadAlertPrefs(mockStore), { sensitivity: 'standard', muted: false, dim: false });
+  saveAlertPrefs({ sensitivity: 'sensitive', muted: true, dim: true }, mockStore);
+  assert.deepEqual(loadAlertPrefs(mockStore), { sensitivity: 'sensitive', muted: true, dim: true });
+  saveAlertPrefs({ sensitivity: 'bogus', muted: 0, dim: 1 }, mockStore);
+  assert.deepEqual(loadAlertPrefs(mockStore), { sensitivity: 'standard', muted: false, dim: true });
+
+  // (c) Defensively hidden #standbyHud DOM, pure OLED #000000 CSS, zero-blue-light red mode & SW v72
+  assert.ok(htmlSrc.includes('id="standbyHud"') && htmlSrc.includes('style="display:none;"') && htmlSrc.includes('id="standbyOpenBtn"'),
+    'index.html must include defensively hidden #standbyHud and #standbyOpenBtn');
+  assert.ok(cssSrc.includes('.standby-hud {') && cssSrc.includes('background: #000000;') && cssSrc.includes('body.red-mode .standby-hud'),
+    'styles.css must define pure #000000 OLED background and zero-blue-light red mode for .standby-hud');
+  const swVer76 = Number((swSrc.match(/aurora-radar-shell-v(\d+)/) || [])[1] || 0);
+  assert.ok(swVer76 >= 72, `sw.js CACHE_NAME must be >= aurora-radar-shell-v72, got v${swVer76}`);
+});
+
+

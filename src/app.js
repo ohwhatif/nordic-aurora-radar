@@ -11,6 +11,7 @@ import { TERMS, term } from './glossary.js';
 import * as Charts from './charts.js';
 import {
   loadSavedPos, savePos, loadRedMode, saveRedMode, saveLangPref,
+  loadAlertPrefs, saveAlertPrefs,
   readCachedEnlil, writeCachedEnlil, writeSwrCacheEntry,
   findMatchingOfflineCache, buildSwrPayload, hydrateOfflineState,
   loadWatchlist, saveWatchlist, isCityInWatchlist, toggleWatchlistCity
@@ -20,7 +21,7 @@ import { trackPageview, trackEvent, normalizeCitySlug } from './analytics.js';
 import {
   formatWavePeakSummary, formatHourScrubDetail, formatOutlookRowStats,
   resolveStormEvent, formatStormAlertDetail, buildHeroViewModel,
-  formatDarkCountdownSub, formatLightPollutionNote
+  formatDarkCountdownSub, formatLightPollutionNote, buildStandbyHudViewModel
 } from './copy-formatters.js';
 import { SKY_CAMS, renderSkyCamCaption, renderTrustStatGrid, applyStaticI18n as applyStaticI18nDom } from './i18n.js';
 import {
@@ -77,6 +78,10 @@ const state = {
   localizedNights3: null,
   explainState: null,
   alertEnabled: false,
+  standbyOpen: false,
+  standbyShiftIdx: 0,
+  alertPrefs: { sensitivity: 'standard', muted: false, dim: false },
+  lastHeroVm: null,
   wakeLockFailed: false,
   activeAlert: null,
   redModeEnabled: false,
@@ -155,6 +160,7 @@ function syncAnimBatteryGuard() {
     state.redModeEnabled ||
     state.activeView !== 'home' ||
     state.alertEnabled ||
+    state.standbyOpen ||
     pastHero
   );
   document.body.classList.toggle('anim-paused', shouldPause);
@@ -268,8 +274,10 @@ function applyRedModeUI() {
   const btn = $('redBtn');
   btn?.classList.toggle('red-on', state.redModeEnabled);
   btn?.setAttribute('aria-pressed', String(state.redModeEnabled));
+  const sbRed = $('sbRedBtn');
+  sbRed?.setAttribute('aria-pressed', String(state.redModeEnabled));
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', state.redModeEnabled ? '#050000' : '#08101c');
+  if (meta) meta.setAttribute('content', state.redModeEnabled ? '#050000' : (state.standbyOpen ? '#000000' : '#08101c'));
   syncAnimBatteryGuard();
 }
 
@@ -301,6 +309,7 @@ function toggleLang() {
   syncSwToggleUI();
   renderLocationHeader();
   renderMonitorBar();
+  renderStandbyHud();
   renderGpsSuggestBanner();
   renderTripWatchlist();
   updateClockAndPhoto();
@@ -346,19 +355,21 @@ function renderMonitorBar() {
   const en = isEn();
   if (state.activeAlert) {
     bar.className = 'monitor-bar triggered';
-    bar.innerHTML = `<span class="monitor-main"><span class="monitor-pulse"></span><span>${escapeHtml(state.activeAlert.time)} · ${escapeHtml(state.activeAlert.msg)}</span></span><button class="monitor-act" type="button" data-mon-act="ack">${en ? 'Got it' : '知道了'}</button>`;
+    bar.innerHTML = `<span class="monitor-main"><span class="monitor-pulse"></span><span>${escapeHtml(state.activeAlert.time)} · ${escapeHtml(state.activeAlert.msg)}</span></span><span class="monitor-acts"><button class="monitor-act monitor-act-hud" type="button" data-mon-act="hud">${en ? 'Standby' : '待機畫面'}</button><button class="monitor-act" type="button" data-mon-act="ack">${en ? 'Got it' : '知道了'}</button></span>`;
     syncBannerBudget();
     return;
   }
   if (state.alertEnabled) {
     bar.className = 'monitor-bar';
+    const sens = state.alertPrefs?.sensitivity || 'standard';
+    const thrTxt = sens === 'sensitive' ? '≥20' : (sens === 'strong' ? '≥65' : '≥40');
     const wlTag = state.wakeLockFailed
       ? (en ? ' (keep screen awake)' : '（請保持螢幕常亮）')
       : '';
     const txt = en
-      ? `Monitor active · alerts at score ≥40 or surge${wlTag}`
-      : `常亮監測中 · 指數 ≥40 或爆發將響鈴${wlTag}`;
-    bar.innerHTML = `<span class="monitor-main"><span class="monitor-pulse"></span><span>${escapeHtml(txt)}</span></span><button class="monitor-act" type="button" data-mon-act="off">${en ? 'Off' : '關閉'}</button>`;
+      ? `Monitor active · alerts at index ${thrTxt} or surge${wlTag}`
+      : `常亮監測中 · 指數 ${thrTxt} 或爆發將響鈴${wlTag}`;
+    bar.innerHTML = `<span class="monitor-main"><span class="monitor-pulse"></span><span>${escapeHtml(txt)}</span></span><span class="monitor-acts"><button class="monitor-act monitor-act-hud" type="button" data-mon-act="hud">${en ? 'Standby' : '待機畫面'}</button><button class="monitor-act" type="button" data-mon-act="off">${en ? 'Off' : '關閉'}</button></span>`;
     syncBannerBudget();
     return;
   }
@@ -367,11 +378,183 @@ function renderMonitorBar() {
   syncBannerBudget();
 }
 
+const OLED_SHIFTS = [[0, 0], [2, 1], [-1, 2], [-2, -1], [1, -2]];
+
+function renderStandbyHud(shiftPixel = false) {
+  const hud = $('standbyHud');
+  if (!hud) return;
+  const en = isEn();
+  hud.classList.toggle('is-dim', Boolean(state.alertPrefs?.dim));
+  const inner = $('standbyInner');
+  if (inner && shiftPixel && state.standbyOpen) {
+    state.standbyShiftIdx = (state.standbyShiftIdx + 1) % OLED_SHIFTS.length;
+    const [dx, dy] = OLED_SHIFTS[state.standbyShiftIdx];
+    inner.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+  }
+
+  setText('sbLocName', getPosDisplayName(state.pos));
+  const clkTxt = $('clk')?.textContent?.trim();
+  if (clkTxt) setText('sbClock', clkTxt);
+  const syncTxt = $('syncTime')?.textContent?.trim();
+  if (syncTxt) setText('sbSyncMeta', syncTxt);
+
+  const dimBtn = $('sbDimBtn');
+  dimBtn?.setAttribute('aria-pressed', String(Boolean(state.alertPrefs?.dim)));
+  const muteBtn = $('sbMuteBtn');
+  if (muteBtn) {
+    const isMuted = Boolean(state.alertPrefs?.muted);
+    muteBtn.setAttribute('aria-pressed', String(isMuted));
+    muteBtn.textContent = isMuted
+      ? (en ? 'Chime: Muted' : '提示音：靜音')
+      : (en ? 'Chime: ON' : '提示音：開');
+  }
+  const activeSens = state.alertPrefs?.sensitivity || 'standard';
+  document.querySelectorAll('.sb-sens-btn[data-sb-sens]').forEach(b => {
+    const on = b.dataset.sbSens === activeSens;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+
+  const st = state.renderState;
+  const sc = st?.sc || state.lastScore || null;
+  const tempRaw = st?.hereHrs?.[0]?.temp;
+  const tempStr = Number.isFinite(Number(tempRaw)) ? fmtTemp(Number(tempRaw)) : '';
+  const vm = buildStandbyHudViewModel({
+    sc,
+    bal: st?.bal || null,
+    bz: st?.bz ?? null,
+    speed: st?.speed ?? null,
+    kp: st?.kp ?? null,
+    fmiMag: st?.fmiMag || null,
+    goesSub: st?.goesSub || null,
+    metarObs: st?.metarObs || null,
+    metarFusion: st?.metarFusion || null,
+    tempStr,
+    heroVm: state.lastHeroVm,
+    sensitivity: activeSens,
+    activeAlert: state.activeAlert,
+    wakeLockFailed: state.wakeLockFailed,
+    en
+  });
+
+  const statusBar = $('sbStatusBar');
+  statusBar?.classList.toggle('triggered', vm.triggered);
+  setText('sbStatusTxt', vm.statusLine);
+  const ackBtn = $('sbAckBtn');
+  if (ackBtn) ackBtn.style.display = vm.triggered ? '' : 'none';
+
+  const setTile = (valId, subId, tile) => {
+    const ve = $(valId);
+    if (ve) { ve.textContent = tile.val; ve.className = `sb-tile-val sb-${tile.tone || 'muted'}`; }
+    setText(subId, tile.sub);
+  };
+  setTile('sbValIndex', 'sbSubIndex', vm.tiles.index);
+  setTile('sbValSky', 'sbSubSky', vm.tiles.sky);
+  setTile('sbValBz', 'sbSubBz', vm.tiles.bz);
+  setText('sbLblMag', vm.tiles.mag.lbl);
+  setTile('sbValMag', 'sbSubMag', vm.tiles.mag);
+
+  const dualStrip = $('sbDualStrip');
+  if (dualStrip) {
+    dualStrip.style.display = vm.showDualHint ? '' : 'none';
+    if (vm.showDualHint) {
+      setText('sbDualEyeVal', vm.eyeText);
+      setText('sbDualCamVal', vm.camText);
+    }
+  }
+}
+
+async function openStandbyHud() {
+  const hud = $('standbyHud');
+  if (!hud) return;
+  closeTrustSheet();
+  togglePicker(true);
+  const wasOff = !state.alertEnabled;
+  if (wasOff) {
+    state.alertEnabled = true;
+    state.wakeLockFailed = false;
+    if (!state.alertPrefs?.muted) playAuroraChime();
+    haptic([80, 50, 80]);
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+    await acquireWakeLock();
+  }
+  state.standbyOpen = true;
+  hud.style.display = '';
+  hud.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('standby-open');
+  applyRedModeUI();
+  renderMonitorBar();
+  renderStandbyHud(false);
+  trackEvent('standby-hud', 'Open Standby HUD');
+}
+
+function minimizeStandbyHud() {
+  const hud = $('standbyHud');
+  if (!hud) return;
+  state.standbyOpen = false;
+  hud.style.display = 'none';
+  hud.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('standby-open');
+  applyRedModeUI();
+  renderMonitorBar();
+  haptic(6);
+}
+
+async function stopMonitorAndStandby() {
+  state.alertEnabled = false;
+  state.wakeLockFailed = false;
+  state.activeAlert = null;
+  if (state.standbyOpen) {
+    const hud = $('standbyHud');
+    state.standbyOpen = false;
+    if (hud) { hud.style.display = 'none'; hud.setAttribute('aria-hidden', 'true'); }
+    document.body.classList.remove('standby-open');
+  }
+  try { if (state.wakeLockObj && !state.wakeLockObj.released) { await state.wakeLockObj.release(); } } catch {}
+  state.wakeLockObj = null;
+  applyRedModeUI();
+  renderMonitorBar();
+  haptic(8);
+  toast(isEn() ? 'Standby monitor turned off' : '已關閉待機監測', 'info');
+}
+
+function setAlertSensitivity(level) {
+  const clean = (level === 'sensitive' || level === 'strong') ? level : 'standard';
+  state.alertPrefs = { ...state.alertPrefs, sensitivity: clean };
+  saveAlertPrefs(state.alertPrefs);
+  renderMonitorBar();
+  renderStandbyHud(false);
+  haptic(6);
+}
+
+function toggleStandbyMute() {
+  state.alertPrefs = { ...state.alertPrefs, muted: !state.alertPrefs.muted };
+  saveAlertPrefs(state.alertPrefs);
+  renderStandbyHud(false);
+  haptic(6);
+}
+
+function toggleStandbyDim() {
+  state.alertPrefs = { ...state.alertPrefs, dim: !state.alertPrefs.dim };
+  saveAlertPrefs(state.alertPrefs);
+  renderStandbyHud(false);
+  haptic(6);
+}
+
+function testStandbyChime() {
+  playAuroraChime();
+  haptic([120, 70, 120]);
+  toast(isEn() ? 'Test chime played' : '已播放測試提示音與震動', 'info');
+}
+
 async function acquireWakeLock() {
   if (!state.alertEnabled) return;
   if (!navigator.wakeLock) {
     state.wakeLockFailed = true;
     renderMonitorBar();
+    renderStandbyHud(false);
     return;
   }
   if (state.wakeLockObj && !state.wakeLockObj.released) return;
@@ -385,6 +568,7 @@ async function acquireWakeLock() {
         if (state.alertEnabled && !document.hidden) {
           state.wakeLockFailed = true;
           renderMonitorBar();
+          renderStandbyHud(false);
         }
       }
     });
@@ -393,53 +577,42 @@ async function acquireWakeLock() {
     state.wakeLockFailed = true;
   }
   renderMonitorBar();
+  renderStandbyHud(false);
 }
 
 async function toggleAlertMode() {
-  state.alertEnabled = !state.alertEnabled;
-  const en = isEn();
-  if (state.alertEnabled) {
-    state.wakeLockFailed = false;
-    playAuroraChime();
-    haptic([100, 60, 100]);
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => {});
-    }
-    await acquireWakeLock();
-    toast(en
-      ? 'Screen-on monitor ON (browser limit: keep screen open for chime alerts)'
-      : '螢幕常亮監測已開啟（網頁限制：需保持畫面開啟，達標時響鈴提醒）', 'warn');
-  } else {
-    state.wakeLockFailed = false;
-    state.activeAlert = null;
-    try { if (state.wakeLockObj && !state.wakeLockObj.released) { await state.wakeLockObj.release(); } } catch {}
-    state.wakeLockObj = null;
-    renderMonitorBar();
-    haptic(8);
-    toast(en ? 'Screen-on monitor turned off' : '已關閉常亮監測', 'info');
+  if (!state.alertEnabled) {
+    await openStandbyHud();
+    return;
   }
-  syncAnimBatteryGuard();
+  if (!state.standbyOpen) {
+    await openStandbyHud();
+    return;
+  }
+  await stopMonitorAndStandby();
 }
 
 function maybeTriggerAlert(sc, goesSub, scNext, bal, pos = state.pos, fmiMag = null) {
   if (!state.alertEnabled) return;
-  const check = shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal });
+  const sensitivity = state.alertPrefs?.sensitivity || 'standard';
+  const check = shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal, sensitivity });
   if (!check.fire || Date.now() - state.lastAlertMs < 15 * 60 * 1000) return;
   state.lastAlertMs = Date.now();
-  playAuroraChime();
+  if (!state.alertPrefs?.muted) playAuroraChime();
   haptic([250, 120, 250, 120, 350]);
   const en = isEn();
   const cityLabel = getPosDisplayName(pos);
   const msgMap = {
-    score: en ? `${cityLabel}: score ${sc.total} — good time to head outside.` : `${cityLabel} 觀測指數 ${sc.total}，適合出門觀測。`,
-    'storm-gap': en ? `Strong aurora (activity ${sc.auroraScore}) — watch for cloud gaps.` : `極光活動強（${sc.auroraScore}），留意雲縫。`,
+    score: en ? `${cityLabel}: index ${sc.total} · good time to check outside.` : `${cityLabel} 觀測指數 ${sc.total}，建議外出確認天空。`,
+    'storm-gap': en ? `Strong aurora (activity ${sc.auroraScore}) · watch for cloud gaps.` : `極光活動強（${sc.auroraScore}），留意雲縫。`,
     substorm: en ? 'Aurora burst starting and the sky is opening up.' : '極光正在爆發，天空也有晴空空檔。',
-    incoming: en ? `Score may rise to ${scNext?.total} in about ${bal?.etaMin || 45} min.` : `約 ${bal?.etaMin || 45} 分鐘後指數可能升到 ${scNext?.total}。`
+    incoming: en ? `Index may rise to ${scNext?.total} in about ${bal?.etaMin || 45} min.` : `約 ${bal?.etaMin || 45} 分鐘後指數可能升到 ${scNext?.total}。`
   };
   const msg = msgMap[check.reason] || msgMap.score;
   const timeStr = $('clk')?.textContent || new Date().toTimeString().slice(0, 5);
   state.activeAlert = { time: timeStr, msg };
   renderMonitorBar();
+  renderStandbyHud(false);
   toast(msg, 'alert');
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
@@ -453,6 +626,7 @@ function loadSavedPrefs() {
   state.locationSeq++;
   setLang(detectDefaultLang());
   state.redModeEnabled = loadRedMode();
+  state.alertPrefs = loadAlertPrefs();
   state.watchlist = loadWatchlist();
   applyRedModeUI();
   const urlPos = parseUrlLocation(location.search);
@@ -1010,9 +1184,15 @@ function updateClockAndPhoto() {
   const now = new Date();
   try {
     const z = getZoneParts(now, state.pos.tz);
-    setText('clk', `${z.hourStr}:${z.minStr}`);
+    const hm = `${z.hourStr}:${z.minStr}`;
+    setText('clk', hm);
+    if (state.standbyOpen) setText('sbClock', hm);
   } catch {}
   renderSyncAge();
+  if (state.standbyOpen) {
+    const syncTxt = $('syncTime')?.textContent?.trim();
+    if (syncTxt) setText('sbSyncMeta', syncTxt);
+  }
   return getMoonState(now, state.pos.lat, state.pos.lon);
 }
 
@@ -1887,13 +2067,15 @@ function renderFromState(st) {
     bestDark, dirResults, nights3: localizedNights3, darkWin,
     kp, mlt: mltNow ?? null, effMoonPct: moon.effMoonPct, compassOpts
   });
+  const heroVm = buildHeroViewModel({
+    pos, sc, kp, mltNow, darkWin, act, activeHrs, localizedNights3, refNowMs: refNow.getTime(), urbanGlare, en
+  });
+  state.lastHeroVm = heroVm;
   const {
     aurSubHtml, heroCue, heroSub,
     headline, pillTone, showDualTrack,
     eyeText, eyeTone, camText, camTone
-  } = buildHeroViewModel({
-    pos, sc, kp, mltNow, darkWin, act, activeHrs, localizedNights3, refNowMs: refNow.getTime(), urbanGlare, en
-  });
+  } = heroVm;
 
   document.body.classList.remove('is-loading');
   renderGauge(sc, {
@@ -1925,6 +2107,7 @@ function renderFromState(st) {
     if (eyeEl) { eyeEl.textContent = eyeText; eyeEl.className = `dt-val dt-${eyeTone || 'muted'}`; }
     if (camEl) { camEl.textContent = camText; camEl.className = `dt-val dt-${camTone || 'muted'}`; }
   }
+  renderStandbyHud(true);
   const actBtn = $('vActionBtn');
   if (actBtn) {
     const compassSum = summarizeCompass(dirResults, getLang(), compassOpts);
@@ -3031,6 +3214,9 @@ window.__AURORA_APP__ = {
   selectForecastHour,
   toggleRedMode,
   toggleAlertMode,
+  openStandbyHud,
+  minimizeStandbyHud,
+  stopMonitorAndStandby,
   togglePicker,
   switchView,
   openTrustSheet,
@@ -3430,12 +3616,31 @@ function bindEvents() {
 
   $('monitorBar')?.addEventListener('click', (e) => {
     const act = e.target.closest?.('[data-mon-act]')?.dataset?.monAct;
-    if (act === 'off') toggleAlertMode();
+    if (act === 'off') stopMonitorAndStandby();
+    else if (act === 'hud') openStandbyHud();
     else if (act === 'ack') {
       state.activeAlert = null;
       renderMonitorBar();
+      renderStandbyHud(false);
       haptic(6);
     }
+  });
+  $('standbyOpenBtn')?.addEventListener('click', () => { openStandbyHud(); });
+  $('sbRedBtn')?.addEventListener('click', toggleRedMode);
+  $('sbDimBtn')?.addEventListener('click', toggleStandbyDim);
+  $('sbMinBtn')?.addEventListener('click', minimizeStandbyHud);
+  $('sbStopBtn')?.addEventListener('click', stopMonitorAndStandby);
+  $('sbMuteBtn')?.addEventListener('click', toggleStandbyMute);
+  $('sbTestBtn')?.addEventListener('click', testStandbyChime);
+  $('sbSyncBtn')?.addEventListener('click', () => { haptic(8); refreshAll(true, { forceNoaa: true }); });
+  $('sbAckBtn')?.addEventListener('click', () => {
+    state.activeAlert = null;
+    renderMonitorBar();
+    renderStandbyHud(false);
+    haptic(6);
+  });
+  document.querySelectorAll('.sb-sens-btn[data-sb-sens]').forEach(btn => {
+    btn.addEventListener('click', () => setAlertSensitivity(btn.dataset.sbSens));
   });
 
   $('lineTipClose')?.addEventListener('click', () => {
@@ -3502,6 +3707,7 @@ function bindEvents() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (state.standbyOpen) minimizeStandbyHud();
       closeTrustSheet();
       togglePicker(true);
     }

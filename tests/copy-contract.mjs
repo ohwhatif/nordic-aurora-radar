@@ -17,7 +17,7 @@ import * as Charts from '../src/charts.js';
 import {
   formatWavePeakSummary, formatHourScrubDetail, formatOutlookRowStats,
   resolveStormEvent, formatStormAlertDetail, buildHeroViewModel,
-  formatDarkCountdownSub, formatLightPollutionNote
+  formatDarkCountdownSub, formatLightPollutionNote, buildStandbyHudViewModel
 } from '../src/copy-formatters.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -611,6 +611,40 @@ check(
   }
 }
 
+// =========================================================================
+// 11. Car / Cabin Standby HUD Telemetry & Zero-Em-Dash Contract (INV-19)
+// =========================================================================
+{
+  const magCases = [
+    { name: 'FMI active', fmiMag: { source: 'FMI', code: 'KIL', stationName: 'Kilpisjärvi', distKm: 22, ageMin: 3, bayDropNt: 165, amp60Nt: 180, active: true, level: 'high' }, expectVal: '-165 nT' },
+    { name: 'USGS active', fmiMag: { source: 'USGS', code: 'CMO', stationName: 'College', distKm: 12, ageMin: 2, bayDropNt: 210, amp60Nt: 220, active: true, level: 'high' }, expectVal: '-210 nT' },
+    { name: 'AWUK unsigned', fmiMag: { source: 'AWUK', unsigned: true, code: 'UK', stationName: 'UK (AuroraWatch)', distKm: 66, ageMin: 5, bayDropNt: 185, amp60Nt: 185, active: true, level: 'high' }, expectVal: '185 nT' },
+    { name: 'Worldwide Kp fallback', fmiMag: null, goesSub: { active: true, jumpNt: 34 }, kp: 5.2, expectVal: 'Kp 5.2' }
+  ];
+  for (const mc of magCases) {
+    for (const sens of ['sensitive', 'standard', 'strong']) {
+      for (const lang of ['zh', 'en']) {
+        const en = lang === 'en';
+        const vm = buildStandbyHudViewModel({
+          sc: { total: 52, skyScore: 84, darkScore: 98, isTooBright: false },
+          bal: { cleanLatestBz: -6.2, etaMin: 38 },
+          bz: -6.2, speed: 510, kp: mc.kp ?? 3.2,
+          fmiMag: mc.fmiMag, goesSub: mc.goesSub || null,
+          tempStr: '-5°C',
+          heroVm: { headline: en ? 'Naked-Eye Arc Likely' : '肉眼有機會見光帶', showDualTrack: true, eyeText: en ? 'Soft green arc' : '可見淡綠弧', camText: en ? 'Clear structure' : '長曝層次清晰' },
+          sensitivity: sens, activeAlert: null, wakeLockFailed: false, en
+        });
+        const ctx = `INV-19(${mc.name} ${sens} ${lang})`;
+        check(vm.tiles.mag.val === mc.expectVal, 'INV-19', `${ctx} expected mag val ${mc.expectVal}, got "${vm.tiles.mag.val}"`);
+        check(vm.tiles.bz.val === '-6.2 nT' && vm.tiles.bz.tone === 'prime', 'INV-19', `${ctx} southward Bz tone mismatch`);
+        const allTxt = `${vm.statusLine} ${vm.tiles.index.val} ${vm.tiles.index.sub} ${vm.tiles.sky.val} ${vm.tiles.sky.sub} ${vm.tiles.bz.val} ${vm.tiles.bz.sub} ${vm.tiles.mag.lbl} ${vm.tiles.mag.val} ${vm.tiles.mag.sub}`;
+        checkHygiene(allTxt, lang, ctx);
+        if (en) check(!allTxt.includes('—'), 'INV-19', `${ctx} EN Standby HUD must contain zero em-dashes: "${allTxt}"`);
+      }
+    }
+  }
+}
+
 console.log(`=== COPY & SEMANTIC CONTRACT AUDIT ===`);
 console.log(`Total invariant checks executed : ${checksRun}`);
 console.log(`Violations found                : ${violations.length}`);
@@ -618,5 +652,5 @@ if (violations.length) {
   for (const v of violations.slice(0, 25)) console.error('  ✗', v);
   process.exit(1);
 }
-console.log('ALL 18 SEMANTIC & NUMBER-TO-COPY INVARIANTS PASSED (0 VIOLATIONS).');
+console.log('ALL 19 SEMANTIC & NUMBER-TO-COPY INVARIANTS PASSED (0 VIOLATIONS).');
 

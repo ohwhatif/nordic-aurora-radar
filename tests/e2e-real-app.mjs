@@ -389,7 +389,7 @@ function buildInterceptorScript(sc) {
 
   // Optional automated city search trigger once initial boot completes
   let searchTriggered = false;
-  function checkAndEmit() {
+  async function checkAndEmit() {
     const busy = document.body.classList.contains('is-loading') || document.body.classList.contains('is-syncing');
     if (busy) { setTimeout(checkAndEmit, 40); return; }
     if (SC.runSearchQuery && !searchTriggered) {
@@ -569,6 +569,30 @@ function buildInterceptorScript(sc) {
       }
     }
 
+    let standbyHudCheck = null;
+    if (SC.checkStandbyHud) {
+      const hud = document.getElementById('standbyHud');
+      const alertBtn = document.getElementById('alertBtn');
+      if (hud && alertBtn) {
+        alertBtn.click();
+        await new Promise(r => setTimeout(r, 30));
+        const opened = getComputedStyle(hud).display !== 'none';
+        const bg = getComputedStyle(hud).backgroundColor;
+        const bzTxt = (document.getElementById('sbValBz')?.textContent || '').trim();
+        const magTxt = (document.getElementById('sbValMag')?.textContent || '').trim();
+        const magLbl = (document.getElementById('sbLblMag')?.textContent || '').trim();
+        document.getElementById('sbSensSensitive')?.click();
+        document.getElementById('sbDimBtn')?.click();
+        const sensOn = document.getElementById('sbSensSensitive')?.classList.contains('on') || false;
+        const dimOn = hud.classList.contains('is-dim');
+        document.getElementById('sbMinBtn')?.click();
+        const minimized = getComputedStyle(hud).display === 'none';
+        const monTxt = (document.getElementById('monitorBar')?.textContent || '').trim();
+        document.getElementById('sbStopBtn')?.click();
+        standbyHudCheck = { opened, bg, bzTxt, magTxt, magLbl, sensOn, dimOn, minimized, monTxt };
+      }
+    }
+
     const out = {
       locName: document.getElementById('locName')?.textContent?.trim() || '',
       ringGrade: document.getElementById('ringGrade')?.textContent?.trim() || '',
@@ -607,6 +631,7 @@ function buildInterceptorScript(sc) {
       skyCamEnabled: document.getElementById('skyCamCard')?.style.display !== 'none',
       skyCamNote: document.getElementById('skyCamNote')?.textContent?.trim() || '',
       skyCamSwitchCheck,
+      standbyHudCheck,
       compassSummaryText: document.getElementById('compassSummary')?.textContent?.trim() || '',
       compassHtml: document.getElementById('compassBox')?.innerHTML || '',
       outlookText: document.getElementById('outlookGrid')?.textContent?.replace(/\\s+/g, ' ').trim() || '',
@@ -983,13 +1008,17 @@ const SCENARIOS = [
     query: '?lat=64.8378&lon=-147.7164',
     lat: 64.8378, lon: -147.7164, tz: 'America/Anchorage', utcOff: -32400, rootPx: 19, lang: 'zh',
     nowMs: Date.UTC(2026, 10, 26, 8, 0, 0), // 23:00 AKST dark night
-    kpNow: 3.5, bz: -5.5, speed: 500, ov: 55, hpi: 62, usgsBayDrop: 210, etaClosingTrap: true,
+    kpNow: 3.5, bz: -5.5, speed: 500, ov: 55, hpi: 62, usgsBayDrop: 210, etaClosingTrap: true, checkStandbyHud: true,
     verify(r) {
       const errs = [];
       if (!r.tsConfRow.includes('USGS CMO -')) errs.push(`Expected USGS CMO substorm telemetry in Trust Sheet, got "${r.tsConfRow}"`);
       if (!r.tsStatText.includes('USGS')) errs.push(`Expected USGS ground mag in Fairbanks Trust Sheet stat grid, got "${r.tsStatText}"`);
       if (!r.tsProHtml.includes('ts-pro-mag-svg') || !r.tsProHtml.includes('ΔH')) {
         errs.push(`Expected USGS ΔH magnetometer SVG in Fairbanks Trust Sheet Pro panel`);
+      }
+      const sb = r.standbyHudCheck;
+      if (!sb || !sb.opened || sb.bg !== 'rgb(0, 0, 0)' || !sb.bzTxt.includes('nT') || !sb.magLbl.includes('ΔH') || !sb.magTxt.includes('-') || !sb.sensOn || !sb.dimOn || !sb.minimized || !sb.monTxt.includes('待機畫面')) {
+        errs.push(`Standby HUD E2E check failed: ${JSON.stringify(sb)}`);
       }
       if (!r.compassHtml.includes('抵達後 3h')) errs.push(`Expected ETA arrival-window label 抵達後 3h on long Fairbanks corridors`);
       if (!r.compassHtml.includes('↗')) errs.push(`Expected clearing arrival trend arrow ↗ on corridor clearing by ETA`);

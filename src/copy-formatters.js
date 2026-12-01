@@ -646,5 +646,120 @@ export function formatLightPollutionNote({
   return { text, isUrban: urbanGlare.level === 'strong' };
 }
 
+/**
+ * Pure Car / Cabin Standby HUD ViewModel builder (Single Source of Truth for the
+ * OLED black-background giant-type live aurora chasing monitor).
+ * Strictly zero em-dashes in EN, zero banned ZH words, and graceful worldwide fallback
+ * when outside regional FMI / USGS / AuroraWatch UK ground magnetometer boxes.
+ */
+export function buildStandbyHudViewModel({
+  sc = null, bal = null, bz = null, speed = null, kp = null,
+  fmiMag = null, goesSub = null, metarObs = null, metarFusion = null,
+  tempStr = '', heroVm = null, sensitivity = 'standard',
+  activeAlert = null, wakeLockFailed = false, en = false
+} = {}) {
+  const sens = (sensitivity === 'sensitive' || sensitivity === 'strong') ? sensitivity : 'standard';
+  const score = Number.isFinite(Number(sc?.total)) ? Math.round(Number(sc.total)) : null;
+  const skyPct = Number.isFinite(Number(sc?.skyScore)) ? Math.round(Number(sc.skyScore)) : null;
+  const darkPct = Number.isFinite(Number(sc?.darkScore)) ? Math.round(Number(sc.darkScore)) : null;
+
+  // Tile 1: Index + concise dual-track summary
+  const idxVal = score !== null ? String(score) : '--';
+  const idxTone = sc?.isTooBright ? 'blue'
+    : (score === null ? 'muted'
+      : (score >= 65 ? 'prime' : (score >= 40 ? 'good' : (score >= 18 ? 'amber' : 'muted'))));
+  const idxSub = heroVm?.headline
+    || (sc?.isTooBright ? (en ? 'Daylight · too bright' : '白晝過亮') : (en ? 'Syncing…' : '同步中…'));
+
+  // Tile 2: Clear Sky % + local obs / temperature / darkness
+  const skyVal = skyPct !== null ? `${skyPct}%` : '--';
+  const skyTone = skyPct === null ? 'muted' : (skyPct >= 65 ? 'prime' : (skyPct >= 35 ? 'amber' : 'muted'));
+  const skyParts = [];
+  if (tempStr) skyParts.push(tempStr);
+  if (metarObs && metarFusion?.applied) {
+    skyParts.push(en ? 'Live obs' : '當地實測');
+  } else if (sc?.isTooBright) {
+    skyParts.push(en ? 'Too bright' : '天色過亮');
+  } else if (darkPct !== null) {
+    skyParts.push(en ? `Dark ${darkPct}%` : `暗度 ${darkPct}%`);
+  }
+  const skySub = skyParts.join(' · ') || (en ? 'Cloud cover' : '分層雲量');
+
+  // Tile 3: Solar Wind Bz + Speed + Earth-arrival ETA
+  const liveBz = Number.isFinite(bal?.cleanLatestBz) ? bal.cleanLatestBz : (Number.isFinite(bz) ? bz : null);
+  const spdInt = Number.isFinite(speed) && speed > 0 ? Math.round(speed) : null;
+  const etaMin = Number.isFinite(bal?.etaMin) ? Math.round(bal.etaMin) : null;
+  const bzVal = liveBz !== null ? `${liveBz > 0 ? '+' : ''}${liveBz.toFixed(1)} nT` : '--';
+  const bzTone = liveBz === null ? 'muted'
+    : (liveBz <= -5 ? 'prime' : (liveBz <= -2 ? 'amber' : 'muted'));
+  const bzDir = liveBz === null ? ''
+    : (liveBz <= -5 ? (en ? 'Strong south' : '強南向')
+      : (liveBz <= -2 ? (en ? 'Southward' : '南向有利')
+        : (en ? 'Northward' : '北向偏靜')));
+  const bzMeta = [
+    bzDir,
+    spdInt !== null ? `${spdInt} km/s` : '',
+    (etaMin !== null && liveBz !== null && liveBz <= -2) ? (en ? `~${etaMin}m` : `約 ${etaMin} 分`) : ''
+  ].filter(Boolean);
+  const bzSub = bzMeta.join(' · ') || (en ? 'L1 upstream wind' : 'L1 上游太陽風');
+
+  // Tile 4: Local Ground Magnetometer ΔB (FMI / USGS / AWUK) OR graceful Kp / GOES fallback
+  let magLbl = en ? 'Local Mag ΔB' : '當地地磁 ΔB';
+  let magVal = '--';
+  let magTone = 'muted';
+  let magSub = '';
+  if (fmiMag && Number.isFinite(fmiMag.bayDropNt)) {
+    const isUnsigned = Boolean(fmiMag.unsigned);
+    const comp = isUnsigned ? '|ΔB|' : (fmiMag.source === 'USGS' ? 'ΔH' : 'ΔBx');
+    const srcLbl = fmiMag.source === 'AWUK' ? 'UK' : (fmiMag.code || fmiMag.source || 'MAG');
+    magLbl = en ? `Mag ${comp} (${srcLbl})` : `當地地磁 ${comp}`;
+    magVal = isUnsigned
+      ? `${Math.round(fmiMag.bayDropNt)} nT`
+      : (fmiMag.bayDropNt >= 15 ? `-${Math.round(fmiMag.bayDropNt)} nT` : `±${Math.round(fmiMag.amp60Nt || 0)} nT`);
+    magTone = fmiMag.active ? 'prime' : (fmiMag.level && fmiMag.level !== 'quiet' ? 'amber' : 'muted');
+    const stName = fmiMag.stationName || srcLbl;
+    const distPart = Number.isFinite(fmiMag.distKm) ? `${Math.round(fmiMag.distKm)} km` : '';
+    const agePart = Number.isFinite(fmiMag.ageMin) ? (en ? `${fmiMag.ageMin}m ago` : `${fmiMag.ageMin} 分前`) : '';
+    magSub = [stName, distPart, agePart].filter(Boolean).join(' · ');
+  } else {
+    magLbl = en ? 'Geomagnetic Kp' : '地磁活動 Kp';
+    magVal = Number.isFinite(Number(kp)) ? `Kp ${Number(kp).toFixed(1)}` : '--';
+    const kpNum = Number.isFinite(Number(kp)) ? Number(kp) : 0;
+    magTone = goesSub?.active || kpNum >= 5 ? 'prime' : (kpNum >= 3 ? 'amber' : 'muted');
+    magSub = goesSub?.active
+      ? (en ? `GOES substorm +${Math.round(goesSub.jumpNt || 0)} nT` : `GOES 副磁暴 +${Math.round(goesSub.jumpNt || 0)} nT`)
+      : (en ? 'GOES magnetic field quiet' : 'GOES 衛星磁場平靜');
+  }
+
+  // Status banner text
+  const threshMap = {
+    sensitive: en ? 'index ≥20 or surge' : '指數 ≥20 或爆發',
+    standard:  en ? 'index ≥40 or surge' : '指數 ≥40 或爆發',
+    strong:    en ? 'index ≥65 or strong burst' : '指數 ≥65 或強爆發'
+  };
+  const wakeTag = wakeLockFailed
+    ? (en ? 'Keep screen awake' : '請保持螢幕常亮')
+    : (en ? 'Screen awake' : '螢幕常亮中');
+  const statusLine = activeAlert
+    ? `${activeAlert.time} · ${activeAlert.msg}`
+    : (en
+        ? `Standby active · chimes at ${threshMap[sens]} · ${wakeTag}`
+        : `待機監測中 · 達 ${threshMap[sens]} 響鈴 · ${wakeTag}`);
+
+  return {
+    triggered: Boolean(activeAlert),
+    statusLine,
+    tiles: {
+      index: { val: idxVal, sub: idxSub, tone: idxTone },
+      sky:   { val: skyVal, sub: skySub, tone: skyTone },
+      bz:    { val: bzVal,  sub: bzSub,  tone: bzTone },
+      mag:   { lbl: magLbl, val: magVal, sub: magSub, tone: magTone }
+    },
+    eyeText: heroVm?.eyeText || '',
+    camText: heroVm?.camText || '',
+    showDualHint: Boolean(heroVm?.showDualTrack && heroVm?.eyeText && heroVm?.camText)
+  };
+}
+
 
 

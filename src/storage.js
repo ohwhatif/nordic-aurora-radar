@@ -18,7 +18,8 @@ export const STORAGE_KEYS = {
   SWR: 'aurora_swr_v6',
   LEGACY_CACHE: 'aurora_cache_v4',
   ENLIL: 'aurora_enlil_v1',
-  WATCHLIST: 'aurora_trip_v1'
+  WATCHLIST: 'aurora_trip_v1',
+  ALERT_PREFS: 'aurora_alert_v1'
 };
 
 export const SWR_MAX_LOCATIONS = 5;
@@ -92,6 +93,27 @@ export function saveRedMode(enabled, storeOpt) {
 
 export function saveLangPref(lang, storeOpt) {
   return safeSet(STORAGE_KEYS.LANG, lang, storeOpt);
+}
+
+export function loadAlertPrefs(storeOpt) {
+  const parsed = safeReadJson(STORAGE_KEYS.ALERT_PREFS, storeOpt);
+  const sens = (parsed?.sensitivity === 'sensitive' || parsed?.sensitivity === 'strong')
+    ? parsed.sensitivity
+    : 'standard';
+  return {
+    sensitivity: sens,
+    muted: Boolean(parsed?.muted),
+    dim: Boolean(parsed?.dim)
+  };
+}
+
+export function saveAlertPrefs(prefs, storeOpt) {
+  const clean = {
+    sensitivity: (prefs?.sensitivity === 'sensitive' || prefs?.sensitivity === 'strong') ? prefs.sensitivity : 'standard',
+    muted: Boolean(prefs?.muted),
+    dim: Boolean(prefs?.dim)
+  };
+  return safeSet(STORAGE_KEYS.ALERT_PREFS, JSON.stringify(clean), storeOpt);
 }
 
 export function readCachedEnlil(nowMs = Date.now(), storeOpt) {
