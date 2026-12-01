@@ -1491,9 +1491,10 @@ export function explainAuroraScore(params = {}) {
   const boostPartsEn = [];
   if (bd.precondAdj >= 0.5) { boostPartsZh.push(`60m 磁尾蓄能 +${bd.precondAdj}`); boostPartsEn.push(`60m preconditioning +${bd.precondAdj}`); }
   if (bd.substormAdj >= 0.5) {
-    const isFmi = substormSource === 'FMI';
-    boostPartsZh.push(isFmi ? `FMI 地磁爆發 +${bd.substormAdj}` : `GOES 副磁暴 +${bd.substormAdj}`);
-    boostPartsEn.push(isFmi ? `FMI substorm +${bd.substormAdj}` : `GOES substorm +${bd.substormAdj}`);
+    const groundMap = { FMI: ['FMI 地磁爆發', 'FMI substorm'], USGS: ['USGS 地磁爆發', 'USGS substorm'], AWUK: ['AuroraWatch UK 地磁爆發', 'AuroraWatch UK substorm'] };
+    const gLbl = groundMap[substormSource];
+    boostPartsZh.push(gLbl ? `${gLbl[0]} +${bd.substormAdj}` : `GOES 副磁暴 +${bd.substormAdj}`);
+    boostPartsEn.push(gLbl ? `${gLbl[1]} +${bd.substormAdj}` : `GOES substorm +${bd.substormAdj}`);
   }
   if (bd.pdynAdj >= 0.5) { boostPartsZh.push(`動壓衝擊 +${bd.pdynAdj}`); boostPartsEn.push(`pressure shock +${bd.pdynAdj}`); }
   if (bd.kpFromDst >= 5.0 && bd.dst !== null) { boostPartsZh.push(`環電流 Dst ${bd.dst} nT`); boostPartsEn.push(`ring current Dst ${bd.dst} nT`); }
@@ -2731,16 +2732,36 @@ export const METAR_STATIONS = [
   { icao: 'BIIS', iemId: 'BIIS', name: 'Ísafjörður',    lat: 66.058, lon: -23.135 },
   { icao: 'BGGH', iemId: 'BGGH', name: 'Nuuk',          lat: 64.191, lon: -51.678 },
   { icao: 'BGSF', iemId: 'BGSF', name: 'Kangerlussuaq', lat: 67.012, lon: -50.712 },
-  // Alaska & Canada
+  // Alaska & Canada (all verified live via IEM currents.json)
   { icao: 'PAFA', iemId: 'PAFA', name: 'Fairbanks',     lat: 64.815, lon: -147.856 },
+  { icao: 'PAFB', iemId: 'PAFB', name: 'Fort Wainwright', lat: 64.838, lon: -147.614 },
+  { icao: 'PAEI', iemId: 'PAEI', name: 'Eielson',       lat: 64.666, lon: -147.102 },
+  { icao: 'PABI', iemId: 'PABI', name: 'Delta Junction', lat: 63.995, lon: -145.718 },
+  { icao: 'PATK', iemId: 'PATK', name: 'Talkeetna',     lat: 62.320, lon: -150.095 },
   { icao: 'PANC', iemId: 'PANC', name: 'Anchorage',     lat: 61.174, lon: -149.996 },
+  { icao: 'PAEN', iemId: 'PAEN', name: 'Kenai',         lat: 60.580, lon: -151.239 },
+  { icao: 'PAWD', iemId: 'PAWD', name: 'Seward',        lat: 60.127, lon: -149.419 },
   { icao: 'PAJN', iemId: 'PAJN', name: 'Juneau',        lat: 58.355, lon: -134.576 },
+  { icao: 'PAOM', iemId: 'PAOM', name: 'Nome',          lat: 64.512, lon: -165.445 },
+  { icao: 'PABR', iemId: 'PABR', name: 'Utqiaġvik',     lat: 71.283, lon: -156.792 },
+  { icao: 'PASC', iemId: 'PASC', name: 'Deadhorse',     lat: 70.195, lon: -148.465 },
+  { icao: 'PAOR', iemId: 'PAOR', name: 'Northway',      lat: 62.961, lon: -141.929 },
   { icao: 'CYZF', iemId: 'CYZF', name: 'Yellowknife',   lat: 62.463, lon: -114.440 },
+  { icao: 'CYHY', iemId: 'CYHY', name: 'Hay River',     lat: 60.840, lon: -115.783 },
+  { icao: 'CYSM', iemId: 'CYSM', name: 'Fort Smith',    lat: 60.026, lon: -111.929 },
+  { icao: 'CYFS', iemId: 'CYFS', name: 'Fort Simpson',  lat: 61.760, lon: -121.237 },
+  { icao: 'CYEV', iemId: 'CYEV', name: 'Inuvik',        lat: 68.304, lon: -133.483 },
+  { icao: 'CYDA', iemId: 'CYDA', name: 'Dawson City',   lat: 64.043, lon: -139.128 },
   { icao: 'CYXY', iemId: 'CYXY', name: 'Whitehorse',    lat: 60.710, lon: -135.067 },
+  { icao: 'CYQH', iemId: 'CYQH', name: 'Watson Lake',   lat: 60.116, lon: -128.823 },
   { icao: 'CYMM', iemId: 'CYMM', name: 'Fort McMurray', lat: 56.653, lon: -111.222 },
+  { icao: 'CYQU', iemId: 'CYQU', name: 'Grande Prairie', lat: 55.180, lon: -118.885 },
   { icao: 'CYYQ', iemId: 'CYYQ', name: 'Churchill',     lat: 58.739, lon: -94.065 },
+  { icao: 'CYRT', iemId: 'CYRT', name: 'Rankin Inlet',  lat: 62.811, lon: -92.116 },
+  { icao: 'CYFB', iemId: 'CYFB', name: 'Iqaluit',       lat: 63.756, lon: -68.556 },
   { icao: 'CYWG', iemId: 'CYWG', name: 'Winnipeg',      lat: 49.910, lon: -97.240 },
   { icao: 'CYEG', iemId: 'CYEG', name: 'Edmonton',      lat: 53.310, lon: -113.580 },
+  { icao: 'CYBW', iemId: 'CYBW', name: 'Springbank',    lat: 51.103, lon: -114.374 },
   { icao: 'CYYC', iemId: 'CYYC', name: 'Calgary',       lat: 51.114, lon: -114.020 },
   { icao: 'CYQT', iemId: 'CYQT', name: 'Thunder Bay',   lat: 48.372, lon: -89.324 },
   // Northern CONUS US (IEM 3-letter FAA IDs)
@@ -3257,6 +3278,100 @@ export function parseUsgsMagnetometerJson(json, station, nowMs = Date.now()) {
     active,
     groundSubstormJumpNt,
     obsMs: latestMs,
+    series
+  };
+}
+
+/**
+ * Geographic coverage box for Lancaster University AuroraWatch UK real-time ground magnetometer
+ * (UK & Ireland: Edinburgh, Inverness, Aberdeen, Shetland, Belfast; non-overlapping with FMI Nordic box).
+ * Note: Canadian BGS INTERMAGNET (YKC/MEA/FCC) carries a 24h embargo on public GIN and is intentionally NOT wired.
+ */
+export function isInUkMagBox(lat, lon) {
+  return Number.isFinite(lat) && Number.isFinite(lon) && lat >= 50 && lat <= 61.5 && lon >= -10.5 && lon <= 2.5;
+}
+
+const AWUK_KNOWN_SITES = {
+  SUM: { name: 'Shetland (AuroraWatch UK)', lat: 59.88, lon: -1.30 },
+  LAN: { name: 'Lancaster (AuroraWatch UK)', lat: 54.01, lon: -2.78 },
+  ESK: { name: 'Eskdalemuir (AuroraWatch UK)', lat: 55.32, lon: -3.20 }
+};
+
+/**
+ * Parse Lancaster University AuroraWatch UK real-time `alerting-site-activity.xml` (CORS *, <1 min lag).
+ * Reports unsigned hourly disturbance magnitude |ΔB| (nT) with official yellow/amber/red thresholds (50/100/200 nT).
+ */
+export function parseAuroraWatchUkXml(xmlText, lat = 55.95, lon = -3.19, nowMs = Date.now()) {
+  if (typeof xmlText !== 'string' || !xmlText.includes('<activity')) return null;
+
+  const siteM = xmlText.match(/site_id="[^"]*:([A-Z0-9]{2,5})"/i);
+  const code = siteM ? siteM[1].toUpperCase() : 'UK';
+  const siteInfo = AWUK_KNOWN_SITES[code] || { name: 'UK (AuroraWatch)', lat: 55.5, lon: -2.5 };
+
+  const parseThr = (statusId, fallback) => {
+    const m = xmlText.match(new RegExp(`<lower_threshold[^>]*status_id="${statusId}"[^>]*>\\s*([\\d.]+)\\s*</lower_threshold>`, 'i'));
+    const v = m ? parseFloat(m[1]) : NaN;
+    return Number.isFinite(v) && v > 0 ? v : fallback;
+  };
+  const lowThreshold = parseThr('yellow', 50);
+  const highThreshold = parseThr('amber', 100);
+
+  const updM = xmlText.match(/<updated>\s*<datetime>([^<]+)<\/datetime>\s*<\/updated>/i);
+  const updatedMs = updM ? Date.parse(updM[1].trim()) : NaN;
+
+  const pts = [];
+  const re = /<activity\b[^>]*>\s*<datetime>([^<]+)<\/datetime>\s*<value>([^<]+)<\/value>\s*<\/activity>/gi;
+  let m;
+  while ((m = re.exec(xmlText)) !== null) {
+    const tMs = Date.parse(m[1].trim());
+    const val = parseFloat(m[2].trim());
+    if (!Number.isFinite(tMs) || !Number.isFinite(val) || val < 0 || val > 5000) continue;
+    pts.push({ tMs, val });
+  }
+  if (pts.length < 2) return null;
+  pts.sort((a, b) => a.tMs - b.tMs);
+
+  const latestPt = pts[pts.length - 1];
+  const refMs = Number.isFinite(updatedMs) ? Math.max(updatedMs, latestPt.tMs) : latestPt.tMs;
+  const ageMin = Math.round((nowMs - refMs) / 60000);
+  if (ageMin > 90 || ageMin < -15) return null;
+
+  const latestVal = latestPt.val;
+  const recent3 = pts.slice(-3).map(p => p.val);
+  const amp60Nt = Math.round(Math.max(...recent3));
+  const bayDropNt = Math.round(latestVal);
+  const level = latestVal >= highThreshold ? 'high' : (latestVal >= lowThreshold ? 'moderate' : 'quiet');
+  const active = latestVal >= lowThreshold;
+
+  const rawDist = (Number.isFinite(lat) && Number.isFinite(lon))
+    ? computeDistanceKm(lat, lon, siteInfo.lat, siteInfo.lon)
+    : null;
+  const distKm = Number.isFinite(rawDist) ? +rawDist.toFixed(1) : 0;
+  const distAtten = distKm <= 350 ? 1 : Math.max(0.5, 1 - (distKm - 350) / 700);
+  const groundSubstormJumpNt = active
+    ? Math.min(55, Math.round((latestVal >= highThreshold
+        ? 28 + (latestVal - highThreshold) * 0.22
+        : 18 + (latestVal - lowThreshold) * 0.20) * distAtten))
+    : 0;
+
+  const series = pts.slice(-12).map(p => ({ tMs: p.tMs, relNt: Math.round(p.val) }));
+
+  return {
+    source: 'AWUK',
+    unsigned: true,
+    code,
+    stationName: siteInfo.name,
+    distKm,
+    ageMin: Math.max(0, ageMin),
+    amp60Nt,
+    bayDropNt,
+    dBdtMax: 0,
+    lowThreshold,
+    highThreshold,
+    level,
+    active,
+    groundSubstormJumpNt,
+    obsMs: refMs,
     series
   };
 }

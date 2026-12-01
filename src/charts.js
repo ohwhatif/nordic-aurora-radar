@@ -743,22 +743,26 @@ export function buildSolarWindMeterHtml({ bz = null, speed = null, energy = null
     </div>`;
 }
 
-/** 3-Hour FMI Ground Magnetometer ΔBx Waveform SVG (negative bay below 0 nT = overhead westward electrojet) */
+/** Ground Magnetometer Waveform SVG (signed ΔBx/ΔH bay drop for FMI/USGS, unsigned |ΔB| magnitude for AuroraWatch UK) */
 export function buildFmiMagChartSVG(fmiMag, timeZone = 'Europe/Oslo', lang) {
   const en = isEn(lang);
   const series = Array.isArray(fmiMag?.series) ? fmiMag.series : [];
   if (series.length < 4) return '';
   const W = 380, H = 96, padL = 44, padR = 10, padT = 12, padB = 20;
   const plotW = W - padL - padR, plotH = H - padT - padB;
+  const unsigned = Boolean(fmiMag?.unsigned);
   const lowT = Math.max(40, Number(fmiMag.lowThreshold) || 65);
-  const vals = series.map(p => clampNum(p?.relNt, -1500, 500, 0));
-  const minV = Math.min(-lowT * 1.4, ...vals);
-  const maxV = Math.max(25, ...vals);
+  const vals = unsigned
+    ? series.map(p => clampNum(p?.relNt, 0, 1500, 0))
+    : series.map(p => clampNum(p?.relNt, -1500, 500, 0));
+  const minV = unsigned ? 0 : Math.min(-lowT * 1.4, ...vals);
+  const maxV = unsigned ? Math.max(lowT * 1.4, ...vals) : Math.max(25, ...vals);
   const span = Math.max(40, maxV - minV);
   const xOf = i => padL + (i / (series.length - 1)) * plotW;
   const yOf = v => padT + ((maxV - v) / span) * plotH;
   const y0 = yOf(0);
-  const yThr = yOf(-lowT);
+  const yThr = yOf(unsigned ? lowT : -lowT);
+  const thrLbl = unsigned ? `+${Math.round(lowT)}` : `-${Math.round(lowT)}`;
   const col = fmiMag.active ? 'var(--green)' : (fmiMag.level !== 'quiet' ? 'var(--amber)' : 'var(--blue)');
 
   const pts = vals.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
@@ -772,7 +776,7 @@ export function buildFmiMagChartSVG(fmiMag, timeZone = 'Europe/Oslo', lang) {
     <line x1="${padL}" y1="${y0.toFixed(1)}" x2="${W - padR}" y2="${y0.toFixed(1)}" stroke="var(--chart-axis)" stroke-width="1"/>
     <line x1="${padL}" y1="${yThr.toFixed(1)}" x2="${W - padR}" y2="${yThr.toFixed(1)}" stroke="var(--amber)" stroke-opacity="0.35" stroke-width="1"/>
     <text x="${padL - 6}" y="${(y0 + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5">0 nT</text>
-    <text x="${padL - 6}" y="${(yThr + 3.5).toFixed(1)}" text-anchor="end" fill="var(--amber)" font-size="10">-${Math.round(lowT)}</text>
+    <text x="${padL - 6}" y="${(yThr + 3.5).toFixed(1)}" text-anchor="end" fill="var(--amber)" font-size="10">${thrLbl}</text>
     <polygon points="${areaPts}" fill="${col}" fill-opacity="0.14"/>
     <polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" points="${pts}"/>
     <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3.2" fill="${col}" stroke="var(--bg)" stroke-width="1.4"/>

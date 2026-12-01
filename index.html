@@ -9,7 +9,7 @@
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <meta name="google-site-verification" content="9uDTXgYt6cLyIyEW8tmFensPSWjd_Yc3Xj_U_BoEsS0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://fox.phys.uit.no https://www.irf.se https://www.sgo.fi https://kho.unis.no https://cdn.fmi.fi https://optics.gi.alaska.edu https://auroramax.phys.ucalgary.ca https://services.swpc.noaa.gov https://www.vegagerdin.is https://ohwhatif.goatcounter.com; connect-src 'self' https://services.swpc.noaa.gov https://api.met.no https://api.open-meteo.com https://ensemble-api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://mesonet.agron.iastate.edu https://opendata-download-metobs.smhi.se https://opendata.fmi.fi https://geomag.usgs.gov; frame-src https://embed.windy.com; object-src 'none'; base-uri 'self'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://fox.phys.uit.no https://flux.phys.uit.no https://www.irf.se https://www.sgo.fi https://kho.unis.no https://cdn.fmi.fi https://optics.gi.alaska.edu https://auroramax.phys.ucalgary.ca https://services.swpc.noaa.gov https://www.vegagerdin.is https://ohwhatif.goatcounter.com; connect-src 'self' https://services.swpc.noaa.gov https://api.met.no https://api.open-meteo.com https://ensemble-api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://mesonet.agron.iastate.edu https://opendata-download-metobs.smhi.se https://opendata.fmi.fi https://geomag.usgs.gov https://aurorawatch-api.lancs.ac.uk; frame-src https://embed.windy.com; object-src 'none'; base-uri 'self'; form-action 'none';" />
   <meta name="theme-color" content="#08101c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -315,10 +315,15 @@
           <button id="camBtnKho" class="chip" type="button" data-cam="kho" data-region="nordic">Svalbard</button>
           <button id="camBtnFmi" class="chip" type="button" data-cam="fmi" data-region="nordic">北歐地磁圖</button>
           <button id="camBtnIsHel" class="chip" type="button" data-cam="is_hel" data-region="iceland" style="display:none;">雷克雅維克東</button>
+          <button id="camBtnIsThv" class="chip" type="button" data-cam="is_thv" data-region="iceland" style="display:none;">辛格韋德利</button>
           <button id="camBtnIsVik" class="chip" type="button" data-cam="is_vik" data-region="iceland" style="display:none;">南岸 Vík</button>
+          <button id="camBtnIsHof" class="chip" type="button" data-cam="is_hof" data-region="iceland" style="display:none;">東南岸 Höfn</button>
           <button id="camBtnIsAku" class="chip" type="button" data-cam="is_aku" data-region="iceland" style="display:none;">北部 Akureyri</button>
+          <button id="camBtnIsMyv" class="chip" type="button" data-cam="is_myv" data-region="iceland" style="display:none;">米湖 Mývatn</button>
+          <button id="camBtnIsMag" class="chip" type="button" data-cam="is_mag" data-region="iceland" style="display:none;">冰島地磁圖</button>
           <button id="camBtnUaf" class="chip" type="button" data-cam="uaf" data-region="na" style="display:none;">Fairbanks</button>
           <button id="camBtnAmax" class="chip" type="button" data-cam="amax" data-region="na" style="display:none;">Yellowknife</button>
+          <button id="camBtnNaMag" class="chip" type="button" data-cam="na_mag" data-region="na" style="display:none;">北美地磁圖</button>
         </div>
         <div id="camDayNotice" class="callout warn" style="display:none; margin-bottom:10px;"></div>
         <div id="skyCamWrap" class="sat-img-wrap sat-cam-frame">

@@ -21,6 +21,7 @@ import {
   findNearestMetarStation, parseIemMetarCurrent, parseMetNorwayMetarText,
   findNearestSmhiCloudStation, parseSmhiCloudObs,
   parseFmiMagnetometerWfs, findNearestUsgsMagStation, parseUsgsMagnetometerJson,
+  isInUkMagBox, parseAuroraWatchUkXml,
   parseFmiCloudObs, computeAdaptiveBmaWeight, computeSubstormPhase,
   assimilateMetarNowcast, parseMetNorwayNowcast, parseOpenMeteoCurrent, assimilateLiveGpsNowcast,
   selectOpenMeteoModels, extractOpenMeteoModelHourly, parseEcmwfCloudEnsemble,
@@ -43,6 +44,8 @@ let fmiMagCache = null;
 const FMI_MAG_CACHE_TTL_MS = 5 * 60 * 1000;
 const usgsMagCache = new Map();
 const USGS_MAG_CACHE_TTL_MS = 5 * 60 * 1000;
+let awukMagCache = null;
+const AWUK_MAG_CACHE_TTL_MS = 5 * 60 * 1000;
 const ensCache = new Map();
 const ENS_CACHE_TTL_MS = 15 * 60 * 1000;
 const nowcastCache = new Map();
@@ -175,7 +178,27 @@ export async function fetchUsgsMagnetometerJson(station, nowMs = Date.now(), sig
   return null;
 }
 
-/** Track 1: 14 parallel fault-isolated NOAA SWPC endpoints + FMI/USGS ground magnetometers (+ background WSA-ENLIL) */
+/** Fault-isolated Lancaster University AuroraWatch UK real-time ground magnetometer (UK & Scotland, CORS *, <1m lag) */
+export async function fetchAuroraWatchUkXml(nowMs = Date.now(), signal = null) {
+  if (awukMagCache && (nowMs - awukMagCache.ts) < AWUK_MAG_CACHE_TTL_MS) {
+    return awukMagCache.xml;
+  }
+  try {
+    const r = await fetchWithTimeout(
+      'https://aurorawatch-api.lancs.ac.uk/0.2/status/alerting-site-activity.xml',
+      { timeoutMs: 4200, signal }
+    ).catch(() => null);
+    const xml = await safeText(r);
+    if (xml && xml.includes('<activity')) {
+      awukMagCache = { ts: nowMs, xml };
+      return xml;
+    }
+  } catch {}
+  if (awukMagCache && (nowMs - awukMagCache.ts) <= 20 * 60 * 1000) return awukMagCache.xml;
+  return null;
+}
+
+/** Track 1: 14 parallel fault-isolated NOAA SWPC endpoints + FMI/USGS/AWUK ground magnetometers (+ background WSA-ENLIL) */
 export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, force = false, isCurrent = () => true, onProgress = null }) {
   const res = {
     bz: null, speed: null, kp: null, ovation: null, hpiGw: null,
@@ -187,11 +210,15 @@ export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, fo
     const nowMs = now.getTime();
     const inFmi = isInFmiNordicBox(pos?.lat, pos?.lon);
     const usgsStation = !inFmi ? findNearestUsgsMagStation(pos?.lat, pos?.lon) : null;
+    const inAwuk = !inFmi && !usgsStation && isInUkMagBox(pos?.lat, pos?.lon);
     const fmiMagPromise = inFmi
       ? fetchFmiMagnetometerXml(nowMs, signal).catch(() => null)
       : Promise.resolve(null);
     const usgsMagPromise = usgsStation
       ? fetchUsgsMagnetometerJson(usgsStation, nowMs, signal).catch(() => null)
+      : Promise.resolve(null);
+    const awukMagPromise = inAwuk
+      ? fetchAuroraWatchUkXml(nowMs, signal).catch(() => null)
       : Promise.resolve(null);
     let raw = null;
     if (!force && noaaRawCache && (nowMs - noaaRawCache.ts) < NOAA_GLOBAL_TTL_MS) {
@@ -253,10 +280,11 @@ export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, fo
       }
     }
 
-    const [fmiMagXml, usgsMagJson] = await Promise.all([fmiMagPromise, usgsMagPromise]);
+    const [fmiMagXml, usgsMagJson, awukXml] = await Promise.all([fmiMagPromise, usgsMagPromise, awukMagPromise]);
     if (!isCurrent()) return res;
     if (fmiMagXml) res.fmiMag = parseFmiMagnetometerWfs(fmiMagXml, pos.lat, pos.lon, nowMs);
     else if (usgsMagJson && usgsStation) res.fmiMag = parseUsgsMagnetometerJson(usgsMagJson, usgsStation, nowMs);
+    else if (awukXml) res.fmiMag = parseAuroraWatchUkXml(awukXml, pos.lat, pos.lon, nowMs);
 
     res.magSeries = raw.magSeries;
     res.windSeries = raw.windSeries;

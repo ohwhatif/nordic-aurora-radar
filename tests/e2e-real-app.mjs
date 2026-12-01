@@ -331,6 +331,16 @@ function buildInterceptorScript(sc) {
       const vals = Array.from({ length: 60 }, (_, k) => (k >= 58 ? null : (k < 42 ? 12750 : Math.round(12750 - ((k - 41) / 16) * SC.usgsBayDrop))));
       return mkResp({ times, values: [{ id: 'H', values: vals }] });
     }
+    if (url.includes('aurorawatch-api.lancs.ac.uk')) {
+      if (!SC.awukNt) return new Response('<site_activity/>', { status: 200, headers: { 'Content-Type': 'text/xml' } });
+      const vals = [14, 21, 38, 65, 112, SC.awukNt];
+      const xml = '<site_activity>' + vals.map((v, idx) => {
+        const dt = new OrigDate(FIXED_MS - ((vals.length - 1 - idx) * 60 + 10) * 60000).toISOString().replace('.000Z', '+0000');
+        const stId = v >= 200 ? 'red' : (v >= 100 ? 'amber' : (v >= 50 ? 'yellow' : 'green'));
+        return '<activity status_id="' + stId + '"><datetime>' + dt + '</datetime><value>' + v + '</value></activity>';
+      }).join('') + '</site_activity>';
+      return mkResp(xml, 'text/xml');
+    }
     if (url.includes('api.open-meteo.com/v1/elevation')) {
       const lats = (url.match(/latitude=([^&]+)/) || ['', ''])[1].split(',');
       return mkResp({ elevation: lats.map(() => 120) });
@@ -975,6 +985,27 @@ const SCENARIOS = [
       if (r.issues.length) errs.push(...r.issues);
       return errs;
     }
+  },
+  {
+    id: 'edinburgh-awuk-live',
+    label: 'Edinburgh EN 19px: AuroraWatch UK live unsigned magnetometer (185 nT) + Trust Sheet |ΔB| SVG chart',
+    query: '?lat=55.9533&lon=-3.1883&name=Edinburgh',
+    lat: 55.9533, lon: -3.1883, tz: 'Europe/London', utcOff: 0, rootPx: 19, lang: 'en',
+    nowMs: Date.UTC(2026, 10, 26, 22, 0, 0),
+    kpNow: 5.0, bz: -7.5, speed: 540, ov: 52, hpi: 68, omCloud: 12, awukNt: 185,
+    verify(r) {
+      const errs = [];
+      if (!r.tsConfRow.includes('AWUK')) errs.push(`Expected AWUK telemetry in Edinburgh Trust Sheet, got "${r.tsConfRow}"`);
+      if (!r.tsStatText.includes('AuroraWatch UK')) errs.push(`Expected AuroraWatch UK in Edinburgh Trust Sheet stat grid, got "${r.tsStatText}"`);
+      if (!r.tsProHtml.includes('ts-pro-mag-svg') || !r.tsProHtml.includes('|ΔB|')) {
+        errs.push(`Expected AuroraWatch UK unsigned |ΔB| magnetometer SVG in Trust Sheet Pro panel`);
+      }
+      if (!r.energyBanner.includes('UK ground magnetometer')) {
+        errs.push(`Expected UK ground magnetometer burst banner, got "${r.energyBanner}"`);
+      }
+      if (r.issues.length) errs.push(...r.issues);
+      return errs;
+    }
   }
 ];
 
@@ -993,7 +1024,7 @@ window.__E2E_ERRORS__ = [];
 let tries = 0;
 function pollDone() {
   tries++;
-  if (Object.keys(window.__E2E_RESULTS__).length >= ${SCENARIOS.length} || tries > 95) {
+  if (Object.keys(window.__E2E_RESULTS__).length >= ${SCENARIOS.length} || tries > 180) {
     const pre = document.createElement('pre');
     pre.id = '__E2E_ALL__';
     pre.textContent = JSON.stringify({ results: window.__E2E_RESULTS__, errors: window.__E2E_ERRORS__ });
@@ -1040,7 +1071,7 @@ let totalFails = 0;
 try {
   const { stdout: dom } = await execFileAsync(chrome, [
     '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
-    '--window-size=1200,900', '--virtual-time-budget=9500', '--dump-dom',
+    '--window-size=1200,900', '--virtual-time-budget=14000', '--dump-dom',
     `http://127.0.0.1:${port}/harness`
   ], { encoding: 'utf8', timeout: 40000, maxBuffer: 20 * 1024 * 1024 });
 

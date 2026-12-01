@@ -575,9 +575,14 @@ function updateSkyCamDayNotice(key) {
       ? (en ? ` · ~${camDistKm} km away` : ` · 距目前位置約 ${camDistKm} km`)
       : '';
     if (cam.isMag) {
+      const magLbl = cam.region === 'iceland'
+        ? (en ? 'Iceland Leirvogur (LRV) 24h magnetometer' : '冰島 Leirvogur（LRV）即時地磁波形')
+        : (cam.region === 'na'
+            ? (en ? 'NOAA Geospace 3h geomagnetic plot' : 'NOAA Geospace 3 小時即時地磁圖')
+            : (en ? 'Nordic magnetometer network' : '北歐即時地磁監測圖'));
       setText('subCam', en
-        ? `Nordic magnetometer network · Local ${localHM} (auto-updated)`
-        : `北歐即時地磁監測圖 · 當地時間 ${localHM}（自動更新）`);
+        ? `${magLbl} · Local ${localHM} (auto-updated)`
+        : `${magLbl} · 當地時間 ${localHM}（自動更新）`);
     } else if (cam.isRoadCam) {
       const sunCam = computeSolarElevation(nowCam, cam.lat, cam.lon);
       const skyState = sunCam <= -6
@@ -1432,9 +1437,13 @@ function renderNoaaSection({ magSeries, chartSeries, speed, goesSub, fmiMag, sub
   if (eb) {
     eb.className = 'sw-summary' + (isBurst || isBrighten ? ' sw-sum-good' : ((isBuilding || groundRecovery) ? ' sw-sum-warn' : ''));
     if (groundBurst) {
-      eb.textContent = en
-        ? `Local magnetometer (${fmiMag.stationName}) recorded a ${fmiMag.bayDropNt} nT overhead drop — substorm active now.`
-        : `當地地磁站（${fmiMag.stationName}）測得頭頂磁場驟降 ${fmiMag.bayDropNt} nT，極光正處於爆發期。`;
+      eb.textContent = fmiMag?.unsigned
+        ? (en
+            ? `UK ground magnetometer (${fmiMag.stationName}) recorded ${fmiMag.bayDropNt} nT disturbance · geomagnetic activity elevated now.`
+            : `英國地磁站（${fmiMag.stationName}）測得地磁擾動 ${fmiMag.bayDropNt} nT，極光活動正明顯轉強。`)
+        : (en
+            ? `Local magnetometer (${fmiMag.stationName}) recorded a ${fmiMag.bayDropNt} nT overhead drop, substorm active now.`
+            : `當地地磁站（${fmiMag.stationName}）測得頭頂磁場驟降 ${fmiMag.bayDropNt} nT，極光正處於爆發期。`);
     } else if (goesSub?.active) {
       eb.textContent = en
         ? 'Sudden magnetic energy release detected — aurora may brighten quickly.'
@@ -1718,7 +1727,7 @@ function renderFromState(st) {
     metarObs && metarFusion?.applied && (metarObs.distKm ?? 99) <= 25 && (metarObs.ageMin ?? 99) <= 60
   );
   const effSubstormJump = Math.max(goesSub ? goesSub.jumpNt : 0, fmiMag?.groundSubstormJumpNt || 0);
-  const substormSource = (fmiMag?.groundSubstormJumpNt || 0) > (goesSub ? goesSub.jumpNt : 0) ? 'FMI' : 'GOES';
+  const substormSource = (fmiMag?.groundSubstormJumpNt || 0) > (goesSub ? goesSub.jumpNt : 0) ? (fmiMag?.source || 'FMI') : 'GOES';
   const expNow = explainAuroraScore({
     lat: pos.lat, lon: pos.lon,
     cloudNow: c0, sunAlt: sunAltNow,
@@ -1754,7 +1763,9 @@ function renderFromState(st) {
     rawParts.push(`${st.effectiveDst?.usedMhd ? 'MHD Dst' : 'Dst'} ${effDstNow} nT`);
   }
   if (fmiMag && Number.isFinite(fmiMag.bayDropNt)) {
-    const magMetric = fmiMag.bayDropNt >= 15 ? `-${fmiMag.bayDropNt}nT` : `${fmiMag.amp60Nt}nT/h`;
+    const magMetric = fmiMag.unsigned
+      ? `${Math.round(fmiMag.bayDropNt)}nT`
+      : (fmiMag.bayDropNt >= 15 ? `-${fmiMag.bayDropNt}nT` : `${fmiMag.amp60Nt}nT/h`);
     rawParts.push(`${fmiMag.source || 'FMI'} ${fmiMag.code} ${magMetric} (${fmiMag.ageMin}m)`);
   }
   if (metarObs && metarFusion?.applied) {
@@ -2826,15 +2837,21 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
       if (magSvg) {
         const stName = escapeHtml(fmiMag.stationName || fmiMag.code || 'FMI');
         const distTxt = Number.isFinite(fmiMag.distKm) ? `${Math.round(fmiMag.distKm)} km` : '';
-        const compLbl = fmiMag.source === 'USGS' ? 'ΔH' : 'ΔBx';
-        const dropVal = Number.isFinite(fmiMag.bayDropNt) && fmiMag.bayDropNt >= 15
-          ? `${compLbl} -${Math.round(fmiMag.bayDropNt)} nT`
-          : `±${Math.round(fmiMag.amp60Nt || 0)} nT/h`;
-        const srcTag = fmiMag.source || 'FMI';
+        const isUnsigned = Boolean(fmiMag.unsigned);
+        const compLbl = isUnsigned ? '|ΔB|' : (fmiMag.source === 'USGS' ? 'ΔH' : 'ΔBx');
+        const dropVal = isUnsigned
+          ? `${compLbl} ${Math.round(fmiMag.bayDropNt || 0)} nT`
+          : (Number.isFinite(fmiMag.bayDropNt) && fmiMag.bayDropNt >= 15
+              ? `${compLbl} -${Math.round(fmiMag.bayDropNt)} nT`
+              : `±${Math.round(fmiMag.amp60Nt || 0)} nT/h`);
+        const srcTag = fmiMag.source === 'AWUK' ? 'AuroraWatch UK' : (fmiMag.source || 'FMI');
+        const magNote = isUnsigned
+          ? (en ? 'Hourly disturbance rising above the amber guide (50 nT) signals elevated UK auroral activity.' : '曲線向上突破琥珀線（50 nT）代表英國上空地磁擾動升溫，高緯區有機會觀測。')
+          : (en ? 'Sharp negative dip below the amber guide signals an overhead auroral substorm.' : '曲線向下跌破琥珀線代表頭頂極光電射流增強（亞暴爆發）。');
         blocks.push(
           `<div class="ts-pro-mag-hd"><span>${en ? `${srcTag} Magnetometer · ${stName}${distTxt ? ` (${distTxt})` : ''}` : `當地地磁實測（${srcTag}）· ${stName}${distTxt ? `（${distTxt}）` : ''}`}</span><strong>${escapeHtml(dropVal)}</strong></div>` +
-          `<svg class="ts-pro-mag-svg" viewBox="0 0 380 96" role="img" aria-label="${en ? `3-hour ${srcTag} ground magnetometer chart` : `近 3 小時 ${srcTag} 地面磁力儀波形圖`}">${magSvg}</svg>` +
-          `<div class="ts-pro-note">${en ? 'Sharp negative dip below the amber guide signals an overhead auroral substorm.' : '曲線向下跌破琥珀線代表頭頂極光電射流增強（亞暴爆發）。'}</div>`
+          `<svg class="ts-pro-mag-svg" viewBox="0 0 380 96" role="img" aria-label="${en ? `${srcTag} ground magnetometer chart` : `${srcTag} 地面磁力儀波形圖`}">${magSvg}</svg>` +
+          `<div class="ts-pro-note">${magNote}</div>`
         );
       }
       proBody.innerHTML = blocks.join('');

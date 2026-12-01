@@ -6,7 +6,7 @@
  */
 
 import { TERMS, term } from './glossary.js';
-import { isInNordicMetBox, isInFmiNordicBox, findNearestUsgsMagStation } from './aurora-engine.js';
+import { isInNordicMetBox, isInFmiNordicBox, findNearestUsgsMagStation, isInUkMagBox } from './aurora-engine.js';
 
 const pair = (e) => [e.zh, e.en];
 
@@ -67,6 +67,14 @@ export const SKY_CAMS = {
     capZh: '資料來源：加拿大太空總署 CSA / 卡加利大學 AuroraMAX 全天空極光相機（Yellowknife）',
     capEn: 'Source: Canadian Space Agency / UCalgary AuroraMAX All-Sky Camera (Yellowknife, NT)'
   },
+  na_mag: {
+    region: 'na', isMag: true,
+    lat: 64.84, lon: -147.72, tz: 'America/Anchorage',
+    url: 'https://services.swpc.noaa.gov/images/geospace/geospace_3_hour.png',
+    page: 'https://www.spaceweather.gov/products/geospace-geomagnetic-activity-plot',
+    capZh: '資料來源：NOAA SWPC Geospace 3 小時即時地磁擾動圖（每分鐘更新）',
+    capEn: 'Source: NOAA SWPC Geospace 3-Hour Live Geomagnetic Activity Plot (~1 min live)'
+  },
   is_hel: {
     region: 'iceland', isRoadCam: true,
     lat: 64.02, lon: -21.38, tz: 'Atlantic/Reykjavik',
@@ -74,6 +82,14 @@ export const SKY_CAMS = {
     page: 'https://umferdin.is/en',
     capZh: '資料來源：冰島公路局 Vegagerðin 官方即時鏡頭（雷克雅維克東側 Hellisheiði，約每 10 分鐘更新）',
     capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam — Hellisheiði (East of Reykjavik)'
+  },
+  is_thv: {
+    region: 'iceland', isRoadCam: true,
+    lat: 64.17, lon: -21.30, tz: 'Atlantic/Reykjavik',
+    url: 'https://www.vegagerdin.is/vgdata/vefmyndavelar/mosfellsheidi_1.jpg',
+    page: 'https://umferdin.is/en',
+    capZh: '資料來源：冰島公路局 Vegagerðin 官方即時鏡頭（辛格韋德利 Mosfellsheiði，約每 10 分鐘更新）',
+    capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam · Mosfellsheiði (Þingvellir)'
   },
   is_vik: {
     region: 'iceland', isRoadCam: true,
@@ -83,6 +99,14 @@ export const SKY_CAMS = {
     capZh: '資料來源：冰島公路局 Vegagerðin 官方即時鏡頭（冰島南岸 Vík，約每 10 分鐘更新）',
     capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam — Vík (South Coast)'
   },
+  is_hof: {
+    region: 'iceland', isRoadCam: true,
+    lat: 64.28, lon: -15.05, tz: 'Atlantic/Reykjavik',
+    url: 'https://www.vegagerdin.is/vgdata/vefmyndavelar/almannaskard_1.jpg',
+    page: 'https://umferdin.is/en',
+    capZh: '資料來源：冰島公路局 Vegagerðin 官方即時鏡頭（東南岸 Höfn / 冰河湖區 Almannaskarð，約每 10 分鐘更新）',
+    capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam · Almannaskarð (SE Coast, Höfn)'
+  },
   is_aku: {
     region: 'iceland', isRoadCam: true,
     lat: 65.47, lon: -18.67, tz: 'Atlantic/Reykjavik',
@@ -90,6 +114,22 @@ export const SKY_CAMS = {
     page: 'https://umferdin.is/en',
     capZh: '資料來源：冰島公路局 Vegagerðin 官方即時鏡頭（北部 Akureyri 近郊，約每 10 分鐘更新）',
     capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam — Öxnadalsheiði (near Akureyri)'
+  },
+  is_myv: {
+    region: 'iceland', isRoadCam: true,
+    lat: 65.62, lon: -16.58, tz: 'Atlantic/Reykjavik',
+    url: 'https://www.vegagerdin.is/vgdata/vefmyndavelar/myvatnsoraefi_1.jpg',
+    page: 'https://umferdin.is/en',
+    capZh: '資料來源：冰島公路局 Vegagerðin 官方即時鏡頭（北部米湖 Mývatnsöræfi，約每 10 分鐘更新）',
+    capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam · Mývatnsöræfi (Lake Mývatn)'
+  },
+  is_mag: {
+    region: 'iceland', isMag: true,
+    lat: 64.18, lon: -21.70, tz: 'Atlantic/Reykjavik',
+    url: 'https://flux.phys.uit.no/Last24/Last24_lrv1a.gif',
+    page: 'https://flux.phys.uit.no/geomag.html',
+    capZh: '資料來源：冰島大學 / UiT Leirvogur（LRV）地面磁力儀近 24 小時即時波形（向下驟降＝冰島頭頂副磁暴）',
+    capEn: 'Source: University of Iceland / UiT Leirvogur (LRV) Live 24h Ground Magnetometer (sharp H drop = overhead substorm)'
   }
 };
 
@@ -145,10 +185,15 @@ export const STATIC_TEXT_MAP = {
   camBtnKho: ['Svalbard', 'Svalbard'],
   camBtnFmi: ['北歐地磁圖', 'Nordic magnetic map'],
   camBtnIsHel: ['雷克雅維克東', 'East of Reykjavik'],
+  camBtnIsThv: ['辛格韋德利', 'Þingvellir'],
   camBtnIsVik: ['南岸 Vík', 'South Coast · Vík'],
+  camBtnIsHof: ['東南岸 Höfn', 'SE Coast · Höfn'],
   camBtnIsAku: ['北部 Akureyri', 'Near Akureyri'],
+  camBtnIsMyv: ['米湖 Mývatn', 'Lake Mývatn'],
+  camBtnIsMag: ['冰島地磁圖', 'Iceland magnetic plot'],
   camBtnUaf: ['Fairbanks', 'Fairbanks'],
   camBtnAmax: ['Yellowknife', 'Yellowknife'],
+  camBtnNaMag: ['北美地磁圖', 'Geospace magnetic'],
   camBrightBtn: ['日間已調暗 · 點此看原亮度', 'Dimmed in daylight · tap for full'],
   h2Windy: ['動態雲量預報（Windy）', 'Cloud forecast (Windy)'],
   subWindy: ['已對準目前位置（ECMWF 數值雲層預報），按左下角 ▶ 可播放未來幾小時移動趨勢：', 'Centered here (ECMWF cloud forecast) — press ▶ bottom-left to animate cloud movement:'],
@@ -250,6 +295,7 @@ export function renderTrustStatGrid($, pos, en) {
   const inNordic = isInNordicMetBox(lat, lon);
   const inFmiMag = isInFmiNordicBox(lat, lon);
   const usgsMag = !inFmiMag ? findNearestUsgsMagStation(lat, lon) : null;
+  const inAwuk = !inFmiMag && !usgsMag && isInUkMagBox(lat, lon);
   if (en) {
     tsG.innerHTML =
       `<div class="ts-stat"><strong>Sun 0.006° · Mag 0.24°</strong><span>JPL DE441 (Moon ≤0.74°) · IGRF-14</span></div>` +
@@ -257,7 +303,9 @@ export function renderTrustStatGrid($, pos, en) {
         ? `<div class="ts-stat"><strong>NOAA + FMI Ground Mag</strong><span>L1 Wind · GOES · MHD Dst · Nordic Bx</span></div>`
         : (usgsMag
             ? `<div class="ts-stat"><strong>NOAA + USGS Ground Mag</strong><span>L1 Wind · GOES · MHD Dst · ${usgsMag.code} 1m H</span></div>`
-            : `<div class="ts-stat"><strong>15 NOAA Space Feeds</strong><span>1m L1 Wind · GOES · OVATION · MHD Dst</span></div>`)) +
+            : (inAwuk
+                ? `<div class="ts-stat"><strong>NOAA + AuroraWatch UK</strong><span>L1 Wind · GOES · MHD Dst · UK Ground Mag</span></div>`
+                : `<div class="ts-stat"><strong>15 NOAA Space Feeds</strong><span>1m L1 Wind · GOES · OVATION · MHD Dst</span></div>`))) +
       (inNordic
         ? `<div class="ts-stat"><strong>Tri-Nation Sky Sensors</strong><span>METAR · SMHI · FMI ≤55 km (+0–3h)</span></div>`
         : `<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live METAR sensors ≤55 km (+0–3h)</span></div>`) +
@@ -271,7 +319,9 @@ export function renderTrustStatGrid($, pos, en) {
         ? `<div class="ts-stat"><strong>NOAA + 北歐 FMI 地磁網</strong><span>1m 太陽風 · GOES · MHD Dst · 當地磁力儀</span></div>`
         : (usgsMag
             ? `<div class="ts-stat"><strong>NOAA + 美國 USGS 地磁</strong><span>1m 太陽風 · GOES · MHD Dst · ${usgsMag.code} 實測</span></div>`
-            : `<div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · MHD Dst</span></div>`)) +
+            : (inAwuk
+                ? `<div class="ts-stat"><strong>NOAA + 英國 AuroraWatch</strong><span>1m 太陽風 · GOES · MHD Dst · 英國地磁實測</span></div>`
+                : `<div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · MHD Dst</span></div>`))) +
       (inNordic
         ? `<div class="ts-stat"><strong>北歐三國地面雲量實測</strong><span>METAR · SMHI · FMI 55 km 內校正</span></div>`
         : `<div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內 METAR 雲量實測融合</span></div>`) +

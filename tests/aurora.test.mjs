@@ -2995,9 +2995,9 @@ test('57. v51 UX & Product Fixes: Layered Clouds, FMI Mag SVG, Iceland Cams, Reg
   assert.ok(!magSvg.includes('stroke-dasharray'), 'FMI mag SVG must avoid dashed lines');
 
   // (c) Official Iceland Vegagerðin cameras in SKY_CAMS + CSP img-src whitelist
-  const icelandCams = Object.values(SKY_CAMS).filter(c => c.region === 'iceland');
-  assert.equal(icelandCams.length, 3, 'Must include 3 official Iceland Vegagerðin cameras');
-  assert.ok(icelandCams.every(c => c.url.startsWith('https://www.vegagerdin.is/')), 'Iceland cams must use official vegagerdin.is URLs');
+  const icelandRoadCams = Object.values(SKY_CAMS).filter(c => c.region === 'iceland' && !c.isMag);
+  assert.ok(icelandRoadCams.length >= 6, `Must include >=6 official Iceland Vegagerðin cameras, got ${icelandRoadCams.length}`);
+  assert.ok(icelandRoadCams.every(c => c.url.startsWith('https://www.vegagerdin.is/')), 'Iceland road cams must use official vegagerdin.is URLs');
   assert.ok(htmlSrc.includes('https://www.vegagerdin.is'), 'CSP img-src must whitelist vegagerdin.is');
 
   // (d) Region-honest Trust Sheet stat grid: FMI/Yr.no shown in Tromsø, hidden in Queenstown
@@ -4017,12 +4017,62 @@ test('73. Multi-App Same-Origin PWA Isolation (Prefix-Scoped SW Cache Pruning & 
   assert.equal(claimed, true, 'activate must call self.clients.claim()');
 });
 
+test('74. Direction 2 Non-Nordic Ground Obs: 20 AK/CA METAR stations, AuroraWatch UK live magnetometer, Iceland & NA cams/plots', async () => {
+  const { buildFmiMagChartSVG } = await import('../src/charts.js');
+  const { SKY_CAMS, renderTrustStatGrid } = await import('../src/i18n.js');
+  const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
+  // (a) Newly added Alaska & Canada live METAR stations match cleanly within 55 km
+  const newSpots = [
+    [64.835, -147.614, 'PAFB'], // Fort Wainwright / Fairbanks
+    [64.666, -147.101, 'PAEI'], // Eielson AFB (Chena corridor)
+    [63.994, -145.721, 'PABI'], // Delta Junction
+    [62.320, -150.095, 'PATK'], // Talkeetna (Denali corridor)
+    [60.840, -115.783, 'CYHY'], // Hay River, NT
+    [64.043, -139.128, 'CYDA'], // Dawson City, YT
+    [63.756, -68.556,  'CYFB']  // Iqaluit, NU
+  ];
+  for (const [lat, lon, expected] of newSpots) {
+    const st = api.findNearestMetarStation(lat, lon);
+    assert.ok(st && st.icao === expected && st.distKm < 15, `Expected ${expected} near (${lat},${lon}), got ${JSON.stringify(st)}`);
+  }
 
+  // (b) AuroraWatch UK bounding box & XML parser (active >50 nT, red alert >=200 nT, stale >90m guard)
+  assert.equal(api.isInUkMagBox(55.9533, -3.1883), true, 'Edinburgh must be inside UK magnetometer box');
+  assert.equal(api.isInUkMagBox(57.1497, -2.0943), true, 'Aberdeen must be inside UK magnetometer box');
+  assert.equal(api.isInUkMagBox(69.6492, 18.9553), false, 'Tromsø must NOT match UK magnetometer box');
+  assert.equal(api.isInUkMagBox(64.1466, -21.9426), false, 'Reykjavik must NOT match UK magnetometer box');
 
+  const nowMs = Date.UTC(2026, 11, 1, 22, 30, 0);
+  const mkXml = (vals, offsetMin = 15) => `<site_activity>` + vals.map((v, idx) => {
+    const dt = new Date(nowMs - ((vals.length - 1 - idx) * 60 + offsetMin) * 60000).toISOString().replace('.000Z', '+0000');
+    return `<activity status_id="${v >= 200 ? 'red' : (v >= 100 ? 'amber' : (v >= 50 ? 'yellow' : 'green'))}"><datetime>${dt}</datetime><value>${v}</value></activity>`;
+  }).join('') + `</site_activity>`;
 
+  const awukActive = api.parseAuroraWatchUkXml(mkXml([18, 22, 35, 62, 128, 215], 10), 55.95, -3.19, nowMs);
+  assert.ok(awukActive && awukActive.source === 'AWUK' && awukActive.unsigned === true && awukActive.active === true && awukActive.level === 'high' && awukActive.bayDropNt === 215 && awukActive.groundSubstormJumpNt >= 25,
+    `Expected high active AuroraWatch UK burst, got ${JSON.stringify(awukActive)}`);
 
+  const awukStale = api.parseAuroraWatchUkXml(mkXml([12, 15, 20, 88], 130), 55.95, -3.19, nowMs);
+  assert.equal(awukStale, null, 'AuroraWatch UK feed older than 90m must be discarded');
 
+  // (c) Unsigned |ΔB| magnetometer SVG plots upward with +50 threshold guide
+  const awukSvg = buildFmiMagChartSVG(awukActive, 'Europe/London', 'en');
+  assert.ok(awukSvg.includes('0 nT') && awukSvg.includes('+50') && !awukSvg.includes('>-50<'),
+    'Unsigned AuroraWatch UK chart must plot upward with +50 threshold guide');
 
+  // (d) Iceland & North America live sky cams / magnetometer plots & CSP wiring
+  for (const k of ['is_thv', 'is_hof', 'is_myv', 'is_mag', 'na_mag']) {
+    assert.ok(SKY_CAMS[k] && SKY_CAMS[k].url.startsWith('https://'), `SKY_CAMS.${k} must exist with HTTPS url`);
+    assert.ok(!SKY_CAMS[k].capEn.includes('—'), `SKY_CAMS.${k}.capEn must not contain em-dash`);
+  }
+  assert.equal(SKY_CAMS.is_mag.isMag, true);
+  assert.equal(SKY_CAMS.na_mag.isMag, true);
+  assert.ok(htmlSrc.includes('https://flux.phys.uit.no') && htmlSrc.includes('https://aurorawatch-api.lancs.ac.uk'),
+    'index.html CSP must whitelist UiT Leirvogur magnetometer image and AuroraWatch UK XML endpoint');
 
-
+  // (e) Trust Sheet stat grid honesty for UK
+  const fakeGrid = { innerHTML: '' };
+  renderTrustStatGrid((id) => (id === 'tsStatGrid' ? fakeGrid : null), { lat: 55.9533, lon: -3.1883 }, true);
+  assert.ok(fakeGrid.innerHTML.includes('AuroraWatch UK'), 'Edinburgh Trust Sheet must attribute AuroraWatch UK');
+});
