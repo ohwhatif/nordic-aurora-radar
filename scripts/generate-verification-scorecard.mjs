@@ -20,15 +20,18 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import dns from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import * as api from '../src/aurora-engine.js';
+
+try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERIF_DIR = path.join(ROOT, 'verification');
 const LEDGER_PATH = path.join(VERIF_DIR, 'ledger.json');
 const LATEST_PATH = path.join(VERIF_DIR, 'latest.json');
 
-const UA = 'NordicAuroraRadar-DailyVerify/1.0 (https://github.com/peteryuX/nordic-aurora-radar)';
+const UA = 'NordicAuroraRadar-DailyVerify/1.1 (https://github.com/ohwhatif/nordic-aurora-radar)';
 
 const AIRPORTS = [
   { icao: 'ENTC', name: 'Tromsø',      lat: 69.6833, lon: 18.9189, nordic: true  },
@@ -42,28 +45,36 @@ const AIRPORTS = [
   { icao: 'YMHB', name: 'Hobart',      lat: -42.8361, lon: 147.5103, nordic: false }
 ];
 
-async function fetchJson(url, timeoutMs = 15000) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA } });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return await r.json();
-  } finally {
-    clearTimeout(t);
+async function fetchWithRetry(url, { timeoutMs = 15000, retries = 2, retryDelayMs = 1000 } = {}) {
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA } });
+      if (r.ok) return r;
+      lastErr = new Error(`HTTP ${r.status}`);
+      if (r.status < 500 && r.status !== 429) throw lastErr;
+    } catch (e) {
+      lastErr = e;
+    } finally {
+      clearTimeout(t);
+    }
+    if (attempt < retries) {
+      await new Promise(resolve => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+    }
   }
+  throw lastErr || new Error('Fetch failed');
+}
+
+async function fetchJson(url, timeoutMs = 15000) {
+  const r = await fetchWithRetry(url, { timeoutMs, retries: 2 });
+  return await r.json();
 }
 
 async function fetchText(url, timeoutMs = 15000) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA } });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return await r.text();
-  } finally {
-    clearTimeout(t);
-  }
+  const r = await fetchWithRetry(url, { timeoutMs, retries: 2 });
+  return await r.text();
 }
 
 function metarObservedCloudPct(m) {
@@ -143,14 +154,69 @@ function loadLedger() {
   return { cloudPending: [], cloudGraded: [], cloudZeroLead: [], l1Graded: [] };
 }
 
-async function fetchRawNwpForecast(ap) {
+function computeHourlyCloudPair(hObj, idx) {
+  if (!hObj) return null;
+  const total = Number(hObj.cloud_cover?.[idx]);
+  if (!Number.isFinite(total)) return null;
+  const low = Number(hObj.cloud_cover_low?.[idx]);
+  const mid = Number(hObj.cloud_cover_mid?.[idx]);
+  const high = Number(hObj.cloud_cover_high?.[idx]);
+  const eff = api.computeEffectiveCloud(
+    Number.isFinite(low) ? low : total,
+    Number.isFinite(mid) ? mid : total * 0.5,
+    Number.isFinite(high) ? high : 0,
+    0,
+    total
+  );
+  return { eff, total };
+}
+
+function parseOpenMeteoDualForecast(omItem, dualModels) {
   const results = [];
-  if (ap.nordic) {
+  const hourly = omItem?.hourly;
+  const times = hourly?.time;
+  if (!Array.isArray(times)) return results;
+
+  const hA = dualModels ? api.extractOpenMeteoModelHourly(hourly, dualModels[0]) : hourly;
+  const hB = dualModels ? api.extractOpenMeteoModelHourly(hourly, dualModels[1]) : null;
+  const modelTag = dualModels
+    ? (dualModels[1] === 'icon_seamless' ? 'om_dual_icon' : 'om_dual_ecmwf')
+    : 'om_single';
+
+  for (let i = 0; i < Math.min(48, times.length); i++) {
+    const dtMs = Date.parse(times[i] + 'Z');
+    if (!Number.isFinite(dtMs)) continue;
+    const pA = computeHourlyCloudPair(hA, i);
+    const pB = computeHourlyCloudPair(hB, i);
+    let eff = null, total = null;
+    if (pA && pB) {
+      eff = 0.5 * (pA.eff + pB.eff);
+      total = 0.5 * (pA.total + pB.total);
+    } else if (pA || pB) {
+      const p = pA || pB;
+      eff = p.eff;
+      total = p.total;
+    } else {
+      const fallback = computeHourlyCloudPair(hourly, i);
+      if (!fallback) continue;
+      eff = fallback.eff;
+      total = fallback.total;
+    }
+    results.push({ dtMs, effCloud: Math.round(eff), rawTotal: Math.round(total), model: modelTag });
+  }
+  return results;
+}
+
+async function fetchRawNwpForecasts(airports) {
+  const byIcao = new Map();
+  // 1. Nordic stations via MET Norway 2.5km MEPS
+  for (const ap of airports.filter(a => a.nordic)) {
     try {
-      const j = await fetchJson(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${ap.lat.toFixed(4)}&lon=${ap.lon.toFixed(4)}`, 12000);
+      const j = await fetchJson(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${ap.lat.toFixed(4)}&lon=${ap.lon.toFixed(4)}`, 14000);
       const ts = j?.properties?.timeseries;
       if (Array.isArray(ts)) {
-        for (const row of ts.slice(0, 16)) {
+        const rows = [];
+        for (const row of ts.slice(0, 18)) {
           const dtMs = Date.parse(row.time);
           const d = row?.data?.instant?.details;
           if (!Number.isFinite(dtMs) || !d) continue;
@@ -162,50 +228,108 @@ async function fetchRawNwpForecast(ap) {
             d.fog_area_fraction ?? 0,
             total
           );
-          results.push({ dtMs, effCloud: Math.round(eff), rawTotal: Math.round(total) });
+          rows.push({ dtMs, effCloud: Math.round(eff), rawTotal: Math.round(total), model: 'met_meps' });
         }
-        if (results.length) return results;
+        if (rows.length) byIcao.set(ap.icao, rows);
       }
-    } catch {}
+    } catch (e) {
+      console.warn(`[warn] MET Norway fetch failed for ${ap.icao}:`, e.message);
+    }
   }
-  const om = await fetchJson(
-    `https://api.open-meteo.com/v1/forecast?latitude=${ap.lat.toFixed(4)}&longitude=${ap.lon.toFixed(4)}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high&forecast_days=2&timezone=GMT`,
-    12000
-  );
-  const times = om?.hourly?.time;
-  if (!Array.isArray(times)) return [];
-  for (let i = 0; i < Math.min(48, times.length); i++) {
-    const dtMs = Date.parse(times[i] + 'Z');
-    const total = Number(om.hourly.cloud_cover?.[i] ?? 0);
-    const eff = api.computeEffectiveCloud(
-      om.hourly.cloud_cover_low?.[i] ?? total,
-      om.hourly.cloud_cover_mid?.[i] ?? total * 0.5,
-      om.hourly.cloud_cover_high?.[i] ?? 0,
-      0,
-      total
-    );
-    results.push({ dtMs, effCloud: Math.round(eff), rawTotal: Math.round(total) });
+
+  // 2. Non-Nordic stations batched by production dual-model group (Iceland ICON vs Global ECMWF)
+  const omGroups = new Map();
+  for (const ap of airports) {
+    if (byIcao.has(ap.icao)) continue;
+    const dualModels = api.selectOpenMeteoModels(ap.lat, ap.lon);
+    const gKey = dualModels ? dualModels.join(',') : 'single';
+    if (!omGroups.has(gKey)) omGroups.set(gKey, { dualModels, list: [] });
+    omGroups.get(gKey).list.push(ap);
   }
-  return results;
+  for (const { dualModels, list } of omGroups.values()) {
+    const lats = list.map(a => a.lat.toFixed(4)).join(',');
+    const lons = list.map(a => a.lon.toFixed(4)).join(',');
+    const modelParam = dualModels ? `&models=${dualModels.join(',')}` : '';
+    try {
+      const raw = await fetchJson(
+        `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high${modelParam}&forecast_days=2&timezone=GMT`,
+        14000
+      );
+      const arr = Array.isArray(raw) ? raw : [raw];
+      for (let i = 0; i < list.length && i < arr.length; i++) {
+        const rows = parseOpenMeteoDualForecast(arr[i], dualModels);
+        if (rows.length) byIcao.set(list[i].icao, rows);
+      }
+    } catch (e) {
+      console.warn(`[warn] Open-Meteo batch (${list.map(a => a.icao).join(',')}) failed:`, e.message);
+    }
+  }
+  return byIcao;
 }
 
-async function fetchIemHistoricalMetar(icao, startMs, endMs) {
+/**
+ * Single batched IEM ASOS historical METAR fetch across all requested ICAOs.
+ * Prevents HTTP 429 rate-limiting from per-station loops and uses inclusive day2 (+24h).
+ */
+async function fetchIemHistoricalMetarBatch(icaos, startMs, endMs) {
+  const byIcao = new Map();
+  if (!Array.isArray(icaos) || !icaos.length) return byIcao;
   const s = new Date(startMs - 30 * 60000);
-  const e = new Date(endMs + 30 * 60000);
-  const url = `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=${icao}&data=metar&year1=${s.getUTCFullYear()}&month1=${s.getUTCMonth() + 1}&day1=${s.getUTCDate()}&year2=${e.getUTCFullYear()}&month2=${e.getUTCMonth() + 1}&day2=${e.getUTCDate()}&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4`;
-  const txt = await fetchText(url, 15000);
-  const obs = [];
+  // IEM asos.py year2/month2/day2 is exclusive (00:00Z of day2), so advance by +24h to cover full endMs date
+  const e = new Date(endMs + 24 * 3600000 + 30 * 60000);
+  const stParams = icaos.map(id => `station=${encodeURIComponent(id)}`).join('&');
+  const url = `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?${stParams}&data=metar&year1=${s.getUTCFullYear()}&month1=${s.getUTCMonth() + 1}&day1=${s.getUTCDate()}&year2=${e.getUTCFullYear()}&month2=${e.getUTCMonth() + 1}&day2=${e.getUTCDate()}&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4`;
+  const txt = await fetchText(url, 18000);
   for (const line of txt.split(/\r?\n/).slice(1)) {
     const idx1 = line.indexOf(',');
     const idx2 = line.indexOf(',', idx1 + 1);
     if (idx1 < 0 || idx2 < 0) continue;
+    const id = line.slice(0, idx1).trim().toUpperCase();
     const tsStr = line.slice(idx1 + 1, idx2).trim().replace(' ', 'T') + 'Z';
     const raw = line.slice(idx2 + 1).trim();
     const dtMs = Date.parse(tsStr);
     const cloud = parseRawMetarCloudPct(raw);
-    if (Number.isFinite(dtMs) && cloud !== null) obs.push({ dtMs, cloud });
+    if (id && Number.isFinite(dtMs) && cloud !== null) {
+      if (!byIcao.has(id)) byIcao.set(id, []);
+      byIcao.get(id).push({ dtMs, cloud });
+    }
   }
-  return obs;
+  return byIcao;
+}
+
+function summarizeByStation(pool) {
+  const map = new Map();
+  for (const r of pool) {
+    if (!r?.icao || !Number.isFinite(r.obsCloud) || !Number.isFinite(r.effCloud)) continue;
+    if (!map.has(r.icao)) {
+      map.set(r.icao, { n: 0, sEff: 0, sRaw: 0, sBias: 0, clearPreds: 0, falseClears: 0 });
+    }
+    const b = map.get(r.icao);
+    b.n++;
+    b.sEff += Math.abs(r.effCloud - r.obsCloud);
+    b.sRaw += Math.abs((Number.isFinite(r.rawTotal) ? r.rawTotal : r.effCloud) - r.obsCloud);
+    b.sBias += (r.effCloud - r.obsCloud);
+    if (r.effCloud <= 35) {
+      b.clearPreds++;
+      if (r.obsCloud >= 75) b.falseClears++;
+    }
+  }
+  const out = [];
+  for (const ap of AIRPORTS) {
+    const b = map.get(ap.icao);
+    if (!b || b.n === 0) continue;
+    out.push({
+      icao: ap.icao,
+      name: ap.name,
+      samples: b.n,
+      layeredMaePct: +(b.sEff / b.n).toFixed(1),
+      rawTotalMaePct: +(b.sRaw / b.n).toFixed(1),
+      biasPct: +(b.sBias / b.n).toFixed(1),
+      falseClearCount: b.falseClears,
+      clearPredCount: b.clearPreds
+    });
+  }
+  return out;
 }
 
 async function run() {
@@ -215,15 +339,17 @@ async function run() {
   const ledger = loadLedger();
 
   // ---- TRACK A: Independent 9-Airport METAR Laser Ceilometer Verification ----
+  // Fetch 36h history for all 9 stations in ONE single request (gives both live obs & prospective grading history!)
   let liveMetars = [];
   try {
     const ids = AIRPORTS.map(a => a.icao).join(',');
-    const arr = await fetchJson(`https://aviationweather.gov/api/data/metar?ids=${ids}&format=json`, 15000);
+    const arr = await fetchJson(`https://aviationweather.gov/api/data/metar?ids=${ids}&hours=36&format=json`, 15000);
     if (Array.isArray(arr)) liveMetars = arr;
   } catch (e) {
-    console.warn('[warn] AviationWeather METAR fetch failed:', e.message);
+    console.warn('[warn] AviationWeather 36h METAR fetch failed:', e.message);
   }
   const metarByIcao = new Map();
+  const awHistByIcao = new Map();
   for (const m of liveMetars) {
     const id = String(m.icaoId || '').toUpperCase();
     if (!id) continue;
@@ -231,60 +357,114 @@ async function run() {
     if (!Number.isFinite(obsMs)) continue;
     const cld = metarObservedCloudPct(m);
     if (cld === null) continue;
+    if (!awHistByIcao.has(id)) awHistByIcao.set(id, []);
+    awHistByIcao.get(id).push({ dtMs: obsMs, cloud: cld });
     const prev = metarByIcao.get(id);
     if (!prev || obsMs > prev.obsMs) {
       metarByIcao.set(id, { obsMs, cloud: cld });
     }
   }
 
+  // Fallback to IEM currents.json for any airport missing a fresh AviationWeather obs
+  const missingLive = AIRPORTS.filter(ap => {
+    const obs = metarByIcao.get(ap.icao);
+    return !obs || Math.abs(nowMs - obs.obsMs) > 90 * 60000;
+  });
+  for (const ap of missingLive) {
+    try {
+      const j = await fetchJson(`https://mesonet.agron.iastate.edu/api/1/currents.json?station=${encodeURIComponent(ap.icao)}`, 10000);
+      const obs = api.parseIemMetarCurrent(j, nowMs);
+      if (obs && Number.isFinite(obs.obsMs) && Number.isFinite(obs.cloudPct)) {
+        metarByIcao.set(ap.icao, { obsMs: obs.obsMs, cloud: Math.round(obs.cloudPct) });
+      }
+    } catch {}
+  }
+
   // 1. Grade any previously locked prospective forecasts (+3h/+6h/+12h) whose valid time has passed!
-  const dueByIcao = new Map();
+  const dueItems = [];
   const stillPending = [];
   for (const item of ledger.cloudPending) {
     if (!item || !Number.isFinite(item.validMs)) continue;
     if (item.validMs < cutoff30d) continue;
     if (item.validMs <= nowMs - 20 * 60000) {
-      if (!dueByIcao.has(item.icao)) dueByIcao.set(item.icao, []);
-      dueByIcao.get(item.icao).push(item);
+      dueItems.push(item);
     } else {
       stillPending.push(item);
     }
   }
-  for (const [icao, items] of dueByIcao.entries()) {
-    const minMs = Math.min(...items.map(x => x.validMs));
-    const maxMs = Math.max(...items.map(x => x.validMs));
-    let hist = [];
+
+  const findBestObs = (list, targetMs) => {
+    if (!Array.isArray(list) || !list.length) return null;
+    let best = null, bestDiff = Infinity;
+    for (const h of list) {
+      const d = Math.abs(h.dtMs - targetMs);
+      if (d < bestDiff) { bestDiff = d; best = h; }
+    }
+    return best && bestDiff <= 25 * 60000 ? best : null;
+  };
+
+  // First try matching from AviationWeather 36h batch; collect any unmatched items for a single batched IEM fallback
+  const needIemItems = [];
+  const gradedKeys = new Set(ledger.cloudGraded.map(r => `${r.icao}|${r.leadH}|${r.validMs}`));
+  for (const it of dueItems) {
+    const key = `${it.icao}|${it.leadH}|${it.validMs}`;
+    if (gradedKeys.has(key)) continue;
+    const hit = findBestObs(awHistByIcao.get(it.icao), it.validMs);
+    if (hit) {
+      gradedKeys.add(key);
+      ledger.cloudGraded.push({
+        icao: it.icao, leadH: it.leadH, validMs: it.validMs,
+        obsCloud: hit.cloud,
+        effCloud: it.effCloud,
+        rawTotal: it.rawTotal,
+        persistCloud: it.persistCloud,
+        ...(it.model ? { model: it.model } : {})
+      });
+    } else {
+      needIemItems.push(it);
+    }
+  }
+
+  if (needIemItems.length) {
+    const icaos = [...new Set(needIemItems.map(x => x.icao))];
+    const minMs = Math.min(...needIemItems.map(x => x.validMs));
+    const maxMs = Math.max(...needIemItems.map(x => x.validMs));
+    let iemHist = new Map();
     try {
-      hist = await fetchIemHistoricalMetar(icao, minMs, maxMs);
-    } catch {}
-    for (const it of items) {
-      let best = null, bestDiff = Infinity;
-      for (const h of hist) {
-        const d = Math.abs(h.dtMs - it.validMs);
-        if (d < bestDiff) { bestDiff = d; best = h; }
-      }
-      // Strict ±25 min matching rule (never force mismatched timestamps!)
-      if (best && bestDiff <= 25 * 60000) {
+      iemHist = await fetchIemHistoricalMetarBatch(icaos, minMs, maxMs);
+    } catch (e) {
+      console.warn('[warn] IEM batched historical METAR fallback failed:', e.message);
+    }
+    for (const it of needIemItems) {
+      const key = `${it.icao}|${it.leadH}|${it.validMs}`;
+      if (gradedKeys.has(key)) continue;
+      const hit = findBestObs(iemHist.get(it.icao), it.validMs);
+      if (hit) {
+        gradedKeys.add(key);
         ledger.cloudGraded.push({
-          icao, leadH: it.leadH, validMs: it.validMs,
-          obsCloud: best.cloud,
+          icao: it.icao, leadH: it.leadH, validMs: it.validMs,
+          obsCloud: hit.cloud,
           effCloud: it.effCloud,
           rawTotal: it.rawTotal,
-          persistCloud: it.persistCloud
+          persistCloud: it.persistCloud,
+          ...(it.model ? { model: it.model } : {})
         });
       }
     }
   }
 
-  // 2. Fetch fresh raw NWP for all 9 airports: log lead=0h snapshot + lock prospective +3h/+6h/+12h forecasts
-  let airportsCheckedNow = 0;
-  for (const ap of AIRPORTS) {
+  // 2. Fetch fresh raw NWP for all 9 airports (batched Open-Meteo): log lead=0h snapshot + lock prospective +3h/+6h/+12h forecasts
+  const zeroKeys = new Set(ledger.cloudZeroLead.map(r => `${r.icao}|${r.ts}`));
+  const pendingKeys = new Set(stillPending.map(r => `${r.icao}|${r.leadH}|${r.validMs}`));
+  const eligibleAirports = AIRPORTS.filter(ap => {
     const obs = metarByIcao.get(ap.icao);
-    if (!obs || Math.abs(nowMs - obs.obsMs) > 90 * 60000) continue;
-    let fc = [];
-    try {
-      fc = await fetchRawNwpForecast(ap);
-    } catch { continue; }
+    return obs && Math.abs(nowMs - obs.obsMs) <= 90 * 60000;
+  });
+  const nwpByIcao = await fetchRawNwpForecasts(eligibleAirports);
+  let airportsCheckedNow = 0;
+  for (const ap of eligibleAirports) {
+    const obs = metarByIcao.get(ap.icao);
+    const fc = nwpByIcao.get(ap.icao) || [];
     if (!fc.length) continue;
     airportsCheckedNow++;
 
@@ -294,10 +474,13 @@ async function run() {
       const d = Math.abs(h.dtMs - obs.obsMs);
       if (d < f0Diff) { f0Diff = d; f0 = h; }
     }
-    if (f0Diff <= 65 * 60000) {
+    const zKey = `${ap.icao}|${obs.obsMs}`;
+    if (f0Diff <= 65 * 60000 && !zeroKeys.has(zKey)) {
+      zeroKeys.add(zKey);
       ledger.cloudZeroLead.push({
         icao: ap.icao, ts: obs.obsMs,
-        obsCloud: obs.cloud, effCloud: f0.effCloud, rawTotal: f0.rawTotal
+        obsCloud: obs.cloud, effCloud: f0.effCloud, rawTotal: f0.rawTotal,
+        ...(f0.model ? { model: f0.model } : {})
       });
     }
     // Lock prospective +3h, +6h, +12h forecasts for future grading
@@ -308,10 +491,13 @@ async function run() {
         const d = Math.abs(h.dtMs - targetMs);
         if (d < hd) { hd = d; hit = h; }
       }
-      if (hit && hd <= 45 * 60000) {
+      const pKey = `${ap.icao}|${leadH}|${hit?.dtMs}`;
+      if (hit && hd <= 45 * 60000 && !pendingKeys.has(pKey) && !gradedKeys.has(pKey)) {
+        pendingKeys.add(pKey);
         stillPending.push({
           icao: ap.icao, leadH, issuedMs: nowMs, validMs: hit.dtMs,
-          effCloud: hit.effCloud, rawTotal: hit.rawTotal, persistCloud: obs.cloud
+          effCloud: hit.effCloud, rawTotal: hit.rawTotal, persistCloud: obs.cloud,
+          ...(hit.model ? { model: hit.model } : {})
         });
       }
     }
@@ -320,7 +506,7 @@ async function run() {
   // Trim all rolling ledgers to 30 days
   ledger.cloudPending = stillPending.filter(x => x.validMs >= cutoff30d).slice(-400);
   ledger.cloudGraded = ledger.cloudGraded.filter(x => x.validMs >= cutoff30d).slice(-1200);
-  ledger.cloudZeroLead = ledger.cloudZeroLead.filter(x => x.ts >= cutoff30d).slice(-400);
+  ledger.cloudZeroLead = ledger.cloudZeroLead.filter(x => x.ts >= cutoff30d).slice(-600);
 
   // Compute cloud stats (prefer prospective graded once >= 12 samples exist, otherwise report zero-lead + prospective counts honestly)
   const useProspective = ledger.cloudGraded.length >= 12;
@@ -343,6 +529,7 @@ async function run() {
     persistMae = nPers >= 3 ? +(sPers / nPers).toFixed(1) : null;
     falseClearRate = fcClearPreds >= 15 ? +((fcFalseClears / fcClearPreds) * 100).toFixed(1) : null;
   }
+  const byStation = summarizeByStation(cloudPool);
 
   // ---- TRACK B: 30-Day Independent GFZ Potsdam Hp30 + Pure-L1 Solar-Wind Audit ----
   const start30Iso = new Date(cutoff30d).toISOString().slice(0, 19) + 'Z';
@@ -436,7 +623,8 @@ async function run() {
       layeredMaePct: layeredMae,
       rawTotalMaePct: rawTotalMae,
       persistenceMaePct: persistMae,
-      falseClearRatePct: falseClearRate
+      falseClearRatePct: falseClearRate,
+      byStation
     },
     geomagAudit: {
       gfzHp30Bins30d: gfzBins,

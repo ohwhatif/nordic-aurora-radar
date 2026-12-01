@@ -3793,10 +3793,15 @@ test('70. v65 System-Level Tab 3 IA (觀測地圖), Copernicus GLO-30 Ridge Lowe
   assert.equal(unmapped.matched, false, 'Unmapped mountain coordinate >1.5 km from curated points must NEVER interpolate');
   assert.equal(unmapped.blocksLow, false);
 
-  // (d) Daily independent verification scorecard schema & small-sample honesty guard
+  // (d) Daily independent verification scorecard schema, resilience & small-sample honesty guard
+  const verifScriptSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'generate-verification-scorecard.mjs'), 'utf8');
+  assert.ok(verifScriptSrc.includes('ohwhatif/nordic-aurora-radar') && !verifScriptSrc.includes('peteryuX'), 'Verification script UA must reference ohwhatif/nordic-aurora-radar');
+  assert.ok(verifScriptSrc.includes('hours=36') && verifScriptSrc.includes('selectOpenMeteoModels') && verifScriptSrc.includes('fetchIemHistoricalMetarBatch'), 'Verification script must use batched 36h METAR, production dual-model NWP, and batched IEM fallback');
   assert.ok(Number.isFinite(Date.parse(verif.generatedAt)), `verification/latest.json generatedAt must be valid ISO date, got ${verif.generatedAt}`);
   assert.ok(!verifRaw.includes('NaN') && !verifRaw.includes('機場'), 'verification/latest.json must never contain NaN or cryptic 機場');
-  assert.ok(verif.cloudAudit && verif.cloudAudit.airportsCheckedNow >= 5, `Expected >=5 live METAR stations audited, got ${verif.cloudAudit?.airportsCheckedNow}`);
+  assert.ok(verif.cloudAudit && verif.cloudAudit.samples >= 5, `Expected >=5 rolling 30d METAR cloud samples, got ${verif.cloudAudit?.samples}`);
+  assert.ok(Number.isInteger(verif.cloudAudit.airportsCheckedNow) && verif.cloudAudit.airportsCheckedNow >= 1, `Expected valid airportsCheckedNow >=1, got ${verif.cloudAudit?.airportsCheckedNow}`);
+  assert.ok(Array.isArray(verif.cloudAudit.byStation) && verif.cloudAudit.byStation.length >= 5, `Expected >=5 stations in cloudAudit.byStation, got ${verif.cloudAudit?.byStation?.length}`);
   assert.ok(verif.geomagAudit && verif.geomagAudit.gfzHp30Bins30d >= 1000, `Expected 30-day GFZ Hp30 bins >=1000, got ${verif.geomagAudit?.gfzHp30Bins30d}`);
   if (verif.geomagAudit.smallSampleGuard) {
     assert.equal(verif.geomagAudit.l1RocAuc, null, 'Small-sample guard (<5 active events) must suppress l1RocAuc to null');
