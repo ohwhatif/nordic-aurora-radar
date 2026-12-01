@@ -157,7 +157,9 @@ export const STATIC_TEXT_MAP = {
   pickerGrpNa: ['北美與冰島', 'North America & Iceland'],
   pickerGrpSouth: ['南半球極光', 'Southern Hemisphere'],
   searchBtn: ['搜尋', 'Search'],
-  ringSubLbl: pair(TERMS.score),
+  ringSubLbl: pair(TERMS.index),
+  dtEyeLbl: ['肉眼觀察', 'Naked eye'],
+  dtCamLbl: ['手機夜拍', 'Phone Night Mode'],
   fSkyLbl: pair(TERMS.clearSky),
   fAurLbl: pair(TERMS.aurora),
   fDarkLbl: pair(TERMS.darkness),
@@ -244,6 +246,7 @@ export const STATIC_TEXT_MAP = {
 
 /** Initial loading placeholders (only applied before first live render) */
 export const LOADING_PLACEHOLDER_MAP = {
+  vHeadline: ['正在同步最新天空狀況…', 'Syncing live sky & space weather…'],
   vTitle: ['正在同步最新天空狀況…', 'Syncing live sky & space weather…'],
   vLead: ['結合官方分層晴空預報、NOAA 即時衛星與天文暗空倒數。', 'Combining official layered clouds, NOAA solar wind & twilight countdown.'],
   ringGrade: ['計算中', 'Loading'],
@@ -268,12 +271,12 @@ const ARIA_LABELS = {
   refBtn: ['立即更新', 'Sync now', true],
   gpsBtn: ['使用目前位置', 'Use my location', true],
   shareBtn: ['分享預報連結', 'Share forecast link', true],
-  ringBtn: ['查看指數說明與資料來源', 'View score details and sources', false],
+  ringBtn: ['查看指數說明與資料來源', 'View index details and sources', false],
   trustCloseBtn: ['關閉', 'Close', false],
   pickerCloseBtn: ['關閉', 'Close', false],
   lineTipClose: ['關閉提示', 'Dismiss tip', false],
   gpsSuggestClose: ['關閉位置建議', 'Dismiss location suggestion', false],
-  outlookInfoBtn: ['指數說明', 'About this score', false],
+  outlookInfoBtn: ['指數說明', 'About this index', false],
   hrPrevBtn: ['上一小時', 'Previous hour', false],
   hrNextBtn: ['下一小時', 'Next hour', false],
   bzPrevBtn: ['前 5 分鐘', 'Previous 5 minutes', false],
@@ -282,10 +285,27 @@ const ARIA_LABELS = {
 
 export function renderSkyCamCaption($, key, en) {
   const cap = $('skyCamCap');
+  const note = $('skyCamNote');
   const cam = SKY_CAMS[key];
   if (!cap || !cam) return;
   const txt = en ? cam.capEn : cam.capZh;
   cap.innerHTML = `<a class="src-link" target="_blank" rel="noopener noreferrer" href="${cam.page}">${txt} ↗</a>`;
+  if (note) {
+    if (cam.isMag) {
+      note.style.display = 'none';
+      note.textContent = '';
+    } else if (cam.isRoadCam) {
+      note.style.display = '';
+      note.textContent = en
+        ? 'Note: Road cameras may sit tens of kilometres away, so local cloud cover and visibility can differ.'
+        : '註：公路鏡頭與您所在位置可能相距數十公里，局部雲層與能見度僅供參考。';
+    } else {
+      note.style.display = '';
+      note.textContent = en
+        ? 'Note: Observatory cameras use multi-second exposures, so faint aurora often looks brighter here than to the naked eye. Cloud cover can also differ tens of kilometres away.'
+        : '註：天文台鏡頭採數秒長曝光，微弱極光在畫面中常比肉眼明顯；距離數十公里外雲況亦可能不同。';
+    }
+  }
 }
 
 export function renderTrustStatGrid($, pos, en) {

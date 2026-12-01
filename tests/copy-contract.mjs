@@ -570,6 +570,47 @@ check(
   }
 }
 
+// =========================================================================
+// 10. Hero Dual-Track, Probabilistic Honesty & Zero-Em-Dash Contract (INV-18)
+// =========================================================================
+{
+  const HYPE_FORBIDDEN_RE = /一定拍得到|必看|必出|隨手拍|大片|guaranteed|100% visible/i;
+  const heroCases = [
+    { name: 'Tromsø 20 faint clear', lat: 69.65, lon: 18.96, sc: { total: 20, skyScore: 76, auroraScore: 26, darkScore: 98, isTooBright: false, outOfZone: null, magLat: 66.8, neededKp: 1.0 }, kp: 1.3, act: { actionType: 'wait', title: 'wait' }, expectDual: true, expectTone: 'amber' },
+    { name: 'Tromsø 52 good arc',    lat: 69.65, lon: 18.96, sc: { total: 52, skyScore: 84, auroraScore: 62, darkScore: 98, isTooBright: false, outOfZone: null, magLat: 66.8, neededKp: 1.0 }, kp: 3.2, act: { actionType: 'go', title: 'go' }, expectDual: true, expectTone: 'good' },
+    { name: 'Tromsø 86 strong',      lat: 69.65, lon: 18.96, sc: { total: 86, skyScore: 92, auroraScore: 94, darkScore: 98, isTooBright: false, outOfZone: null, magLat: 66.8, neededKp: 1.0 }, kp: 5.4, act: { actionType: 'go', title: 'go' }, expectDual: true, expectTone: 'prime' },
+    { name: 'Lofoten 11 cloud-blk',  lat: 68.23, lon: 14.56, sc: { total: 11, skyScore: 14, auroraScore: 74, darkScore: 96, isTooBright: false, outOfZone: null, magLat: 65.5, neededKp: 1.3 }, kp: 4.8, actZh: { actionType: 'drive', title: '雲厚但高空活躍', lead: '往東找晴空' }, actEn: { actionType: 'drive', title: 'Cloudy here · clear skies nearby', lead: 'Check eastern corridor' }, expectDual: true, expectTone: 'muted' },
+    { name: 'Tromsø 0 daylight',     lat: 69.65, lon: 18.96, sc: { total: 0,  skyScore: 88, auroraScore: 55, darkScore: 0,  isTooBright: true,  outOfZone: null, magLat: 66.8, neededKp: 1.0 }, kp: 3.0, darkWin: { state: 'twilight-wait', nextDarkHM: '16:15' }, act: { actionType: 'daylight', title: 'day', lead: '16:15 dark' }, expectDual: true, expectTone: 'blue' },
+    { name: 'Tromsø 10 quiet clear', lat: 69.65, lon: 18.96, sc: { total: 10, skyScore: 82, auroraScore: 12, darkScore: 98, isTooBright: false, outOfZone: null, magLat: 66.8, neededKp: 1.0 }, kp: 0.3, act: { actionType: 'sleep', title: 'sleep' }, expectDual: true, expectTone: 'muted' },
+    { name: 'Taipei out-of-zone',    lat: 25.03, lon: 121.57, sc: { total: 0, skyScore: 90, auroraScore: 0,  darkScore: 98, isTooBright: false, outOfZone: 'low-lat', magLat: 16.5, neededKp: 9 }, kp: 2.0, act: { actionType: 'sleep', title: 'sleep' }, expectDual: false, expectTone: 'muted' }
+  ];
+  for (const hc of heroCases) {
+    for (const lang of ['zh', 'en']) {
+      const en = lang === 'en';
+      const vm = buildHeroViewModel({
+        pos: { lat: hc.lat, lon: hc.lon }, sc: hc.sc, kp: hc.kp, mltNow: 23,
+        darkWin: hc.darkWin || null, act: (en ? hc.actEn : hc.actZh) || hc.act, en
+      });
+      const ctx = `INV-18(${hc.name} ${lang})`;
+      check(Boolean(vm.headline), 'INV-18', `${ctx} missing headline`);
+      check(vm.showDualTrack === hc.expectDual, 'INV-18', `${ctx} expected showDualTrack=${hc.expectDual}, got ${vm.showDualTrack}`);
+      check(vm.pillTone === hc.expectTone, 'INV-18', `${ctx} expected pillTone=${hc.expectTone}, got ${vm.pillTone}`);
+      const allText = `${vm.headline} ${vm.heroCue} ${vm.heroSub} ${vm.eyeText} ${vm.camText}`;
+      checkHygiene(allText, lang, ctx);
+      check(!HYPE_FORBIDDEN_RE.test(allText), 'INV-18', `${ctx} contains forbidden hype/guarantee wording: "${allText}"`);
+      if (en) {
+        check(!allText.includes('—'), 'INV-18', `${ctx} English Hero copy must NEVER contain em-dash (—): "${allText}"`);
+      }
+      if (hc.expectDual) {
+        check(Boolean(vm.eyeText && vm.camText), 'INV-18', `${ctx} must populate both eyeText and camText`);
+      }
+      if (hc.darkWin?.nextDarkHM) {
+        check(vm.camText.includes(hc.darkWin.nextDarkHM), 'INV-18', `${ctx} daylight camera card must include dark time ${hc.darkWin.nextDarkHM}, got "${vm.camText}"`);
+      }
+    }
+  }
+}
+
 console.log(`=== COPY & SEMANTIC CONTRACT AUDIT ===`);
 console.log(`Total invariant checks executed : ${checksRun}`);
 console.log(`Violations found                : ${violations.length}`);
@@ -577,5 +618,5 @@ if (violations.length) {
   for (const v of violations.slice(0, 25)) console.error('  ✗', v);
   process.exit(1);
 }
-console.log('ALL 17 SEMANTIC & NUMBER-TO-COPY INVARIANTS PASSED (0 VIOLATIONS).');
+console.log('ALL 18 SEMANTIC & NUMBER-TO-COPY INVARIANTS PASSED (0 VIOLATIONS).');
 

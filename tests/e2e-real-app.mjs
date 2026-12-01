@@ -572,6 +572,10 @@ function buildInterceptorScript(sc) {
     const out = {
       locName: document.getElementById('locName')?.textContent?.trim() || '',
       ringGrade: document.getElementById('ringGrade')?.textContent?.trim() || '',
+      vHeadline: document.getElementById('vHeadline')?.textContent?.trim() || '',
+      dualTrackVisible: document.getElementById('dualTrack')?.style.display !== 'none',
+      dtEyeVal: document.getElementById('dtEyeVal')?.textContent?.trim() || '',
+      dtCamVal: document.getElementById('dtCamVal')?.textContent?.trim() || '',
       vTitle: vTitleTxt,
       vActionBtnVisible,
       tsLiveBadge: tsBadgeTxt,
@@ -601,6 +605,7 @@ function buildInterceptorScript(sc) {
       energyBanner: document.getElementById('energyBanner')?.textContent?.trim() || '',
       navSat: document.getElementById('navSat')?.textContent?.trim() || '',
       skyCamEnabled: document.getElementById('skyCamCard')?.style.display !== 'none',
+      skyCamNote: document.getElementById('skyCamNote')?.textContent?.trim() || '',
       skyCamSwitchCheck,
       compassSummaryText: document.getElementById('compassSummary')?.textContent?.trim() || '',
       compassHtml: document.getElementById('compassBox')?.innerHTML || '',
@@ -637,6 +642,10 @@ const SCENARIOS = [
     verify(r) {
       const errs = [];
       if (r.locName !== '挪威 · Tromsø') errs.push(`Expected 挪威 · Tromsø, got "${r.locName}"`);
+      if (!r.vHeadline || !r.dualTrackVisible || !r.dtEyeVal || !r.dtCamVal) {
+        errs.push(`Expected Hero headline & visible dual-track cards, got hl="${r.vHeadline}" eye="${r.dtEyeVal}" cam="${r.dtCamVal}"`);
+      }
+      if (!r.skyCamNote.includes('長曝光')) errs.push(`Expected Sky Cam long-exposure note, got "${r.skyCamNote}"`);
       if (!r.fAurSub.includes('Kp 1.0')) errs.push(`Expected Kp 1.0 (not 0.0 during UT rollover), got "${r.fAurSub}"`);
       if (r.bodyText.includes('機場')) errs.push('Found forbidden cryptic word 機場 in real DOM');
       if (r.vActionBtn.includes('與實拍')) errs.push(`Hero dir CTA must NOT claim 與實拍, got "${r.vActionBtn}"`);
@@ -700,7 +709,9 @@ const SCENARIOS = [
     verify(r) {
       const errs = [];
       if (!r.vTitle.includes('南方')) errs.push(`Southern Hemisphere prime cue must say 南方, got "${r.vTitle}"`);
-      if (!r.vTitle.includes('肉眼可見')) errs.push(`Prime cue should include naked-eye hint 肉眼可見, got "${r.vTitle}"`);
+      if (r.vHeadline !== '強極光高機率可見' || !r.dtEyeVal.includes('舞動') || !r.dtCamVal.includes('1–2 秒')) {
+        errs.push(`Prime Hero dual-track mismatch: hl="${r.vHeadline}" eye="${r.dtEyeVal}" cam="${r.dtCamVal}"`);
+      }
       if (r.vTitle.includes('北方')) errs.push(`Southern Hemisphere must NEVER say 北方, got "${r.vTitle}"`);
       if (!r.roadVisible || !r.roadText.includes('紐西蘭 NZTA')) errs.push(`Expected NZTA road link, got visible=${r.roadVisible} "${r.roadText}"`);
       if (r.roadText.includes('挪威') || r.roadText.includes('塔斯馬尼亞')) errs.push(`Wrong road link leaked: "${r.roadText}"`);
@@ -724,6 +735,9 @@ const SCENARIOS = [
       const errs = [];
       if (!/south/i.test(r.vTitle)) errs.push(`EN Southern Hemisphere cue must say south, got "${r.vTitle}"`);
       if (/north/i.test(r.vTitle)) errs.push(`EN Southern Hemisphere must NEVER say north, got "${r.vTitle}"`);
+      if (`${r.vHeadline} ${r.vTitle} ${r.dtEyeVal} ${r.dtCamVal}`.includes('—')) {
+        errs.push(`EN Hero copy must contain zero em-dashes: "${r.vHeadline} | ${r.vTitle}"`);
+      }
       if (/[\u4e00-\u9fff]/.test(r.bodyText)) errs.push('EN real-app DOM leaked Chinese characters');
       return errs;
     }

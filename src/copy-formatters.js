@@ -359,11 +359,12 @@ export function formatStormAlertDetail({
 }
 
 /**
- * Pure Hero ViewModel builder (Single Source of Truth for aurSubHtml, heroCue, heroSub).
+ * Pure Hero ViewModel builder (Single Source of Truth for aurSubHtml, heroCue, heroSub,
+ * plain-language headline, and Naked Eye vs Phone Night Mode dual-track guidance).
  * Keeps src/app.js thin while letting copy-contract.mjs exhaustively verify Hero copy invariants.
  */
 export function buildHeroViewModel({
-  pos = { lat: 69.65, lon: 18.96 }, sc = {}, kp = null, mltNow = null,
+  pos = { lat: 69.65, lon: 18.96 }, sc = {}, kp = null, mltNow = null, darkWin = null,
   act = {}, activeHrs = [], localizedNights3 = [], refNowMs = Date.now(), urbanGlare = null, en = false
 } = {}) {
   const kpShort = kp !== null && Number.isFinite(Number(kp)) ? Number(kp).toFixed(1) : '--';
@@ -396,68 +397,160 @@ export function buildHeroViewModel({
     };
   };
 
-  let heroCue = act.title || '';
+  const total = Number(sc.total) || 0;
+  const skyScore = Number(sc.skyScore) || 0;
+  const aurScore = Number(sc.auroraScore) || 0;
+
+  // 1. Plain-language probabilistic headline + Naked Eye vs Phone Night Mode dual-track cards
+  let headline = '';
+  let pillTone = 'muted';
+  let showDualTrack = true;
+  let eyeText = '';
+  let eyeTone = 'muted';
+  let camText = '';
+  let camTone = 'muted';
+
+  if (sc.outOfZone === 'low-lat') {
+    headline = en ? 'Outside Auroral Zone' : '不在極光帶';
+    pillTone = 'muted';
+    showDualTrack = false;
+  } else if (sc.outOfZone === 'need-storm') {
+    headline = en ? 'Stronger Storm Needed' : '需更強地磁活動';
+    pillTone = 'muted';
+    showDualTrack = false;
+  } else if (sc.isTooBright) {
+    headline = en ? 'Daylight · Too Bright' : '白晝過亮';
+    pillTone = 'blue';
+    eyeText = en ? 'Too bright to see' : '天色過亮無法辨識';
+    eyeTone = 'blue';
+    if (darkWin?.state === 'twilight-wait' && darkWin.nextDarkHM) {
+      camText = en ? `Check after dark (${darkWin.nextDarkHM})` : `待 ${darkWin.nextDarkHM} 入夜後觀測`;
+    } else if (darkWin?.state === 'midnight-sun') {
+      camText = en ? 'Midnight sun · too bright' : '極晝期間難以觀測';
+    } else {
+      camText = en ? 'Check after dark' : '待入夜後觀測';
+    }
+    camTone = 'blue';
+  } else if (total >= 65) {
+    headline = en ? 'Strong Aurora Likely' : '強極光高機率可見';
+    pillTone = 'prime';
+    eyeText = en ? 'Bright movement likely' : '高機率見清晰舞動';
+    eyeTone = 'prime';
+    camText = en ? 'Crisp in 1–2s exposure' : '短曝 1–2 秒即清晰';
+    camTone = 'prime';
+  } else if (total >= 40) {
+    headline = en ? 'Naked-Eye Arc Likely' : '肉眼有機會見光帶';
+    pillTone = 'good';
+    eyeText = en ? 'Soft to clear green arc' : '可見淡綠至翠綠弧';
+    eyeTone = 'good';
+    camText = en ? 'Clear colour & structure' : '長曝色彩層次清晰';
+    camTone = 'prime';
+  } else if (total >= 18) {
+    pillTone = 'amber';
+    if (skyScore < 45 && aurScore >= 45) {
+      headline = en ? 'Possible in Cloud Gaps' : '雲縫間有機會可見';
+      eyeText = en ? 'Depends on sky breaks' : '視雲縫開合而定';
+      eyeTone = 'amber';
+      camText = en ? 'May catch green in gaps' : '雲隙長曝有機會拍到';
+      camTone = 'good';
+    } else {
+      headline = en ? 'Faint Glow Possible' : '有機會拍到微光';
+      eyeText = en ? 'Faint, often grey-white' : '偏淡，多似灰白霧';
+      eyeTone = 'amber';
+      camText = en ? 'Night mode may catch green' : '長曝有機會顯綠';
+      camTone = 'good';
+    }
+  } else {
+    pillTone = 'muted';
+    if (skyScore < 40 && aurScore >= 40) {
+      headline = en ? 'Cloud-Blocked · Active' : '雲層遮蔽 · 高空活躍';
+      eyeText = en ? 'Blocked by thick cloud' : '厚雲遮擋視線';
+      eyeTone = 'muted';
+      camText = en ? 'Needs a clear gap' : '需等雲洞開啟';
+      camTone = 'amber';
+    } else if (skyScore < 45) {
+      headline = en ? 'Cloudy · Quiet Activity' : '雲多且活動偏弱';
+      eyeText = en ? 'Cloudy & quiet overhead' : '厚雲且活動偏弱';
+      eyeTone = 'muted';
+      camText = en ? 'Unlikely to register' : '暫不易拍到極光';
+      camTone = 'muted';
+    } else {
+      headline = en ? 'Quiet Geomagnetic Activity' : '極光活動偏弱';
+      eyeText = en ? 'Very faint, hard to spot' : '極淡，多難辨識';
+      eyeTone = 'muted';
+      camText = en ? 'Only faint glow at best' : '長曝僅偶見微光';
+      camTone = 'amber';
+    }
+  }
+
+  // 2. Concise 1-line action / direction cue (#vTitle) — strictly zero em-dashes in EN
+  const stripEmDash = (s) => (en ? String(s || '').replace(/\s*—\s*/g, ' · ') : String(s || ''));
+  let heroCue = stripEmDash(act.title || '');
   let heroSub = '';
   if (act.actionType === 'drive') {
-    heroCue = act.title || '';
-    heroSub = act.lead || '';
+    heroCue = stripEmDash(act.title || '');
+    heroSub = stripEmDash(act.lead || '');
   } else if (act.actionType === 'daylight') {
-    heroCue = act.lead || act.title || '';
+    heroCue = stripEmDash(act.lead || act.title || '');
   } else if (act.actionType === 'go') {
     const { lookSouth, isOverhead, dirZh, dirEn } = resolveViewDir();
     const inStrongGlare = Boolean(urbanGlare?.level === 'strong' && !urbanGlare.stormPierces);
-    const dirCueZh = (sc.total ?? 0) >= 65
+    const dirCueZh = total >= 65
       ? (isOverhead && !inStrongGlare
-          ? (lookSouth ? '現在適合出門，肉眼可見，朝頭頂與南方觀察' : '現在適合出門，肉眼可見，朝頭頂與北方觀察')
-          : `現在適合出門，避開市區光害肉眼可見，朝${isOverhead ? `頭頂與${dirZh}` : `${dirZh}低空`}觀察`)
-      : ((sc.total ?? 0) >= 40
+          ? (lookSouth ? '現在適合出門，朝頭頂與南方觀察' : '現在適合出門，朝頭頂與北方觀察')
+          : `現在適合出門，避開市區光害，朝${isOverhead ? `頭頂與${dirZh}` : `${dirZh}低空`}觀察`)
+      : (total >= 40
           ? (isOverhead && !inStrongGlare
-              ? (lookSouth ? '適合出門，肉眼可見、手機更亮，留意南方' : '適合出門，肉眼可見、手機更亮，留意北方')
-              : `適合出門，避開光害、手機更亮，留意${isOverhead ? dirZh : `${dirZh}低空`}`)
-          : '極光爆發中，留意雲縫與手機夜拍');
-    const dirCueEn = (sc.total ?? 0) >= 65
+              ? (lookSouth ? '適合出門，留意頭頂與南方天空' : '適合出門，留意頭頂與北方天空')
+              : `適合出門，避開光害，留意${isOverhead ? dirZh : `${dirZh}低空`}`)
+          : '極光活動轉強，留意雲縫變化');
+    const dirCueEn = total >= 65
       ? (isOverhead && !inStrongGlare
-          ? (lookSouth ? 'Go out now — visible to eye, look overhead and south' : 'Go out now — visible to eye, look overhead and north')
-          : `Go out now — visible to eye away from city lights, look ${dirEn}`)
-      : ((sc.total ?? 0) >= 40
+          ? (lookSouth ? 'Go out now · look overhead and south' : 'Go out now · look overhead and north')
+          : `Go out now · move away from city lights, look ${dirEn}`)
+      : (total >= 40
           ? (isOverhead && !inStrongGlare
-              ? 'Good to go — visible to eye, brighter on camera'
-              : `Good to go — look ${dirEn} away from city lights, brighter on camera`)
-          : 'Aurora burst — watch cloud gaps & try camera');
+              ? (lookSouth ? 'Good time to head out · watch the southern sky' : 'Good time to head out · watch the northern sky')
+              : `Good time to head out · look ${dirEn} away from city lights`)
+          : 'Aurora active · watch for cloud gaps');
     heroCue = en ? dirCueEn : dirCueZh;
-  } else if (act.actionType === 'wait' && (sc.total ?? 0) >= 18 && (sc.total ?? 0) < 40) {
-    // Fair tier (18–39): give first-time travelers exact direction + phone Night Mode guidance
+  } else if (act.actionType === 'wait' && total >= 18 && total < 40) {
     const { isOverhead, dirZh, dirEn } = resolveViewDir();
-    heroCue = act.title || '';
-    heroSub = en
-      ? `Look ${dirEn}${isOverhead ? '' : ' low on horizon'} — may look faint to eye, try phone Night Mode`
-      : `朝${dirZh}${isOverhead ? '' : '低空'}觀察 · 肉眼可能僅見淡白霧，建議開手機夜拍確認`;
-  } else if (act.actionType === 'wait' && (sc.total ?? 0) < 18 && (sc.skyScore ?? 0) < 45) {
+    heroCue = skyScore >= 55
+      ? (en
+          ? `Clear sky with quiet activity · check ${dirEn}${isOverhead ? '' : ' low on horizon'}`
+          : `晴空良好但地磁偏弱，朝${dirZh}${isOverhead ? '' : '低空'}留意`)
+      : stripEmDash(act.title || '');
+  } else if (act.actionType === 'wait' && total < 18 && skyScore < 45) {
     const upcoming = (activeHrs || []).slice(1, 24).filter(h => !Number.isFinite(h?.dtMs) || h.dtMs > refNowMs + 15 * 60000);
     const firstGood = upcoming.find(h => h && !h.isDay && h.score >= 40)
       || upcoming.find(h => h && !h.isDay && h.clear >= 55);
     const startT = firstGood?.time || '';
-    const quietNow = act.auroraWorthDriving === false || (sc.auroraScore ?? 0) < 30;
+    const quietNow = act.auroraWorthDriving === false || aurScore < 30;
     heroCue = startT
       ? (quietNow
-          ? (en ? `Quiet & cloudy now — better after ${startT}` : `目前極光偏弱且多雲，預計 ${startT} 後轉佳`)
-          : (en ? `Rest for now — skies improve after ${startT}` : `先休息，預計 ${startT} 後有望轉佳`))
-      : (act.title || '');
+          ? (en ? `Quiet & cloudy now · better after ${startT}` : `目前極光偏弱且多雲，預計 ${startT} 後轉佳`)
+          : (en ? `Rest for now · skies improve after ${startT}` : `先休息，預計 ${startT} 後有望轉佳`))
+      : stripEmDash(act.title || '');
   } else if (act.actionType === 'sleep') {
     const tonightScore = Number(localizedNights3?.[0]?.bestNightScore) || 0;
     if (tonightScore >= 35) {
-      heroCue = en ? 'Quiet right now — better chance later tonight' : '目前極光偏弱，今晚稍後仍有機會';
+      heroCue = en ? 'Quiet right now · better chance later tonight' : '目前極光偏弱，今晚稍後仍有機會';
     } else {
       const futureBest = (localizedNights3 || []).slice(1)
         .filter(n => n && (n.tone === 'good' || n.tone === 'warn') && (n.bestNightScore || 0) > tonightScore + 5)
         .sort((a, b) => (b.bestNightScore || 0) - (a.bestNightScore || 0))[0];
       heroCue = futureBest
-        ? (en ? `Low chance tonight — ${futureBest.dayLabel} looks better` : `今晚機率偏低，${futureBest.dayLabel}機會較佳`)
-        : (en ? 'Low chance right now — check back later' : '目前機率偏低，可先休息稍後再看');
+        ? (en ? `Low chance tonight · ${futureBest.dayLabel} looks better` : `今晚機率偏低，${futureBest.dayLabel}機會較佳`)
+        : (en ? 'Low chance right now · check back later' : '目前機率偏低，可先休息稍後再看');
     }
   }
 
-  return { aurSubHtml, heroCue, heroSub };
+  return {
+    aurSubHtml, heroCue, heroSub,
+    headline, pillTone, showDualTrack,
+    eyeText, eyeTone, camText, camTone
+  };
 }
 
 /**

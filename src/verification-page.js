@@ -37,9 +37,12 @@ export async function hydrateVerificationPage() {
     const diffPts = (Number.isFinite(ca.rawTotalMaePct) && Number.isFinite(ca.layeredMaePct))
       ? +(ca.rawTotalMaePct - ca.layeredMaePct).toFixed(1)
       : null;
-    const diffStr = (diffPts !== null && diffPts > 0) ? ` (-${diffPts} pts better)` : '';
     set('vLayeredMae', Number.isFinite(ca.layeredMaePct) ? `${ca.layeredMaePct}%` : '--');
-    const baseTxt = Number.isFinite(ca.rawTotalMaePct) ? `vs raw total ${ca.rawTotalMaePct}%${diffStr}` : 'Raw baseline accumulating';
+    const baseTxt = Number.isFinite(ca.rawTotalMaePct)
+      ? (diffPts !== null && diffPts > 0
+          ? `${diffPts} pts less error than raw total (${ca.rawTotalMaePct}%)`
+          : `vs raw total ${ca.rawTotalMaePct}%`)
+      : 'Raw baseline accumulating';
     const fcTxt = Number.isFinite(ca.falseClearRatePct) ? ` · False-clear ${ca.falseClearRatePct}%` : '';
     set('vCloudBase', `${baseTxt}${fcTxt}`);
     set('vStations', `${ca.samples ?? 0} checks (${ca.airportsCheckedNow ?? '--'} live)`);

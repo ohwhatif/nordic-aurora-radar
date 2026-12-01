@@ -7,6 +7,7 @@
 export const TERMS = Object.freeze({
   // Core Metrics
   score:         Object.freeze({ zh: '觀測指數', en: 'Score' }),
+  index:         Object.freeze({ zh: '觀測指數', en: 'Index' }),
   scoreShort:    Object.freeze({ zh: '指數',     en: 'Score' }),
   clearSky:      Object.freeze({ zh: '晴空率',   en: 'Clear sky' }),
   clearShort:    Object.freeze({ zh: '晴空',     en: 'Clear' }),

@@ -3739,7 +3739,7 @@ test('69. v64 All-4-Auditors Sign-Off (Nightside Storm Parity, Clear-Now/Storm-L
   const fairSc = api.computeAuroraScore({ lat: 59.9127, lon: 10.7461, cloudNow: 10, sunAlt: -20, kp: 3.0, bz: -2, speed: 400, ovation: 20, hpiGw: 25, mlt: 23 });
   assert.ok(fairSc.total >= 18 && fairSc.total < 40, `Expected Fair tier 18-39, got ${fairSc.total}`);
   const fairVmZh = buildHeroViewModel({ pos: { lat: 59.9127, lon: 10.7461 }, sc: fairSc, kp: 3.0, mltNow: 23, act: { actionType: 'wait', title: '天空偏晴' }, en: false });
-  assert.ok(fairVmZh.heroSub.includes('北方') && fairVmZh.heroSub.includes('手機夜拍'), `18-39 Fair tier must display direction + Night Mode tip, got "${fairVmZh.heroSub}"`);
+  assert.ok(fairVmZh.heroCue.includes('北方') && fairVmZh.showDualTrack && fairVmZh.camText.includes('長曝'), `18-39 Fair tier must display direction + Night Mode tip, got cue="${fairVmZh.heroCue}" cam="${fairVmZh.camText}"`);
 
   const mcmurdoVmEn = buildHeroViewModel({
     pos: { lat: -77.85, lon: 166.67 },
@@ -4076,3 +4076,60 @@ test('74. Direction 2 Non-Nordic Ground Obs: 20 AK/CA METAR stations, AuroraWatc
   renderTrustStatGrid((id) => (id === 'tsStatGrid' ? fakeGrid : null), { lat: 55.9533, lon: -3.1883 }, true);
   assert.ok(fakeGrid.innerHTML.includes('AuroraWatch UK'), 'Edinburgh Trust Sheet must attribute AuroraWatch UK');
 });
+
+test('75. Hero Dual-Track Redesign, Sky Cam Long-Exposure Note & Restrained Verification MAE Clarity', async () => {
+  const { buildHeroViewModel } = await import('../src/copy-formatters.js');
+  const { renderSkyCamCaption } = await import('../src/i18n.js');
+  const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const verifHtml = fs.readFileSync(path.join(__dirname, '..', 'verification', 'index.html'), 'utf8');
+  const verifJs = fs.readFileSync(path.join(__dirname, '..', 'src', 'verification-page.js'), 'utf8');
+
+  // (a) Hero compact index pill (no /99 denominator) & dual-track DOM presence
+  assert.ok(htmlSrc.includes('id="vHeadline"') && htmlSrc.includes('id="dualTrack"') && htmlSrc.includes('id="dtEyeVal"') && htmlSrc.includes('id="dtCamVal"'),
+    'index.html must include Hero headline and Naked Eye vs Phone Night Mode dual-track elements');
+  assert.ok(!htmlSrc.includes('/ 99'), 'Hero index pill must NOT include / 99 denominator');
+
+  // (b) Tromsø 20 real-world field case (76% clear, Kp 1.3): honest dual-track split
+  const vm20Zh = buildHeroViewModel({
+    pos: { lat: 69.65, lon: 18.96 },
+    sc: { total: 20, skyScore: 76, auroraScore: 26, darkScore: 98, isTooBright: false, outOfZone: null, magLat: 66.8, neededKp: 1.0 },
+    kp: 1.3, mltNow: 1, act: { actionType: 'wait', title: 'wait' }, en: false
+  });
+  assert.equal(vm20Zh.headline, '有機會拍到微光');
+  assert.equal(vm20Zh.eyeText, '偏淡，多似灰白霧');
+  assert.equal(vm20Zh.camText, '長曝有機會顯綠');
+
+  const vm20En = buildHeroViewModel({
+    pos: { lat: 69.65, lon: 18.96 },
+    sc: { total: 20, skyScore: 76, auroraScore: 26, darkScore: 98, isTooBright: false, outOfZone: null, magLat: 66.8, neededKp: 1.0 },
+    kp: 1.3, mltNow: 1, act: { actionType: 'wait', title: 'wait' }, en: true
+  });
+  assert.equal(vm20En.headline, 'Faint Glow Possible');
+  assert.equal(vm20En.eyeText, 'Faint, often grey-white');
+  assert.equal(vm20En.camText, 'Night mode may catch green');
+  assert.ok(!`${vm20En.headline} ${vm20En.heroCue} ${vm20En.eyeText} ${vm20En.camText}`.includes('—'), 'EN Hero copy must contain zero em-dashes');
+
+  // (c) Live Sky Cam exposure & distance note: visible on optical cams, hidden on magnetometer plots
+  const capEl = { innerHTML: '' };
+  const noteEl = { textContent: '', style: { display: '' } };
+  const fake$ = (id) => (id === 'skyCamCap' ? capEl : (id === 'skyCamNote' ? noteEl : null));
+
+  renderSkyCamCaption(fake$, 'uit', false);
+  assert.equal(noteEl.style.display, '');
+  assert.ok(noteEl.textContent.includes('長曝光') && noteEl.textContent.includes('公里'), 'All-sky ZH note must explain exposure & distance');
+
+  renderSkyCamCaption(fake$, 'uit', true);
+  assert.equal(noteEl.style.display, '');
+  assert.ok(noteEl.textContent.includes('multi-second exposures') && !noteEl.textContent.includes('—'), 'All-sky EN note must explain exposure with zero em-dash');
+
+  renderSkyCamCaption(fake$, 'fmi', true);
+  assert.equal(noteEl.style.display, 'none', 'Magnetometer plots must hide optical exposure note');
+
+  // (d) Verification page restrained single-cue MAE clarity (no noisy over-repetition)
+  assert.ok(verifHtml.includes('lower is better') && verifHtml.includes('越低越準'),
+    'verification/index.html must include clear MAE direction cue');
+  const lowerMatches = verifHtml.match(/越低越準/g) || [];
+  assert.ok(lowerMatches.length <= 2, `verification/index.html must stay restrained (<=2 MAE direction cues across entire page), found ${lowerMatches.length}`);
+  assert.ok(verifJs.includes('less error than raw total'), 'verification-page.js must explain MAE delta in plain language');
+});
+

@@ -180,13 +180,26 @@ html { font-size: ${rootPx}px !important; }
     <main class="view on">
       <section class="sky-hero">
         <div class="sky-stage">
-          <button class="hero-score-btn ring-btn" type="button">
-            <div id="ringSubLbl" class="ring-sub">${en ? 'VIEWING SCORE' : '觀測指數'}</div>
-            <div class="ring-num">${isCloudy ? '1' : '84'}</div>
-            <div class="ring-grade" style="color:${isCloudy ? 'var(--muted)' : 'var(--green)'};">${isCloudy ? (en ? 'Cloudy' : '雲層過厚') : (en ? 'Excellent' : '極佳')}</div>
+          <button class="hero-score-btn ring-btn index-pill" type="button" data-tone="${isCloudy ? 'muted' : 'prime'}">
+            <span class="index-dot" aria-hidden="true"></span>
+            <span id="ringSubLbl" class="ring-sub">${en ? 'Index' : '觀測指數'}</span>
+            <span class="ring-num">${isCloudy ? '11' : '84'}</span>
+            <span class="ring-grade sr-only">${isCloudy ? (en ? 'Cloudy' : '雲層過厚') : (en ? 'Excellent' : '極佳')}</span>
+            <svg class="index-chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
           </button>
           <div class="sky-text">
-            <h1 class="sky-title">${isCloudy ? (en ? 'Rest for now — conditions improve after 21:00' : '先休息，預計 21:00 後有望轉佳') : (en ? 'Go out now — look overhead and north' : '現在適合出門，朝頭頂與北方觀察')}</h1>
+            <h1 class="hero-headline">${isCloudy ? (en ? 'Cloud-Blocked · Active' : '雲層遮蔽 · 高空活躍') : (en ? 'Strong Aurora Likely' : '強極光高機率可見')}</h1>
+            <p class="sky-title">${isCloudy ? (en ? 'Rest for now · skies improve after 21:00' : '先休息，預計 21:00 後有望轉佳') : (en ? 'Go out now · look overhead and north' : '現在適合出門，朝頭頂與北方觀察')}</p>
+            <div class="dual-track">
+              <div class="dt-card">
+                <div class="dt-lbl"><span>${en ? 'Naked eye' : '肉眼觀察'}</span></div>
+                <div class="dt-val ${isCloudy ? 'dt-muted' : 'dt-prime'}">${isCloudy ? (en ? 'Blocked by thick cloud' : '厚雲遮擋視線') : (en ? 'Bright movement likely' : '高機率見清晰舞動')}</div>
+              </div>
+              <div class="dt-card">
+                <div class="dt-lbl"><span>${en ? 'Phone Night Mode' : '手機夜拍'}</span></div>
+                <div class="dt-val ${isCloudy ? 'dt-amber' : 'dt-prime'}">${isCloudy ? (en ? 'Needs a clear gap' : '需等雲洞開啟') : (en ? 'Crisp in 1–2s exposure' : '短曝 1–2 秒即清晰')}</div>
+              </div>
+            </div>
             ${cloudyCtaHtml}
           </div>
         </div>
@@ -317,7 +330,7 @@ html { font-size: ${rootPx}px !important; }
       }
 
       // 1. Element right/left clip & text truncation checks
-      const checkSel = '.hdr-loc-name, .hdr-loc-meta, .hdr-tools, .ring-sub, .ring-num, .ring-grade, .sky-title, .hero-cta, .f-box, .f-lbl, .f-val, .f-sub, .cond-foot, .meta-item, .wave-peak, .scrub-bar, .hr-detail, .steppers, .outlook-row, .od-day, .od-score, .od-badge, .od-stat, .sw-summary, .sw-meter, .sw-meter-axis, .bz-html-head, .bottom-nav, .nav-btn';
+      const checkSel = '.hdr-loc-name, .hdr-loc-meta, .hdr-tools, .ring-sub, .ring-num, .hero-headline, .sky-title, .dt-card, .dt-lbl, .dt-val, .hero-cta, .f-box, .f-lbl, .f-val, .f-sub, .cond-foot, .meta-item, .wave-peak, .scrub-bar, .hr-detail, .steppers, .outlook-row, .od-day, .od-score, .od-badge, .od-stat, .sw-summary, .sw-meter, .sw-meter-axis, .bz-html-head, .bottom-nav, .nav-btn';
       for (const el of document.querySelectorAll(checkSel)) {
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;
@@ -330,7 +343,7 @@ html { font-size: ${rootPx}px !important; }
       }
 
       // 2. Sibling overlap detection (including header 44px glove hit-zone gap verification)
-      const pairGroups = ['.hdr', '.hdr-tools', '.factors', '.cond-foot', '.scrub-bar', '.steppers', '.od-row-top', '.od-row-sub', '.sw-meter-axis', '.bottom-inner'];
+      const pairGroups = ['.hdr', '.hdr-tools', '.dual-track', '.factors', '.cond-foot', '.scrub-bar', '.steppers', '.od-row-top', '.od-row-sub', '.sw-meter-axis', '.bottom-inner'];
       for (const gSel of pairGroups) {
         for (const grp of document.querySelectorAll(gSel)) {
           const kids = Array.from(grp.children).filter(c => {

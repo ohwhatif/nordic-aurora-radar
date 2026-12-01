@@ -142,14 +142,33 @@
     <main id="v-home" class="view on">
       <section class="sky-hero">
         <div class="sky-stage">
-          <button id="ringBtn" class="hero-score-btn ring-btn" type="button" aria-haspopup="dialog" aria-controls="trustSheet" aria-label="查看指數算法與可信度">
-            <div id="ringSubLbl" class="ring-sub">觀測指數</div>
-            <div id="ringNum" class="ring-num">--</div>
-            <div id="ringGrade" class="ring-grade">計算中</div>
+          <button id="ringBtn" class="hero-score-btn ring-btn index-pill" type="button" data-tone="muted" aria-haspopup="dialog" aria-controls="trustSheet" aria-label="查看指數算法與可信度">
+            <span id="ringDot" class="index-dot" aria-hidden="true"></span>
+            <span id="ringSubLbl" class="ring-sub">觀測指數</span>
+            <span id="ringNum" class="ring-num">--</span>
+            <span id="ringGrade" class="ring-grade sr-only">計算中</span>
+            <svg class="index-chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
           </button>
           <div class="sky-text">
-            <h1 id="vTitle" class="sky-title skel-txt">正在同步最新天空狀況…</h1>
+            <h1 id="vHeadline" class="hero-headline skel-txt">正在同步最新天空狀況…</h1>
+            <p id="vTitle" class="sky-title skel-txt" style="display:none;"></p>
             <p id="vLead" class="sky-lead skel-txt" style="display:none;"></p>
+            <div id="dualTrack" class="dual-track" style="display:none;">
+              <div class="dt-card">
+                <div class="dt-lbl">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+                  <span id="dtEyeLbl">肉眼觀察</span>
+                </div>
+                <div id="dtEyeVal" class="dt-val">--</div>
+              </div>
+              <div class="dt-card">
+                <div class="dt-lbl">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H9l1.3-2h3.4L15 6h2.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-8Z"/><circle cx="12" cy="12.5" r="3.2"/></svg>
+                  <span id="dtCamLbl">手機夜拍</span>
+                </div>
+                <div id="dtCamVal" class="dt-val">--</div>
+              </div>
+            </div>
             <button id="vActionBtn" class="hero-cta" type="button" style="display:none;"></button>
           </div>
         </div>
@@ -333,6 +352,7 @@
           </div>
           <img id="skyCamImg" class="sat-img" alt="Observatory Live All-Sky Camera" />
           <button id="camBrightBtn" class="cam-bright-pill" type="button" style="display:none;">日間已調暗 · 點此看原亮度</button>
+          <div id="skyCamNote" class="sat-note">註：天文台鏡頭採數秒長曝光，微弱極光在畫面中常比肉眼明顯；距離數十公里外雲況亦可能不同。</div>
           <div id="skyCamCap" class="sat-cap"><a class="src-link" target="_blank" rel="noopener noreferrer" href="https://fox.phys.uit.no/ASC/">資料來源：挪威北極大學 UiT 全天空極光相機（Skibotn 天文台，約每分鐘實拍）↗</a></div>
         </div>
       </div>

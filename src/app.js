@@ -1087,7 +1087,7 @@ function renderGauge(sc, details) {
   const numEl = $('ringNum');
   if (numEl) {
     animateScoreNumber(sc.total, numEl);
-    numEl.style.color = sc.total < 18 ? 'var(--muted)' : 'var(--text)';
+    numEl.style.color = '';
   }
   const grEl = $('ringGrade');
   if (grEl) { grEl.textContent = tGrade(sc.grade).replace(/^[^\p{L}\p{N}]+\s*/u, ''); grEl.style.color = ringCol; }
@@ -1887,8 +1887,12 @@ function renderFromState(st) {
     bestDark, dirResults, nights3: localizedNights3, darkWin,
     kp, mlt: mltNow ?? null, effMoonPct: moon.effMoonPct, compassOpts
   });
-  const { aurSubHtml, heroCue, heroSub } = buildHeroViewModel({
-    pos, sc, kp, mltNow, act, activeHrs, localizedNights3, refNowMs: refNow.getTime(), urbanGlare, en
+  const {
+    aurSubHtml, heroCue, heroSub,
+    headline, pillTone, showDualTrack,
+    eyeText, eyeTone, camText, camTone
+  } = buildHeroViewModel({
+    pos, sc, kp, mltNow, darkWin, act, activeHrs, localizedNights3, refNowMs: refNow.getTime(), urbanGlare, en
   });
 
   document.body.classList.remove('is-loading');
@@ -1900,11 +1904,26 @@ function renderFromState(st) {
     darkSubHtml: formatDarkCountdownSub({ darkWin, moon, en, sunAltNow, sunAltNext30, darkScore: sc.darkScore })
   });
 
-  setText('vTitle', heroCue);
+  const ringBtn = $('ringBtn');
+  if (ringBtn) ringBtn.dataset.tone = pillTone || 'muted';
+  setText('vHeadline', headline || heroCue);
+  const titleEl = $('vTitle');
+  if (titleEl) {
+    titleEl.textContent = heroCue;
+    titleEl.style.display = heroCue ? '' : 'none';
+  }
   const leadEl = $('vLead');
   if (leadEl) {
     leadEl.textContent = heroSub;
     leadEl.style.display = heroSub ? '' : 'none';
+  }
+  const dtWrap = $('dualTrack');
+  if (dtWrap) {
+    dtWrap.style.display = showDualTrack ? '' : 'none';
+    const eyeEl = $('dtEyeVal');
+    const camEl = $('dtCamVal');
+    if (eyeEl) { eyeEl.textContent = eyeText; eyeEl.className = `dt-val dt-${eyeTone || 'muted'}`; }
+    if (camEl) { camEl.textContent = camText; camEl.className = `dt-val dt-${camTone || 'muted'}`; }
   }
   const actBtn = $('vActionBtn');
   if (actBtn) {
@@ -2153,8 +2172,24 @@ function handleOfflineFallback(pos) {
     aurSub: sameLang ? cached.aurSub : (en ? 'Cached aurora' : '快取極光'),
     darkSub: sameLang ? cached.darkSub : (en ? 'Cached sky' : '快取暗度')
   });
-  setText('vTitle', vCached.title);
-  setText('vLead', vCached.lead);
+  const vmCached = buildHeroViewModel({
+    pos: { lat: cached.lat, lon: cached.lon }, sc: cached.score, kp: cached.kp ?? null,
+    mltNow: cached.mlt ?? null, act: { title: vCached.title, lead: vCached.lead }, en
+  });
+  const rbC = $('ringBtn');
+  if (rbC) rbC.dataset.tone = vmCached.pillTone || 'muted';
+  setText('vHeadline', vmCached.headline || vCached.title);
+  const vtC = $('vTitle');
+  if (vtC) { vtC.textContent = vCached.title; vtC.style.display = vCached.title ? '' : 'none'; }
+  const vlC = $('vLead');
+  if (vlC) { vlC.textContent = vCached.lead || ''; vlC.style.display = vCached.lead ? '' : 'none'; }
+  const dtC = $('dualTrack');
+  if (dtC) {
+    dtC.style.display = vmCached.showDualTrack ? '' : 'none';
+    const eC = $('dtEyeVal'), cC = $('dtCamVal');
+    if (eC) { eC.textContent = vmCached.eyeText; eC.className = `dt-val dt-${vmCached.eyeTone || 'muted'}`; }
+    if (cC) { cC.textContent = vmCached.camText; cC.className = `dt-val dt-${vmCached.camTone || 'muted'}`; }
+  }
 }
 
 // ====== User Actions ======

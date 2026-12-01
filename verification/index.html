@@ -83,7 +83,7 @@
       </div>
 
       <table class="v-tbl" style="margin-top:12px;">
-        <thead><tr><th>Comparison (2 Winters, 19 Arctic Hubs)｜兩冬 19 極區站點實測對照</th><th>Cloud MAE</th><th>Clear-Sky AUC</th><th>False-Clear 假晴空</th></tr></thead>
+        <thead><tr><th>Comparison (2 Winters, 19 Arctic Hubs)｜兩冬 19 極區站點實測對照</th><th>Cloud MAE <span style="font-weight:400;opacity:.75;">(lower is better · 越低越準)</span></th><th>Clear-Sky AUC</th><th>False-Clear 假晴空</th></tr></thead>
         <tbody>
           <tr><td>Ordinary Weather App (Raw Single NWP)｜一般氣象原始預報</td><td class="num">23.95%</td><td class="num">0.810</td><td class="num">7.5%</td></tr>
           <tr><td><strong>Nordic Aurora Radar (+1h Live METAR OI)｜本雷達即時實測融合</strong></td><td class="num"><strong style="color:var(--green-text);">18.26%</strong></td><td class="num"><strong style="color:var(--green-text);">0.898</strong></td><td class="num"><strong style="color:var(--green-text);">3.2%</strong></td></tr>
@@ -103,7 +103,7 @@
         <span id="vUpdatedAt" class="v-pill">Updated: --</span>
       </div>
       <div class="v-grid" id="vSummaryGrid">
-        <div class="v-kv"><span>Raw Layered Cloud MAE｜原始分層誤差</span><strong id="vLayeredMae">--</strong><small id="vCloudBase">vs raw total: --</small></div>
+        <div class="v-kv"><span>Raw Layered Cloud MAE · lower is better｜原始分層雲量誤差（越低越準）</span><strong id="vLayeredMae">--</strong><small id="vCloudBase">vs raw total: --</small></div>
         <div class="v-kv"><span>Daily Rolling Sample｜滾動樣本進度</span><strong id="vStations">--</strong><small id="vProspCount">Prospective +3/+6/+12h: --</small></div>
         <div class="v-kv"><span>30d GFZ Hp30 Bins｜近 30 天地磁</span><strong id="vHp30Bins">--</strong><small id="vHp30Events">Active / Storm: --</small></div>
         <div class="v-kv"><span>Rolling Pure-L1 AUC｜滾動太陽風驗證</span><strong id="vL1Auc">--</strong><small id="vL1Note">Small-sample guard active</small></div>
