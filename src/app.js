@@ -90,6 +90,14 @@ const state = {
   camUserPicked: false,
   camFullBright: false,
   windyOverlay: 'clouds',
+  skyCamReqSeq: 0,
+  skyCamSlowTimer: null,
+  skyCamFailedKeys: new Set(),
+  ovReqSeq: 0,
+  ovSlowTimer: null,
+  ovFailed: false,
+  windyReqSeq: 0,
+  windyGuardTimer: null,
   lastBestDirKey: null,
   lastBestDirPosKey: '',
   searchCandidates: [],
@@ -615,8 +623,40 @@ function updateSkyCamDayNotice(key) {
   syncSkyCamGlareUI(true);
 }
 
+function clearSkyCamLoading() {
+  if (state.skyCamSlowTimer) {
+    clearTimeout(state.skyCamSlowTimer);
+    state.skyCamSlowTimer = null;
+  }
+  $('skyCamWrap')?.classList.remove('is-loading');
+}
+
+function clearOvLoading() {
+  if (state.ovSlowTimer) {
+    clearTimeout(state.ovSlowTimer);
+    state.ovSlowTimer = null;
+  }
+  $('ovationWrap')?.classList.remove('is-loading');
+}
+
+function clearWindyLoading() {
+  if (state.windyGuardTimer) {
+    clearTimeout(state.windyGuardTimer);
+    state.windyGuardTimer = null;
+  }
+  $('windyWrap')?.classList.remove('is-loading');
+}
+
+function getSkyCamLabel(key, btn) {
+  const chip = btn || document.querySelector(`#camChips .chip[data-cam="${key}"]`);
+  const lbl = chip?.textContent?.trim();
+  return lbl || key.toUpperCase();
+}
+
 function selectSkyCam(key, btn, isUser = false) {
-  if (!SKY_CAMS[key]) return;
+  const cam = SKY_CAMS[key];
+  if (!cam) return;
+  const sameCam = state.camKey === key;
   if (isUser) {
     state.camUserPicked = true;
     haptic(6);
@@ -627,19 +667,82 @@ function selectSkyCam(key, btn, isUser = false) {
     c.classList.toggle('on', btn ? c === btn : c.dataset.cam === key);
   });
   const img = $('skyCamImg');
+  const wrap = $('skyCamWrap');
+  const en = isEn();
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const hadFailed = state.skyCamFailedKeys.has(key);
+  if (img && hadFailed && sameCam && !isUser && img.style.display === 'none') {
+    updateSkyCamDayNotice(key);
+    return;
+  }
+  renderSkyCamCaption($, key, en);
+  updateSkyCamDayNotice(key);
   if (img) {
     if (!offline) {
-      const bucket = Math.floor(Date.now() / 120000);
-      const nextSrc = `${SKY_CAMS[key].url}?t=${bucket}`;
+      const retryFailed = hadFailed;
+      const bucket = retryFailed ? Date.now() : Math.floor(Date.now() / 120000);
+      const nextSrc = `${cam.url}?t=${bucket}`;
+      const alreadyLoaded = !retryFailed && img.complete && img.naturalWidth > 0 && img.currentSrc === nextSrc;
+      const label = getSkyCamLabel(key, btn);
+      const loadingTxt = cam.isMag
+        ? (en ? `Loading ${label}…` : `讀取 ${label} 中…`)
+        : (en ? `Loading ${label} live cam…` : `讀取 ${label} 實拍中…`);
       img.style.display = '';
-      if (img.src !== nextSrc) img.src = nextSrc;
-    } else if (!img.complete || img.naturalWidth === 0) {
-      img.style.display = 'none';
+      if (alreadyLoaded) {
+        clearSkyCamLoading();
+      } else if (!retryFailed && img.src === nextSrc && wrap?.classList.contains('is-loading')) {
+        setText('skyCamLoaderTxt', loadingTxt);
+      } else {
+        const reqSeq = ++state.skyCamReqSeq;
+        state.skyCamFailedKeys.delete(key);
+        if (state.skyCamSlowTimer) {
+          clearTimeout(state.skyCamSlowTimer);
+          state.skyCamSlowTimer = null;
+        }
+        setText('skyCamLoaderTxt', loadingTxt);
+        wrap?.classList.add('is-loading');
+        const targetSrc = img.src !== nextSrc ? nextSrc : `${cam.url}?t=${Date.now()}`;
+        img.onload = (e) => {
+          if (state.skyCamReqSeq !== reqSeq) return;
+          if (e?.isTrusted && img.currentSrc && img.currentSrc !== targetSrc) return;
+          state.skyCamFailedKeys.delete(key);
+          clearSkyCamLoading();
+          img.style.display = '';
+        };
+        img.onerror = () => {
+          if (state.skyCamReqSeq !== reqSeq) return;
+          state.skyCamFailedKeys.add(key);
+          clearSkyCamLoading();
+          img.style.display = 'none';
+          const brightBtn = $('camBrightBtn');
+          if (brightBtn) brightBtn.style.display = 'none';
+          const curEn = isEn();
+          const linkHtml = cam.page
+            ? ` <a class="src-link" href="${escapeHtml(cam.page)}" target="_blank" rel="noopener noreferrer">${curEn ? 'Official site ↗' : '開啟官方頁面 ↗'}</a>`
+            : '';
+          setHtml('skyCamCap', (curEn
+            ? 'Live camera feed temporarily offline — try another observatory above.'
+            : '實拍影像暫時無法連線，可切換上方其他鏡頭。') + linkHtml);
+        };
+        img.src = targetSrc;
+        state.skyCamSlowTimer = setTimeout(() => {
+          if (state.skyCamReqSeq !== reqSeq || !wrap?.classList.contains('is-loading')) return;
+          const curEn = isEn();
+          const linkHtml = cam.page
+            ? `<br><a class="src-link" href="${escapeHtml(cam.page)}" target="_blank" rel="noopener noreferrer">${curEn ? 'Open observatory page ↗' : '前往天文台原頁 ↗'}</a>`
+            : '';
+          setHtml('skyCamLoaderTxt', (curEn
+            ? `${escapeHtml(label)} is responding slowly — still loading…`
+            : `${escapeHtml(label)} 回應較慢，仍在讀取中…`) + linkHtml);
+        }, 10000);
+      }
+    } else {
+      clearSkyCamLoading();
+      if (!img.complete || img.naturalWidth === 0) {
+        img.style.display = 'none';
+      }
     }
   }
-  renderSkyCamCaption($, key, isEn());
-  updateSkyCamDayNotice(key);
 }
 
 function getActiveSkyCamRegion(lat, lon) {
@@ -659,30 +762,15 @@ function syncNavSatLabel() {
   if (camCard) camCard.style.display = getActiveSkyCamRegion(state.pos.lat, state.pos.lon) ? 'block' : 'none';
 }
 
-function selectWindyOverlay(overlay, btn) {
-  const valid = ['clouds', 'lclouds', 'satellite'];
-  if (!valid.includes(overlay)) return;
-  state.windyOverlay = overlay;
-  document.querySelectorAll('#windyLayerChips .chip').forEach(c => {
-    c.classList.toggle('on', btn ? c === btn : c.dataset.overlay === overlay);
-  });
-  const we = $('windyExtLink');
-  if (we) {
-    we.href = `https://www.windy.com/${state.pos.lat.toFixed(3)}/${state.pos.lon.toFixed(3)}?${overlay},${state.pos.lat.toFixed(3)},${state.pos.lon.toFixed(3)},8`;
-  }
-  if ($('v-sat')?.classList.contains('on')) syncSatTab();
-  haptic(5);
-}
-
-function syncSatTab() {
-  syncNavSatLabel();
+function syncWindyFrame() {
   const wf = $('windyFrame');
   if (!wf) return;
   const en = isEn();
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  const wfWrap = wf.parentElement;
+  const wfWrap = $('windyWrap') || wf.parentElement;
   let offBox = $('windyOfflineBox');
   if (offline) {
+    clearWindyLoading();
     wf.style.display = 'none';
     if (!offBox && wfWrap) {
       offBox = document.createElement('div');
@@ -701,24 +789,119 @@ function syncSatTab() {
     wf.style.display = '';
     const ov = state.windyOverlay || 'clouds';
     const target = `https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&overlay=${ov}&lat=${state.pos.lat.toFixed(3)}&lon=${state.pos.lon.toFixed(3)}&zoom=7`;
-    if (wf.src !== target) wf.src = target;
+    if (wf.src !== target) {
+      const reqSeq = ++state.windyReqSeq;
+      if (state.windyGuardTimer) {
+        clearTimeout(state.windyGuardTimer);
+        state.windyGuardTimer = null;
+      }
+      const layerBtn = document.querySelector(`#windyLayerChips .chip[data-overlay="${ov}"]`);
+      const layerLbl = layerBtn?.textContent?.trim() || 'Windy';
+      setText('windyLoaderTxt', en ? `Loading Windy ${layerLbl}…` : `讀取 Windy ${layerLbl}中…`);
+      wfWrap?.classList.add('is-loading');
+      wf.onload = () => {
+        if (state.windyReqSeq !== reqSeq) return;
+        clearWindyLoading();
+      };
+      wf.onerror = () => {
+        if (state.windyReqSeq !== reqSeq) return;
+        clearWindyLoading();
+      };
+      wf.src = target;
+      state.windyGuardTimer = setTimeout(() => {
+        if (state.windyReqSeq !== reqSeq) return;
+        clearWindyLoading();
+      }, 6000);
+    }
   }
   document.querySelectorAll('#windyLayerChips .chip').forEach(c => {
     c.classList.toggle('on', c.dataset.overlay === (state.windyOverlay || 'clouds'));
   });
+}
+
+function selectWindyOverlay(overlay, btn) {
+  const valid = ['clouds', 'lclouds', 'satellite'];
+  if (!valid.includes(overlay)) return;
+  state.windyOverlay = overlay;
+  document.querySelectorAll('#windyLayerChips .chip').forEach(c => {
+    c.classList.toggle('on', btn ? c === btn : c.dataset.overlay === overlay);
+  });
+  const we = $('windyExtLink');
+  if (we) {
+    we.href = `https://www.windy.com/${state.pos.lat.toFixed(3)}/${state.pos.lon.toFixed(3)}?${overlay},${state.pos.lat.toFixed(3)},${state.pos.lon.toFixed(3)},8`;
+  }
+  if ($('v-sat')?.classList.contains('on')) syncWindyFrame();
+  haptic(5);
+}
+
+function syncSatTab() {
+  syncNavSatLabel();
+  syncWindyFrame();
+  const en = isEn();
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const hemi = state.pos.lat >= 0 ? 'north' : 'south';
+  const ovPageUrl = 'https://www.spaceweather.gov/products/aurora-30-minute-forecast';
   setText('ovHeading', state.pos.lat >= 0
     ? (en ? 'Northern aurora forecast (NOAA)' : '北半球極光範圍預報（NOAA）')
     : (en ? 'Southern aurora forecast (NOAA)' : '南半球極光範圍預報（NOAA）'));
-  setHtml('ovCap', `<a class="src-link" target="_blank" rel="noopener noreferrer" href="https://www.spaceweather.gov/products/aurora-30-minute-forecast">${en ? 'Source: NOAA SWPC OVATION 30-min forecast model (Green = aurora, Yellow/Red = strong) ↗' : '資料來源：NOAA SWPC OVATION 30 分鐘預報模型（綠色＝有極光、黃紅＝強爆發）↗'}</a>`);
+  setHtml('ovCap', `<a class="src-link" target="_blank" rel="noopener noreferrer" href="${ovPageUrl}">${en ? 'Source: NOAA SWPC OVATION 30-min forecast model (Green = aurora, Yellow/Red = strong) ↗' : '資料來源：NOAA SWPC OVATION 30 分鐘預報模型（綠色＝有極光、黃紅＝強爆發）↗'}</a>`);
   const ovImg = $('ovationImg');
+  const ovWrap = $('ovationWrap');
   if (ovImg && !offline) {
-    const bucket = Math.floor(Date.now() / 180000);
+    const bucket = state.ovFailed ? Date.now() : Math.floor(Date.now() / 180000);
     const nextOv = `https://services.swpc.noaa.gov/images/animations/ovation/${hemi}/latest.jpg?t=${bucket}`;
+    const alreadyLoaded = !state.ovFailed && ovImg.complete && ovImg.naturalWidth > 0 && ovImg.currentSrc === nextOv;
+    const ovLoadingTxt = hemi === 'north'
+      ? (en ? 'Loading Northern aurora forecast (NOAA)…' : '讀取北半球極光範圍圖中…')
+      : (en ? 'Loading Southern aurora forecast (NOAA)…' : '讀取南半球極光範圍圖中…');
     ovImg.style.display = '';
-    if (ovImg.src !== nextOv) ovImg.src = nextOv;
-  } else if (ovImg && offline && (!ovImg.complete || ovImg.naturalWidth === 0)) {
-    ovImg.style.display = 'none';
+    if (alreadyLoaded) {
+      clearOvLoading();
+    } else if (!state.ovFailed && ovImg.src === nextOv && ovWrap?.classList.contains('is-loading')) {
+      setText('ovLoaderTxt', ovLoadingTxt);
+    } else {
+      const reqSeq = ++state.ovReqSeq;
+      state.ovFailed = false;
+      if (state.ovSlowTimer) {
+        clearTimeout(state.ovSlowTimer);
+        state.ovSlowTimer = null;
+      }
+      setText('ovLoaderTxt', ovLoadingTxt);
+      ovWrap?.classList.add('is-loading');
+      const targetOv = ovImg.src !== nextOv
+        ? nextOv
+        : `https://services.swpc.noaa.gov/images/animations/ovation/${hemi}/latest.jpg?t=${Date.now()}`;
+      ovImg.onload = (e) => {
+        if (state.ovReqSeq !== reqSeq) return;
+        if (e?.isTrusted && ovImg.currentSrc && ovImg.currentSrc !== targetOv) return;
+        state.ovFailed = false;
+        clearOvLoading();
+        ovImg.style.display = '';
+      };
+      ovImg.onerror = () => {
+        if (state.ovReqSeq !== reqSeq) return;
+        state.ovFailed = true;
+        clearOvLoading();
+        ovImg.style.display = 'none';
+        const curEn = isEn();
+        setHtml('ovCap', (curEn
+          ? 'NOAA OVATION forecast map temporarily unavailable — pull down to refresh.'
+          : 'NOAA 極光範圍預報圖暫時無法載入，請稍後下拉更新重試。')
+          + ` <a class="src-link" href="${ovPageUrl}" target="_blank" rel="noopener noreferrer">${curEn ? 'NOAA OVATION ↗' : '查看 NOAA 原圖 ↗'}</a>`);
+      };
+      ovImg.src = targetOv;
+      state.ovSlowTimer = setTimeout(() => {
+        if (state.ovReqSeq !== reqSeq || !ovWrap?.classList.contains('is-loading')) return;
+        const curEn = isEn();
+        const linkHtml = `<br><a class="src-link" href="${ovPageUrl}" target="_blank" rel="noopener noreferrer">${curEn ? 'Open NOAA OVATION page ↗' : '前往 NOAA 原頁 ↗'}</a>`;
+        setHtml('ovLoaderTxt', (curEn
+          ? 'NOAA OVATION is responding slowly — still loading…'
+          : 'NOAA 極光圖回應較慢，仍在讀取中…') + linkHtml);
+      }, 10000);
+    }
+  } else if (ovImg && offline) {
+    clearOvLoading();
+    if (!ovImg.complete || ovImg.naturalWidth === 0) ovImg.style.display = 'none';
   }
 
   const camCard = $('skyCamCard');
@@ -3292,32 +3475,6 @@ function bindEvents() {
   });
   document.querySelectorAll('.bottom-nav .nav-btn').forEach(btn => {
     btn.addEventListener('click', () => switchView(btn.dataset.view, btn));
-  });
-
-  const skyCamImg = $('skyCamImg');
-  skyCamImg?.addEventListener('load', () => { skyCamImg.style.display = ''; });
-  skyCamImg?.addEventListener('error', () => {
-    skyCamImg.style.display = 'none';
-    const brightBtn = $('camBrightBtn');
-    if (brightBtn) brightBtn.style.display = 'none';
-    const cam = SKY_CAMS[state.camKey];
-    const en = isEn();
-    const linkHtml = cam?.page
-      ? ` <a class="src-link" href="${escapeHtml(cam.page)}" target="_blank" rel="noopener noreferrer">${en ? 'Official site ↗' : '開啟官方頁面 ↗'}</a>`
-      : '';
-    setHtml('skyCamCap', (en
-      ? 'Live camera feed temporarily offline — try another observatory above.'
-      : '實拍影像暫時無法連線，可切換上方其他鏡頭。') + linkHtml);
-  });
-  const ovImg = $('ovationImg');
-  ovImg?.addEventListener('load', () => { ovImg.style.display = ''; });
-  ovImg?.addEventListener('error', () => {
-    ovImg.style.display = 'none';
-    const en = isEn();
-    setHtml('ovCap', (en
-      ? 'NOAA OVATION forecast map temporarily unavailable — pull down to refresh.'
-      : 'NOAA 極光範圍預報圖暫時無法載入，請稍後下拉更新重試。')
-      + ` <a class="src-link" href="https://www.swpc.noaa.gov/products/aurora-30-minute-forecast" target="_blank" rel="noopener noreferrer">${en ? 'NOAA OVATION ↗' : '查看 NOAA 原圖 ↗'}</a>`);
   });
 }
 

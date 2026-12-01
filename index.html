@@ -322,7 +322,11 @@
         </div>
         <div id="camDayNotice" class="callout warn" style="display:none; margin-bottom:10px;"></div>
         <div id="skyCamWrap" class="sat-img-wrap sat-cam-frame">
-          <img id="skyCamImg" class="sat-img" alt="Observatory Live All-Sky Camera" loading="lazy" />
+          <div id="skyCamLoader" class="sat-loader" role="status" aria-live="polite">
+            <span class="sat-spinner" aria-hidden="true"></span>
+            <span id="skyCamLoaderTxt" class="sat-loader-txt">讀取實拍影像中…</span>
+          </div>
+          <img id="skyCamImg" class="sat-img" alt="Observatory Live All-Sky Camera" />
           <button id="camBrightBtn" class="cam-bright-pill" type="button" style="display:none;">日間已調暗 · 點此看原亮度</button>
           <div id="skyCamCap" class="sat-cap"><a class="src-link" target="_blank" rel="noopener noreferrer" href="https://fox.phys.uit.no/ASC/">資料來源：挪威北極大學 UiT 全天空極光相機（Skibotn 天文台，約每分鐘實拍）↗</a></div>
         </div>
@@ -336,7 +340,11 @@
           <button id="windyLayerLow" class="chip" type="button" data-overlay="lclouds">低層厚雲</button>
           <button id="windyLayerSat" class="chip" type="button" data-overlay="satellite">衛星雲圖</button>
         </div>
-        <div class="sat-img-wrap" style="height: 330px;">
+        <div id="windyWrap" class="sat-img-wrap" style="height: 330px;">
+          <div id="windyLoader" class="sat-loader" role="status" aria-live="polite">
+            <span class="sat-spinner" aria-hidden="true"></span>
+            <span id="windyLoaderTxt" class="sat-loader-txt">讀取 Windy 雲層圖中…</span>
+          </div>
           <iframe id="windyFrame" title="Windy Cloud Forecast Map" referrerpolicy="no-referrer" style="width:100%;height:100%;border:0;" loading="lazy"></iframe>
         </div>
       </div>
@@ -344,8 +352,12 @@
       <div class="card">
         <h2><span class="h2-grp"><svg class="h2-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><ellipse cx="8" cy="6.2" rx="4" ry="1.8"/></svg><span id="ovHeading">北半球極光範圍預報（NOAA）</span></span></h2>
         <p id="subOv" class="card-sub">NOAA OVATION 30 分鐘極光預報模型（每 5 分鐘更新），查看綠／黃色極光帶覆蓋範圍：</p>
-        <div class="sat-img-wrap">
-          <img id="ovationImg" class="sat-img" alt="NOAA OVATION 30-Minute Aurora Forecast" loading="lazy" />
+        <div id="ovationWrap" class="sat-img-wrap sat-cam-frame">
+          <div id="ovLoader" class="sat-loader" role="status" aria-live="polite">
+            <span class="sat-spinner" aria-hidden="true"></span>
+            <span id="ovLoaderTxt" class="sat-loader-txt">讀取 NOAA 極光範圍圖中…</span>
+          </div>
+          <img id="ovationImg" class="sat-img" alt="NOAA OVATION 30-Minute Aurora Forecast" />
           <div id="ovCap" class="sat-cap"><a class="src-link" target="_blank" rel="noopener noreferrer" href="https://www.spaceweather.gov/products/aurora-30-minute-forecast">資料來源：NOAA SWPC OVATION 30 分鐘預報模型（綠色＝有極光、黃紅＝強爆發）↗</a></div>
         </div>
       </div>

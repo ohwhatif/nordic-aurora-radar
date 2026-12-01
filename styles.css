@@ -862,8 +862,34 @@ body.red-mode .sb-tag-warn {
   position: relative; border-radius: 14px; overflow: hidden;
   border: 0.5px solid var(--border); background: #030811;
 }
-.sat-cam-frame { min-height: 220px; }
-.sat-img { width: 100%; display: block; height: auto; transition: filter 0.25s ease; }
+.sat-cam-frame,
+.sat-img-wrap.is-loading { min-height: 220px; }
+.sat-img { width: 100%; display: block; height: auto; transition: filter 0.25s ease, opacity 0.18s ease; }
+#windyFrame { transition: opacity 0.18s ease; }
+.sat-img-wrap.is-loading .sat-img,
+.sat-img-wrap.is-loading #windyFrame {
+  opacity: 0;
+  pointer-events: none;
+}
+.sat-img-wrap.is-loading .cam-bright-pill { display: none !important; }
+.sat-loader {
+  display: none;
+  position: absolute; inset: 0; z-index: 3;
+  flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 18px 16px; text-align: center;
+  background: rgba(3, 8, 17, 0.92);
+  color: var(--text-soft); font-size: 0.82rem; font-weight: 600; line-height: 1.45;
+}
+.sat-img-wrap.is-loading .sat-loader { display: flex; }
+.sat-spinner {
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 2.5px solid var(--border-strong);
+  border-top-color: var(--blue);
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+.sat-loader-txt { max-width: 28ch; color: var(--text-soft); }
+.sat-loader-txt .src-link { display: inline-block; margin-top: 4px; color: var(--blue); }
 .sat-cam-frame.daylight .sat-img { filter: brightness(0.45) contrast(0.95); }
 .cam-bright-pill {
   position: absolute; top: 10px; right: 10px; z-index: 2;
@@ -1084,6 +1110,8 @@ body.red-mode .sky-stage { background: transparent; }
 body.red-mode .chart-box { background: transparent; }
 body.red-mode .leg-strip { background: linear-gradient(90deg, rgba(255,84,72,0.18), rgba(255,84,72,0.85)); }
 body.red-mode .sat-img-wrap { background: #060000; }
+body.red-mode .sat-loader { background: rgba(6, 0, 0, 0.94); }
+body.red-mode .sat-spinner { border-color: var(--border-strong); border-top-color: var(--text); }
 body.red-mode .sat-cap { background: rgba(6, 0, 0, 0.94); }
 body.red-mode .sky-svg,
 body.red-mode .sat-img,
@@ -1306,7 +1334,7 @@ body.a11y-xlarge .ts-eq { grid-template-columns: repeat(2, 1fr); gap: 6px; }
 body.a11y-xlarge .ts-op { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .wrap, .hdr, .sheet-backdrop, .sheet-panel, .ring-btn, .toast, .view, .icon-btn, .btn, .qa-btn, .sw-toggle-btn, .chip, .nav-btn, .step-btn, .dir, .sc-bar, .monitor-pulse, .aur-anim, .aur-anim-2, .cld-anim, .star-tw, .star-tw-2, .skel-txt, .skel-val, .skel-sub, .skel-bar {
+  .wrap, .hdr, .sheet-backdrop, .sheet-panel, .ring-btn, .toast, .view, .icon-btn, .btn, .qa-btn, .sw-toggle-btn, .chip, .nav-btn, .step-btn, .dir, .sc-bar, .monitor-pulse, .aur-anim, .aur-anim-2, .cld-anim, .star-tw, .star-tw-2, .skel-txt, .skel-val, .skel-sub, .skel-bar, .sat-spinner, .sat-img, #windyFrame {
     transition: none !important; animation: none !important;
   }
 }

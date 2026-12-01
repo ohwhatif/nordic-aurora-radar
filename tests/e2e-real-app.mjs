@@ -541,6 +541,24 @@ function buildInterceptorScript(sc) {
       }
     }
 
+    let skyCamSwitchCheck = null;
+    if (SC.checkSkyCamSwitch) {
+      const irfBtn = document.getElementById('camBtnIrf');
+      const wrap = document.getElementById('skyCamWrap');
+      const img = document.getElementById('skyCamImg');
+      const loaderTxt = document.getElementById('skyCamLoaderTxt');
+      if (irfBtn && wrap && img) {
+        irfBtn.click();
+        const loadingOn = wrap.classList.contains('is-loading');
+        const imgOpacity = getComputedStyle(img).opacity;
+        const txt = (loaderTxt?.textContent || '').trim();
+        img.dispatchEvent(new Event('load'));
+        const loadingOff = !wrap.classList.contains('is-loading');
+        const loadedOpacity = getComputedStyle(img).opacity;
+        skyCamSwitchCheck = { loadingOn, imgOpacity, txt, loadingOff, loadedOpacity };
+      }
+    }
+
     const out = {
       locName: document.getElementById('locName')?.textContent?.trim() || '',
       ringGrade: document.getElementById('ringGrade')?.textContent?.trim() || '',
@@ -573,6 +591,7 @@ function buildInterceptorScript(sc) {
       energyBanner: document.getElementById('energyBanner')?.textContent?.trim() || '',
       navSat: document.getElementById('navSat')?.textContent?.trim() || '',
       skyCamEnabled: document.getElementById('skyCamCard')?.style.display !== 'none',
+      skyCamSwitchCheck,
       compassSummaryText: document.getElementById('compassSummary')?.textContent?.trim() || '',
       compassHtml: document.getElementById('compassBox')?.innerHTML || '',
       outlookText: document.getElementById('outlookGrid')?.textContent?.replace(/\\s+/g, ' ').trim() || '',
@@ -597,13 +616,14 @@ function buildInterceptorScript(sc) {
 const SCENARIOS = [
   {
     id: 'tromso-radar-rollover',
-    label: 'Tromsø 19px: 5m radar snow squall + 22m 0Z Kp rollover + local obs + Live/Trend 24h + units',
+    label: 'Tromsø 19px: 5m radar snow squall + 22m 0Z Kp rollover + local obs + Live/Trend 24h + units + skyCam loader',
     query: '?lat=69.6492&lon=18.9553',
     lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 19, lang: 'zh',
     nowMs: Date.UTC(2026, 10, 25, 18, 22, 0),
     kp1mZeroRollover: true, metCloud: 22, omCloud: 72,
     metarRaw: 'ENTC 251820Z 20006KT 9999 BKN025 00/M02 Q1024',
     radarPrecip: 0.8,
+    checkSkyCamSwitch: true,
     verify(r) {
       const errs = [];
       if (r.locName !== '挪威 · Tromsø') errs.push(`Expected 挪威 · Tromsø, got "${r.locName}"`);
@@ -612,6 +632,9 @@ const SCENARIOS = [
       if (r.vActionBtn.includes('與實拍')) errs.push(`Hero dir CTA must NOT claim 與實拍, got "${r.vActionBtn}"`);
       if (r.navSat !== '觀測地圖') errs.push(`Tab 3 navSat must stay permanently unified as 觀測地圖, got "${r.navSat}"`);
       if (!r.skyCamEnabled) errs.push('Tromsø (inside Nordic cam range) must keep skyCamCard enabled');
+      if (!r.skyCamSwitchCheck?.loadingOn || r.skyCamSwitchCheck.imgOpacity !== '0' || !r.skyCamSwitchCheck.txt.includes('Kiruna') || !r.skyCamSwitchCheck.loadingOff) {
+        errs.push(`Sky cam switch loader check failed: ${JSON.stringify(r.skyCamSwitchCheck)}`);
+      }
       if (!r.tsValSky.endsWith('%') || !r.tsValAur.endsWith('/100') || !r.tsValDark.endsWith('%') || !r.tsValOut.endsWith('/99')) {
         errs.push(`Trust Sheet formula cells must carry explicit units (%, /100, %, /99), got sky="${r.tsValSky}" aur="${r.tsValAur}" dark="${r.tsValDark}" out="${r.tsValOut}"`);
       }
