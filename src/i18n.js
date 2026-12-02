@@ -81,7 +81,7 @@ export const SKY_CAMS = {
     url: 'https://www.vegagerdin.is/vgdata/vefmyndavelar/hellisheidi_1.jpg',
     page: 'https://umferdin.is/en',
     capZh: '資料來源：冰島公路局 Vegagerðin 官方即時鏡頭（雷克雅維克東側 Hellisheiði，約每 10 分鐘更新）',
-    capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam — Hellisheiði (East of Reykjavik)'
+    capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam · Hellisheiði (East of Reykjavik)'
   },
   is_thv: {
     region: 'iceland', isRoadCam: true,
@@ -97,7 +97,7 @@ export const SKY_CAMS = {
     url: 'https://www.vegagerdin.is/vgdata/vefmyndavelar/vikurvegur_1.jpg',
     page: 'https://umferdin.is/en',
     capZh: '資料來源：冰島公路局 Vegagerðin 官方即時鏡頭（冰島南岸 Vík，約每 10 分鐘更新）',
-    capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam — Vík (South Coast)'
+    capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam · Vík (South Coast)'
   },
   is_hof: {
     region: 'iceland', isRoadCam: true,
@@ -113,7 +113,7 @@ export const SKY_CAMS = {
     url: 'https://www.vegagerdin.is/vgdata/vefmyndavelar/oxnadalsheidi_1.jpg',
     page: 'https://umferdin.is/en',
     capZh: '資料來源：冰島公路局 Vegagerðin 官方即時鏡頭（北部 Akureyri 近郊，約每 10 分鐘更新）',
-    capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam — Öxnadalsheiði (near Akureyri)'
+    capEn: 'Source: Icelandic Road Administration (Vegagerðin) Live Sky/Road Cam · Öxnadalsheiði (near Akureyri)'
   },
   is_myv: {
     region: 'iceland', isRoadCam: true,
@@ -136,7 +136,6 @@ export const SKY_CAMS = {
 /** Declarative [zh, en] text map for every static element ID in index.html */
 export const STATIC_TEXT_MAP = {
   langBtn: ['English', '繁體中文'],
-  waveRange: pair(TERMS.nav.range24h),
   ptrText: ['下拉更新', 'Pull to refresh'],
   lineTipTxt: [
     '若在 App 內建瀏覽器無法使用 GPS，請改用 Safari / Chrome 開啟，或點上方地名切換。',
@@ -180,6 +179,23 @@ export const STATIC_TEXT_MAP = {
     '網頁待機需保持畫面開啟，建議接上車充或床頭電源；達標時每 15 分鐘最多響鈴一次。',
     'Keep screen open in foreground (plug into car or bedside power). Chimes at most once every 15 min when triggered.'
   ],
+  redBtnLbl: ['紅光夜視', 'Red light'],
+  alertBtnLbl: ['待機模式', 'Standby'],
+  trustBtnLbl: ['設定', 'Settings'],
+  railSub: ['極光即時觀測站', 'Live Aurora Observatory'],
+  railNavHomeTxt: pair(TERMS.nav.overview),
+  railNavDirTxt: pair(TERMS.nav.findClearShort),
+  railNavSatTxt: pair(TERMS.nav.liveMap),
+  railLocLbl: ['觀測地點', 'Locations'],
+  railSearchTxt: ['搜尋…', 'Search…'],
+  railGpsTxt: pair(TERMS.location.useMyLoc),
+  railMoreTxt: ['更多地點與我的行程…', 'All 18 hubs & my trip…'],
+  railRedTxt: ['紅光夜視', 'Red light'],
+  railStandbyTxt: ['待機模式', 'Standby'],
+  railLangTxt: ['English', '繁體中文'],
+  railTrustTxt: ['說明', 'Info'],
+  hdrShareCardTxt: ['存成預報圖卡', 'Forecast card'],
+  hdrShareLinkTxt: ['分享連結', 'Share link'],
   fSkyLbl: pair(TERMS.clearSky),
   fAurLbl: pair(TERMS.aurora),
   fDarkLbl: pair(TERMS.darkness),
@@ -188,7 +204,7 @@ export const STATIC_TEXT_MAP = {
   h2Energy: pair(TERMS.solarWind.title),
   swToggleTxt: ['查看 2 小時能量曲線', 'View 2h energy chart'],
   h2Outlook: pair(TERMS.nav.next3Nights),
-  outlookNote: ['明後天僅供趨勢參考，出發前請再確認。', 'Trend only — recheck before heading out.'],
+  outlookNote: ['明後天僅供趨勢參考，出發前請再確認。', 'Trend only; recheck before heading out.'],
   seoFootLbl: ['熱門極光地點攻略', 'Aurora destination guides'],
   h2Radar: pair(TERMS.nav.nearbyClear),
   roadLbl: ['冬季即時路況／封路查詢：', 'Winter road & closure status:'],
@@ -199,7 +215,7 @@ export const STATIC_TEXT_MAP = {
   h2Cam: ['即時天空實拍', 'Live sky cams'],
   subCam: [
     '即時天空實拍（見星點＝晴空、均勻亮霧＝厚雲或光害），切換地點自動顯示最近鏡頭：',
-    'Live sky cameras (visible stars = clear, uniform bright haze = cloud/glare) — matched to nearest station:'
+    'Live sky cameras (visible stars = clear, uniform bright haze = cloud/glare), matched to nearest station:'
   ],
   camBtnUit: ['Tromsø 近郊', 'Near Tromsø'],
   camBtnIrf: ['Kiruna', 'Kiruna'],
@@ -218,8 +234,8 @@ export const STATIC_TEXT_MAP = {
   camBtnNaMag: ['北美地磁圖', 'Geospace magnetic'],
   camBrightBtn: ['日間已調暗 · 點此看原亮度', 'Dimmed in daylight · tap for full'],
   h2Windy: ['動態雲量預報（Windy）', 'Cloud forecast (Windy)'],
-  subWindy: ['已對準目前位置（ECMWF 數值雲層預報），按左下角 ▶ 可播放未來幾小時移動趨勢：', 'Centered here (ECMWF cloud forecast) — press ▶ bottom-left to animate cloud movement:'],
-  subOv: ['NOAA OVATION 30 分鐘極光預報模型（每 5 分鐘更新），查看綠／黃色極光帶覆蓋範圍：', 'NOAA OVATION 30-min aurora forecast model (updates every 5 min) — check green/yellow coverage:'],
+  subWindy: ['已對準目前位置（ECMWF 數值雲層預報），按左下角 ▶ 可播放未來幾小時移動趨勢：', 'Centered here (ECMWF cloud forecast); press ▶ bottom-left to animate cloud movement:'],
+  subOv: ['NOAA OVATION 30 分鐘極光預報模型（每 5 分鐘更新），查看綠／黃色極光帶覆蓋範圍：', 'NOAA OVATION 30-min aurora forecast model (updates every 5 min); check green/yellow coverage:'],
   windyLayerClouds: ['綜合雲量', 'All clouds'],
   windyLayerLow: ['低層厚雲', 'Low clouds'],
   windyLayerSat: ['衛星雲圖', 'Satellite IR'],
@@ -247,7 +263,7 @@ export const STATIC_TEXT_MAP = {
   linkGfz: ['GFZ 30分地磁 ↗', 'GFZ 30m Geomag ↗'],
   tsNoaaSyncNote: [
     '直連 NOAA 每 3 小時滾動更新 — 核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。',
-    'Live 3h NOAA feed — verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".'
+    'Live 3h NOAA feed; verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".'
   ],
   tsSealLink: ['GitHub 開源（MIT · 無 Cookie）↗', 'Open source (MIT · cookieless) ↗'],
   tsValReportLink: ['每日實測驗證頁 ↗', 'Live verification ↗'],
@@ -260,7 +276,7 @@ export const STATIC_TEXT_MAP = {
   ],
   tsLegalFoot: [
     '氣象：MET Norway / SMHI / FMI / Open-Meteo；太空天氣：NOAA SWPC / FMI 地磁網。僅供觀星參考，冬季行車請以當地路況管制為準。',
-    'Weather: MET Norway / SMHI / FMI / Open-Meteo; Space weather: NOAA SWPC / FMI Magnetometers. Reference only — obey winter road closures.'
+    'Weather: MET Norway / SMHI / FMI / Open-Meteo; Space weather: NOAA SWPC / FMI Magnetometers. Reference only; obey winter road closures.'
   ]
 };
 
@@ -285,18 +301,27 @@ export const LOADING_PLACEHOLDER_MAP = {
 };
 
 const ARIA_LABELS = {
+  desktopRail: ['觀測站導覽', 'Observatory sidebar', false],
   redBtn: ['紅光夜視模式', 'Red-light night vision', true],
   alertBtn: ['螢幕常亮監測提醒', 'Screen-on aurora monitor', true],
   trustBtn: ['更多設定與指數說明', 'More settings & score guide', true],
+  hdrRefBtn: ['立即更新', 'Sync now', true],
   refBtn: ['立即更新', 'Sync now', true],
   gpsBtn: ['使用目前位置', 'Use my location', true],
   shareBtn: ['分享預報連結', 'Share forecast link', true],
+  shareCardBtn: ['存成預報圖卡 (PNG)', 'Save forecast card (PNG)', false],
+  standbyOpenBtn: ['開啟車上／民宿待機模式', 'Open Car / Cabin Standby HUD', false],
+  sbRedBtn: ['切換紅光夜視', 'Toggle red-light night vision', true],
+  sbDimBtn: ['切換極暗畫面', 'Toggle dim screen', true],
+  sbMinBtn: ['收合待機畫面（保持背景監測）', 'Minimize standby HUD (keep monitoring)', true],
   ringBtn: ['查看指數說明與資料來源', 'View index details and sources', false],
   trustCloseBtn: ['關閉', 'Close', false],
   pickerCloseBtn: ['關閉', 'Close', false],
   lineTipClose: ['關閉提示', 'Dismiss tip', false],
   gpsSuggestClose: ['關閉位置建議', 'Dismiss location suggestion', false],
   outlookInfoBtn: ['指數說明', 'About this index', false],
+  railUnitBtn: ['切換溫度單位', 'Switch temperature unit', true],
+  skyWaveChart: ['24 小時觀測指數趨勢圖', '24-hour aurora viewing index trend chart', false],
   hrPrevBtn: ['上一小時', 'Previous hour', false],
   hrNextBtn: ['下一小時', 'Next hour', false],
   bzPrevBtn: ['前 5 分鐘', 'Previous 5 minutes', false],

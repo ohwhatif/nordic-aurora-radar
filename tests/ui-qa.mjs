@@ -69,7 +69,7 @@ const bzBalSample = computeBallisticCoupling(bzSeriesSample, 480);
 
 function buildPageHtml({
   rootPx = 17, width = 390, height = 844, scrollY = 0,
-  safeTop = 0, safeBottom = 0, mode = 'prime', redMode = false, lang = 'zh', swExpanded = false
+  safeTop = 0, safeBottom = 0, safeLeft = 0, safeRight = 0, mode = 'prime', redMode = false, lang = 'zh', swExpanded = false
 }) {
   const en = lang === 'en';
   const isCloudy = mode === 'cloudy';
@@ -129,10 +129,12 @@ function buildPageHtml({
     </div>`;
   }).join('');
 
-  // Emulate real iOS env(safe-area-inset-top/bottom) cleanly by substituting CSS env() fallbacks
+  // Emulate real iOS env(safe-area-inset-top/bottom/left/right) cleanly by substituting CSS env() fallbacks
   const emulatedCss = css
     .replace(/env\(safe-area-inset-top,\s*0px\)/g, `${safeTop}px`)
-    .replace(/env\(safe-area-inset-bottom,\s*0px\)/g, `${safeBottom}px`);
+    .replace(/env\(safe-area-inset-bottom,\s*0px\)/g, `${safeBottom}px`)
+    .replace(/env\(safe-area-inset-left,\s*0px\)/g, `${safeLeft}px`)
+    .replace(/env\(safe-area-inset-right,\s*0px\)/g, `${safeRight}px`);
 
   const statusBarOverlay = safeTop > 0 ? `
     <div style="position:fixed;top:0;left:0;right:0;height:${safeTop}px;z-index:80;pointer-events:none;display:flex;align-items:flex-end;justify-content:space-between;padding:0 22px 10px;font-size:15px;font-weight:600;color:#fff;font-family:-apple-system,sans-serif;">
@@ -160,6 +162,37 @@ html { font-size: ${rootPx}px !important; }
 <body class="${redMode ? 'red-mode' : ''}${scrollY > 4 ? ' is-scrolled' : ''}" data-mood="${isCloudy ? 'quiet' : 'prime'}">
   ${statusBarOverlay}${homeBarOverlay}
   <div class="sky-backdrop"><svg class="sky-svg" viewBox="0 0 640 225" preserveAspectRatio="xMidYMin slice">${skySvg}</svg></div>
+  <aside id="desktopRail" class="desk-rail">
+    <div class="rail-brand">
+      <div class="rail-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 16c3-7 6-10 9-10s5 4 9-2"/><path d="M3 20c4-4 7-6 10-6s4 2 8-1" opacity="0.55"/></svg></div>
+      <div class="rail-brand-txt"><div class="rail-title">Aurora Radar</div><div class="rail-sub">${en ? 'Live Aurora Observatory' : '極光即時觀測站'}</div></div>
+    </div>
+    <nav class="rail-nav">
+      <button class="rail-nav-btn on" type="button"><span>${en ? 'Overview' : '總覽'}</span></button>
+      <button class="rail-nav-btn" type="button"><span>${en ? 'Clear skies' : '找晴空'}</span></button>
+      <button class="rail-nav-btn" type="button"><span>${en ? 'Sky & maps' : '觀測地圖'}</span></button>
+    </nav>
+    <div class="rail-sec">
+      <div class="rail-sec-hd"><span>${en ? 'Locations' : '觀測地點'}</span><button class="rail-mini-btn" type="button">${en ? 'Search…' : '搜尋…'}</button></div>
+      <button class="rail-gps-btn" type="button">${en ? 'Use my location' : '使用目前位置'}</button>
+      <div class="rail-cities">
+        <button class="rail-city on" type="button"><span class="rail-city-name">${en ? 'Tromsø' : '特羅姆瑟 Tromsø'}</span><span class="rail-city-sub">${en ? 'Norway' : '挪威'}</span></button>
+        <button class="rail-city" type="button"><span class="rail-city-name">${en ? 'Abisko' : '阿比斯庫 Abisko'}</span><span class="rail-city-sub">${en ? 'Sweden' : '瑞典'}</span></button>
+        <button class="rail-city" type="button"><span class="rail-city-name">${en ? 'Rovaniemi' : '羅瓦涅米 Rovaniemi'}</span><span class="rail-city-sub">${en ? 'Finland' : '芬蘭'}</span></button>
+        <button class="rail-city" type="button"><span class="rail-city-name">${en ? 'Reykjavik' : '雷克雅維克 Reykjavik'}</span><span class="rail-city-sub">${en ? 'Iceland' : '冰島'}</span></button>
+        <button class="rail-city" type="button"><span class="rail-city-name">${en ? 'Fairbanks' : '費爾班克斯 Fairbanks'}</span><span class="rail-city-sub">${en ? 'USA' : '美國'}</span></button>
+      </div>
+    </div>
+    <div class="rail-foot">
+      <button class="rail-util-btn" type="button">${en ? 'Red light' : '紅光夜視'}</button>
+      <button class="rail-util-btn" type="button">${en ? 'Standby' : '待機模式'}</button>
+      <div class="rail-foot-sub">
+        <button class="rail-util-btn" type="button">${en ? '繁體中文' : 'English'}</button>
+        <button class="rail-util-btn rail-unit-btn" type="button"><span class="u-on">°C</span><span class="u-sep">/</span><span>°F</span></button>
+        <button class="rail-util-btn" type="button">${en ? 'Info' : '說明'}</button>
+      </div>
+    </div>
+  </aside>
   <div class="wrap">
     <header class="hdr">
       <button class="hdr-loc-btn" type="button">
@@ -171,9 +204,13 @@ html { font-size: ${rootPx}px !important; }
         <span class="hdr-loc-meta"><span>21:05</span> <span>·</span> <span>${en ? 'Just now' : '剛剛更新'}</span></span>
       </button>
       <div class="hdr-tools">
-        <button class="icon-btn ${redMode ? 'red-on' : ''}" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg></button>
-        <button class="icon-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8.5-2.5 8.5h17S18 15 18 8.5"/><path d="M13.7 20.5a2 2 0 0 1-3.4 0"/></svg></button>
-        <button class="icon-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5.5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor"/></svg></button>
+        <button class="icon-btn ${redMode ? 'red-on' : ''}" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg><span class="hdr-btn-lbl">${en ? 'Red light' : '紅光夜視'}</span></button>
+        <button class="icon-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8.5-2.5 8.5h17S18 15 18 8.5"/><path d="M13.7 20.5a2 2 0 0 1-3.4 0"/></svg><span class="hdr-btn-lbl">${en ? 'Standby' : '待機模式'}</span></button>
+        <button class="icon-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5.5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor"/></svg><span class="hdr-btn-lbl">${en ? 'Settings' : '設定'}</span></button>
+      </div>
+      <div class="hdr-desk-actions">
+        <button class="hdr-act-btn primary" type="button"><span>${en ? 'Forecast card' : '存成預報圖卡'}</span></button>
+        <button class="hdr-act-btn" type="button"><span>${en ? 'Share link' : '分享連結'}</span></button>
       </div>
     </header>
 
@@ -263,7 +300,7 @@ html { font-size: ${rootPx}px !important; }
           <button class="info-btn" type="button"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6"/><circle cx="8" cy="5.1" r="0.7" fill="currentColor" stroke="none"/></svg></button>
         </h2>
         <div class="outlook-grid">${outlookHtml}</div>
-        <p class="od-note">${en ? 'Trend only — recheck before heading out.' : '明後天僅供趨勢參考，出發前請再確認。'}</p>
+        <p class="od-note">${en ? 'Trend only; recheck before heading out.' : '明後天僅供趨勢參考，出發前請再確認。'}</p>
       </section>
 
       <section class="card card-sw ${swExpanded ? 'sw-expanded' : ''}" id="solarWindCard">
@@ -272,10 +309,10 @@ html { font-size: ${rootPx}px !important; }
           <span class="sw-badge ${swExpanded ? 'sw-warn' : (isCloudy ? '' : 'sw-good')}">${swExpanded ? (en ? '~48m · Building' : '約 48 分後 · 能量累積') : (isCloudy ? (en ? '~52m · Quiet' : '約 52 分後 · 維持平靜') : (en ? '~40m · May brighten' : '約 40 分後 · 可能變亮'))}</span>
         </h2>
         <div class="sw-summary ${swExpanded ? 'sw-sum-warn' : (isCloudy ? '' : 'sw-sum-good')}">${swExpanded
-          ? (en ? 'Solar wind energy is building — aurora may strengthen within ~48 min.' : '極光能量正在累積，未來 48 分鐘內有機會轉強。')
+          ? (en ? 'Solar wind energy is building; aurora may strengthen within ~48 min.' : '極光能量正在累積，未來 48 分鐘內有機會轉強。')
           : (isCloudy
               ? (en ? 'No burst signal from upstream satellites for the next ~52 min.' : '未來約 52 分鐘暫無極光爆發訊號，目前維持平靜。')
-              : (en ? 'Incoming solar wind is strong — aurora may brighten in ~40 min.' : '上游衛星測得強極光能量，約 40 分鐘內可能變亮，建議留意天空。'))}</div>
+              : (en ? 'Incoming solar wind is strong; aurora may brighten in ~40 min.' : '上游衛星測得強極光能量，約 40 分鐘內可能變亮，建議留意天空。'))}</div>
         <div class="sw-meter">${swMeterHtml}</div>
         <button class="sw-toggle-btn" type="button"><span>${swExpanded
           ? (en ? 'Hide 2h energy chart' : '收起 2 小時能量曲線')
@@ -371,15 +408,15 @@ html { font-size: ${rootPx}px !important; }
         }
       }
       // Header icon hit-zone check: 38px + inset:-3px requires >=6px visual gap
-      const hdrBtns = Array.from(document.querySelectorAll('.hdr-tools .icon-btn'));
+      const hdrBtns = Array.from(document.querySelectorAll('.hdr-tools .icon-btn, .hdr-desk-actions .hdr-act-btn')).filter(b => b.getBoundingClientRect().width > 0);
       for (let i = 0; i + 1 < hdrBtns.length; i++) {
         const gap = hdrBtns[i + 1].getBoundingClientRect().left - hdrBtns[i].getBoundingClientRect().right;
         if (gap < 6) issues.push('HDR_HIT_ZONE_OVERLAP: gap=' + gap.toFixed(1) + 'px < 6px');
       }
 
-      // 3. EN zero-CJK-leak audit (including SVG text nodes!)
+      // 3. EN zero-CJK-leak audit (including SVG text nodes, allowing native 繁體中文 language toggle!)
       if (${JSON.stringify(en)}) {
-        const allText = document.body.innerText + ' ' + Array.from(document.querySelectorAll('svg text')).map(t => t.textContent).join(' ');
+        const allText = (document.body.innerText.replace(/繁體中文/g, '')) + ' ' + Array.from(document.querySelectorAll('svg text')).map(t => t.textContent).join(' ');
         if (/[\\u4e00-\\u9fff]/.test(allText)) {
           issues.push('EN_CJK_LEAK: Chinese characters found in EN DOM/SVG');
         }
@@ -410,12 +447,14 @@ html { font-size: ${rootPx}px !important; }
         }
       }
       if (${safeBottom} > 0) {
-        const scrim = getComputedStyle(document.body, '::after');
-        const scrimH = parseFloat(scrim.height) || 0;
-        const navRect = document.querySelector('.bottom-nav').getBoundingClientRect();
-        const bottomGap = vh - navRect.bottom;
-        if (scrim.position !== 'fixed' || scrimH < bottomGap + 40 || scrim.backgroundImage === 'none') {
-          issues.push('BOTTOM_NAV_BLEED_UNPROTECTED: scrimH=' + scrimH + ' bottomGap=' + bottomGap.toFixed(1));
+        const navRectB = document.querySelector('.bottom-nav').getBoundingClientRect();
+        if (navRectB.top > vh / 2) {
+          const scrim = getComputedStyle(document.body, '::after');
+          const scrimH = parseFloat(scrim.height) || 0;
+          const bottomGap = vh - navRectB.bottom;
+          if (scrim.position !== 'fixed' || scrimH < bottomGap + 40 || scrim.backgroundImage === 'none') {
+            issues.push('BOTTOM_NAV_BLEED_UNPROTECTED: scrimH=' + scrimH + ' bottomGap=' + bottomGap.toFixed(1));
+          }
         }
       }
 
@@ -436,10 +475,76 @@ html { font-size: ${rootPx}px !important; }
           issues.push('ABOVE_THE_FOLD_CUT: chart bottom=' + chartRect.bottom.toFixed(1) + ' > bottomNav top=' + navRect.top.toFixed(1));
         }
       }
+      const isPhoneLandscape = vw >= 568 && vw < 1024 && vh <= 500;
+      if (vw >= 720 || isPhoneLandscape) {
+        const stgR = document.querySelector('.sky-stage').getBoundingClientRect();
+        const bodyR = document.querySelector('.sky-body').getBoundingClientRect();
+        if (stgR.right > bodyR.left + 2 || Math.abs(stgR.width - bodyR.width) > 3) {
+          issues.push('WIDE_HERO_NOT_PANORAMIC: stageW=' + stgR.width.toFixed(1) + ' bodyW=' + bodyR.width.toFixed(1));
+        }
+      }
+      if (isPhoneLandscape) {
+        const outR = document.getElementById('outlookCard').getBoundingClientRect();
+        const swR = document.getElementById('solarWindCard').getBoundingClientRect();
+        const navBtnDir = getComputedStyle(document.querySelector('.nav-btn')).flexDirection;
+        const heroR = document.querySelector('.sky-hero').getBoundingClientRect();
+        const hdrR = document.querySelector('.hdr').getBoundingClientRect();
+        if (navBtnDir !== 'row' || navRect.height > 48) {
+          issues.push('PHONE_LANDSCAPE_NAV_NOT_COMPACT: dir=' + navBtnDir + ' h=' + navRect.height.toFixed(1));
+        }
+        if (outR.right > swR.left + 2 || Math.abs(outR.height - swR.height) > 5) {
+          issues.push('PHONE_LANDSCAPE_BENTO_UNEVEN: outH=' + outR.height.toFixed(1) + ' swH=' + swR.height.toFixed(1));
+        }
+        if (hdrR.left > 1.5 || hdrR.right < vw - 1.5) {
+          issues.push('PHONE_LANDSCAPE_HDR_SEAM: left=' + hdrR.left.toFixed(1) + ' right=' + hdrR.right.toFixed(1) + ' vw=' + vw);
+        }
+        if (heroR.width < vw - ${safeLeft} - ${safeRight} - 36) {
+          issues.push('PHONE_LANDSCAPE_DOUBLE_SAFE_AREA: heroW=' + heroR.width.toFixed(1) + ' vw=' + vw);
+        }
+        const icoR = document.querySelector('.hdr-tools .icon-btn').getBoundingClientRect();
+        if (Math.abs(icoR.width - icoR.height) > 1.5) {
+          issues.push('PHONE_LANDSCAPE_ICON_OVAL: w=' + icoR.width.toFixed(1) + ' h=' + icoR.height.toFixed(1));
+        }
+        const locR = document.querySelector('.hdr-loc-btn').getBoundingClientRect();
+        const toolsR = document.querySelector('.hdr-tools').getBoundingClientRect();
+        if (navRect.top > 24 || locR.right > navRect.left - 4 || navRect.right > toolsR.left - 4) {
+          issues.push('PHONE_LANDSCAPE_TOP_NAV_CLASH: locR=' + locR.right.toFixed(1) + ' nav=[' + navRect.left.toFixed(1) + ',' + navRect.right.toFixed(1) + '] toolsL=' + toolsR.left.toFixed(1));
+        }
+      }
+      const swCardEl = document.getElementById('solarWindCard');
+      const swBtnEl = document.getElementById('swToggleBtn');
+      if (swCardEl && swBtnEl && !swCardEl.classList.contains('sw-expanded')) {
+        const cr = swCardEl.getBoundingClientRect();
+        const br = swBtnEl.getBoundingClientRect();
+        if (br.left < cr.left - 1 || br.right > cr.right + 1 || br.bottom > cr.bottom + 1) {
+          issues.push('SW_TOGGLE_OVERFLOW: btn=[' + br.left.toFixed(1) + ',' + br.right.toFixed(1) + ',' + br.bottom.toFixed(1) + '] card=[' + cr.left.toFixed(1) + ',' + cr.right.toFixed(1) + ',' + cr.bottom.toFixed(1) + ']');
+        }
+      }
       if (vw >= 1024) {
-        const heroRect = document.querySelector('.sky-hero').getBoundingClientRect();
-        if (waveRect.left < heroRect.right - 2) {
-          issues.push('DESKTOP_NOT_2COL: waveLeft=' + waveRect.left.toFixed(1) + ' heroRight=' + heroRect.right.toFixed(1));
+        const railR = document.getElementById('desktopRail').getBoundingClientRect();
+        const wrapR = document.querySelector('.wrap').getBoundingClientRect();
+        const outR = document.getElementById('outlookCard').getBoundingClientRect();
+        const swR = document.getElementById('solarWindCard').getBoundingClientRect();
+        const navDisp = getComputedStyle(document.querySelector('.bottom-nav')).display;
+        if (railR.width < 235 || railR.left > 1) {
+          issues.push('DESKTOP_RAIL_MISSING: width=' + railR.width.toFixed(1) + ' left=' + railR.left.toFixed(1));
+        }
+        if (navDisp !== 'none') {
+          issues.push('DESKTOP_BOTTOM_NAV_NOT_HIDDEN: display=' + navDisp);
+        }
+        if (wrapR.left < railR.right - 2) {
+          issues.push('DESKTOP_WRAP_OVERLAPS_RAIL: wrapLeft=' + wrapR.left.toFixed(1) + ' railRight=' + railR.right.toFixed(1));
+        }
+        if (waveRect.right > outR.left + 2 || Math.abs(waveRect.width - outR.width) > 3) {
+          issues.push('DESKTOP_BENTO_NOT_SYMMETRIC_50_50: waveW=' + waveRect.width.toFixed(1) + ' outW=' + outR.width.toFixed(1));
+        }
+        if (Math.abs(waveRect.bottom - swR.bottom) > 5) {
+          issues.push('DESKTOP_BENTO_BOTTOM_MISMATCH: waveBot=' + waveRect.bottom.toFixed(1) + ' swBot=' + swR.bottom.toFixed(1));
+        }
+        const locR = document.querySelector('.hdr-loc-btn').getBoundingClientRect();
+        const deskActR = document.querySelector('.hdr-desk-actions').getBoundingClientRect();
+        if (locR.right > deskActR.left - 8) {
+          issues.push('DESKTOP_HDR_CLASH: locRight=' + locR.right.toFixed(1) + ' actsLeft=' + deskActR.left.toFixed(1));
         }
       }
 
@@ -471,6 +576,9 @@ const cases = [
   { id: 'ios15_17_en', label: 'iPhone 15 17px EN Top (390×844)', rootPx: 17, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, lang: 'en' },
   { id: 'ios15_17_red', label: 'iPhone 15 17px Red Scrolled', rootPx: 17, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 260, redMode: true },
   { id: 'ios15_19_bz_scrub', label: 'iPhone 15 19px 2h Curve Scrub', rootPx: 19, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 820, swExpanded: true },
+  // Dedicated iPhone Landscape Cockpit checks (SE 667×375 & iPhone 15 844×390 with real 59px notch safe-area!)
+  { id: 'ios_se_land_667', label: 'iPhone SE Landscape (667×375)', rootPx: 16, width: 667, height: 375 },
+  { id: 'ios15_land_844', label: 'iPhone 15 Land SafeArea (844×390)', rootPx: 17, width: 844, height: 390, safeLeft: 59, safeRight: 59, safeBottom: 21 },
   // Full-page multi-font-size stress matrix (14px -> 28px at exact 360px / 390px!)
   { id: 'f14_360', label: '14px Compact (360px)', rootPx: 14, width: 360, height: 1160 },
   { id: 'f16_360', label: '16px Android (360px)', rootPx: 16, width: 360, height: 1230 },
@@ -482,8 +590,13 @@ const cases = [
   { id: 'f17_390_cloudy', label: '17px Cloudy + 48px CTA', rootPx: 17, width: 390, height: 1340, mode: 'cloudy' },
   { id: 'f17_390_red', label: '17px Red-Mode AA Full', rootPx: 17, width: 390, height: 1265, redMode: true },
   { id: 'f17_390_en', label: '17px EN Full', rootPx: 17, width: 390, height: 1280, lang: 'en' },
+  { id: 'ipad_mini_744', label: 'iPad Mini Portrait (744×1133)', rootPx: 17, width: 744, height: 1133 },
   { id: 'tablet_768', label: 'iPad Portrait (768×1024)', rootPx: 17, width: 768, height: 1024 },
-  { id: 'desktop_1280', label: 'Desktop 2-Col (1280×800)', rootPx: 16, width: 1280, height: 800 }
+  { id: 'ipad_air_land_1180', label: 'iPad Air Landscape (1180×820)', rootPx: 17, width: 1180, height: 820 },
+  { id: 'desktop_1024', label: 'Desktop / iPad Mini Land (1024×768)', rootPx: 16, width: 1024, height: 768 },
+  { id: 'desktop_1024_en', label: 'Desktop Tight EN (1024×768)', rootPx: 16, width: 1024, height: 768, lang: 'en' },
+  { id: 'desktop_1280', label: 'Desktop 2-Col ZH (1280×800)', rootPx: 16, width: 1280, height: 800 },
+  { id: 'desktop_1280_en', label: 'Desktop 2-Col EN (1280×800)', rootPx: 16, width: 1280, height: 800, lang: 'en' }
 ];
 
 for (const c of cases) {
@@ -523,114 +636,60 @@ for (const c of cases) {
   for (const iss of r.issues) console.log(`    ⚠ ${iss}`);
 }
 
-// Render Sheet 1: Real iPhone 15 390x844 Viewport & Scroll-Bleed Verification
-const iosIds = ['ios15_17_top', 'ios15_17_scroll', 'ios15_21_midscroll', 'ios15_19_cloudy', 'ios15_19_scroll', 'ios15_19_bz_scrub', 'ios15_17_en', 'ios15_17_red'];
-const iosHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>
-  body { margin: 0; padding: 28px; background: #040812; color: #f4f7fc; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
-  h1 { margin: 0 0 6px; font-size: 26px; font-weight: 700; }
-  p { margin: 0 0 22px; color: #9ab0cc; font-size: 14px; }
-  .grid { display: flex; gap: 22px; align-items: flex-start; }
-  .col { flex-shrink: 0; }
-  .lbl { font-size: 15px; font-weight: 600; margin-bottom: 10px; color: #58dba4; }
-  iframe { border: 2px solid rgba(255,255,255,0.22); border-radius: 42px; display: block; background: #08101c; }
-</style></head><body>
-  <h1>v38 1P 120fps Scroll Architecture — Real iPhone 15 (390×844) QA</h1>
-  <p>Scrolling .sky-backdrop (zero fixed-sky header seam!) · Opacity-only .hdr::before glass · Zero card backdrop-filter · Zero-reflow GPU PTR · 17px/19px/21px · EN &amp; Red</p>
-  <div class="grid">
-    ${iosIds.map(id => {
-      const c = cases.find(x => x.id === id);
-      return `<div class="col"><div class="lbl">${c.label}</div><iframe src="file://${path.join(OUT, `qa_${id}.html`)}" width="${c.width}" height="${c.height}"></iframe></div>`;
-    }).join('')}
-  </div>
-</body></html>`;
-fs.writeFileSync(path.join(OUT, 'v34_ios15_qa.html'), iosHtml);
-execFileSync(chrome, [
-  '--headless=new', '--no-sandbox', '--disable-gpu', '--allow-file-access-from-files',
-  '--window-size=3380,980', '--force-device-scale-factor=1',
-  `--screenshot=${path.join(OUT, 'v34_ios15_qa.png')}`,
-  `file://${path.join(OUT, 'v34_ios15_qa.html')}`
-], { stdio: 'pipe' });
+const renderSheets = process.argv.includes('--screenshots');
+if (renderSheets) {
+  const iosIds = ['ios15_17_top', 'ios15_17_scroll', 'ios15_21_midscroll', 'ios15_19_cloudy', 'ios15_19_scroll', 'ios15_19_bz_scrub', 'ios15_17_en', 'ios15_17_red'];
+  const iosHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>
+    body { margin: 0; padding: 28px; background: #040812; color: #f4f7fc; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 26px; font-weight: 700; }
+    p { margin: 0 0 22px; color: #9ab0cc; font-size: 14px; }
+    .grid { display: flex; gap: 22px; align-items: flex-start; }
+    .col { flex-shrink: 0; }
+    .lbl { font-size: 15px; font-weight: 600; margin-bottom: 10px; color: #58dba4; }
+    iframe { border: 2px solid rgba(255,255,255,0.22); border-radius: 42px; display: block; background: #08101c; }
+  </style></head><body>
+    <h1>v74 1P Scroll Architecture — Real iPhone 15 (390×844) QA</h1>
+    <div class="grid">
+      ${iosIds.map(id => {
+        const c = cases.find(x => x.id === id);
+        return `<div class="col"><div class="lbl">${c.label}</div><iframe src="file://${path.join(OUT, `qa_${id}.html`)}" width="${c.width}" height="${c.height}"></iframe></div>`;
+      }).join('')}
+    </div>
+  </body></html>`;
+  fs.writeFileSync(path.join(OUT, 'v34_ios15_qa.html'), iosHtml);
+  execFileSync(chrome, [
+    '--headless=new', '--no-sandbox', '--disable-gpu', '--allow-file-access-from-files',
+    '--window-size=3380,980', '--force-device-scale-factor=1',
+    `--screenshot=${path.join(OUT, 'v34_ios15_qa.png')}`,
+    `file://${path.join(OUT, 'v34_ios15_qa.html')}`
+  ], { stdio: 'pipe' });
 
-// Render Sheet 2: Full-Page Multi-Font-Size Stress Matrix (14px -> 28px)
-const fontIds = ['f14_360', 'f16_360', 'f17_390', 'f19_390', 'f21_390', 'f24_390', 'f28_390'];
-const fontHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>
-  body { margin: 0; padding: 28px; background: #040812; color: #f4f7fc; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
-  h1 { margin: 0 0 6px; font-size: 28px; font-weight: 700; }
-  p { margin: 0 0 22px; color: #9ab0cc; font-size: 15px; }
-  .grid { display: flex; gap: 22px; align-items: flex-start; }
-  .col { flex-shrink: 0; }
-  .lbl { font-size: 16px; font-weight: 600; margin-bottom: 10px; color: #58dba4; }
-  iframe { border: 1.5px solid rgba(255,255,255,0.18); border-radius: 26px; display: block; background: #08101c; }
-</style></head><body>
-  <h1>v36 Direction B (Nordic Atmospheric 1P) — Multi-Font Stress Matrix (14px → 28px)</h1>
-  <p>14px–19px compact 3-col · Clean AX-L reflow at ≥21px (zero orphan wrap) · 44px glove steppers · Honest 25/37/38 solar-wind scale</p>
-  <div class="grid">
-    ${fontIds.map(id => {
-      const c = cases.find(x => x.id === id);
-      return `<div class="col"><div class="lbl">${c.label}</div><iframe src="file://${path.join(OUT, `qa_${id}.html`)}" width="${c.width}" height="${c.height}" scrolling="no"></iframe></div>`;
-    }).join('')}
-  </div>
-</body></html>`;
-fs.writeFileSync(path.join(OUT, 'v34_font_matrix.html'), fontHtml);
-execFileSync(chrome, [
-  '--headless=new', '--no-sandbox', '--disable-gpu', '--allow-file-access-from-files',
-  '--window-size=2880,2360', '--force-device-scale-factor=1',
-  `--screenshot=${path.join(OUT, 'v34_font_matrix.png')}`,
-  `file://${path.join(OUT, 'v34_font_matrix.html')}`
-], { stdio: 'pipe' });
-
-// Render Sheet 3: Full-Page 4-State Visual Showcase (Prime · Cloudy+CTA · WCAG AA Red-Mode · EN)
-const stateIds = ['f17_390', 'f17_390_cloudy', 'f17_390_red', 'f17_390_en'];
-const stateHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>
-  body { margin: 0; padding: 28px; background: #040812; color: #f4f7fc; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
-  h1 { margin: 0 0 20px; font-size: 26px; font-weight: 700; }
-  .grid { display: flex; gap: 22px; align-items: flex-start; }
-  .col { flex-shrink: 0; }
-  .lbl { font-size: 16px; font-weight: 600; margin-bottom: 10px; color: #7cc0f0; }
-  iframe { border: 1.5px solid rgba(255,255,255,0.18); border-radius: 26px; display: block; background: #08101c; }
-</style></head><body>
-  <h1>v36 Direction B Visual States QA (Prime · Cloudy+48px CTA · WCAG AA Red · EN)</h1>
-  <div class="grid">
-    ${stateIds.map(id => {
-      const c = cases.find(x => x.id === id);
-      return `<div class="col"><div class="lbl">${c.label}</div><iframe src="file://${path.join(OUT, `qa_${id}.html`)}" width="${c.width}" height="${c.height}" scrolling="no"></iframe></div>`;
-    }).join('')}
-  </div>
-</body></html>`;
-fs.writeFileSync(path.join(OUT, 'v34_visual_states.html'), stateHtml);
-execFileSync(chrome, [
-  '--headless=new', '--no-sandbox', '--disable-gpu', '--allow-file-access-from-files',
-  '--window-size=1700,1460', '--force-device-scale-factor=1',
-  `--screenshot=${path.join(OUT, 'v34_visual_states.png')}`,
-  `file://${path.join(OUT, 'v34_visual_states.html')}`
-], { stdio: 'pipe' });
-
-// Render Sheet 4: Tablet (768x1024) & Desktop 2-Column Observatory (1280x800)
-const wideIds = ['tablet_768', 'desktop_1280'];
-const wideHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>
-  body { margin: 0; padding: 28px; background: #040812; color: #f4f7fc; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
-  h1 { margin: 0 0 20px; font-size: 26px; font-weight: 700; }
-  .grid { display: flex; gap: 26px; align-items: flex-start; }
-  .col { flex-shrink: 0; }
-  .lbl { font-size: 16px; font-weight: 600; margin-bottom: 10px; color: #58dba4; }
-  iframe { border: 1.5px solid rgba(255,255,255,0.2); border-radius: 18px; display: block; background: #08101c; }
-</style></head><body>
-  <h1>v73 Responsive Tablet (768×1024) &amp; Desktop 2-Col (1280×800) QA</h1>
-  <div class="grid">
-    ${wideIds.map(id => {
-      const c = cases.find(x => x.id === id);
-      return `<div class="col"><div class="lbl">${c.label}</div><iframe src="file://${path.join(OUT, `qa_${id}.html`)}" width="${c.width}" height="${c.height}"></iframe></div>`;
-    }).join('')}
-  </div>
-</body></html>`;
-fs.writeFileSync(path.join(OUT, 'v73_tablet_desktop.html'), wideHtml);
-execFileSync(chrome, [
-  '--headless=new', '--no-sandbox', '--disable-gpu', '--allow-file-access-from-files',
-  '--window-size=2160,1160', '--force-device-scale-factor=1',
-  `--screenshot=${path.join(OUT, 'v73_tablet_desktop.png')}`,
-  `file://${path.join(OUT, 'v73_tablet_desktop.html')}`
-], { stdio: 'pipe' });
+  const wideIds = ['ipad_mini_744', 'tablet_768', 'ios15_land_844', 'desktop_1280'];
+  const wideHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>
+    body { margin: 0; padding: 28px; background: #040812; color: #f4f7fc; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
+    h1 { margin: 0 0 20px; font-size: 26px; font-weight: 700; }
+    .grid { display: flex; gap: 26px; align-items: flex-start; }
+    .col { flex-shrink: 0; }
+    .lbl { font-size: 16px; font-weight: 600; margin-bottom: 10px; color: #58dba4; }
+    iframe { border: 1.5px solid rgba(255,255,255,0.2); border-radius: 18px; display: block; background: #08101c; }
+  </style></head><body>
+    <h1>v74 Multi-Orientation QA</h1>
+    <div class="grid">
+      ${wideIds.map(id => {
+        const c = cases.find(x => x.id === id);
+        return `<div class="col"><div class="lbl">${c.label}</div><iframe src="file://${path.join(OUT, `qa_${id}.html`)}" width="${c.width}" height="${c.height}"></iframe></div>`;
+      }).join('')}
+    </div>
+  </body></html>`;
+  fs.writeFileSync(path.join(OUT, 'v74_tablet_desktop.html'), wideHtml);
+  execFileSync(chrome, [
+    '--headless=new', '--no-sandbox', '--disable-gpu', '--allow-file-access-from-files',
+    '--window-size=3800,1240', '--force-device-scale-factor=1',
+    `--screenshot=${path.join(OUT, 'v74_tablet_desktop.png')}`,
+    `file://${path.join(OUT, 'v74_tablet_desktop.html')}`
+  ], { stdio: 'pipe' });
+  console.log(`Debug screenshots saved in: ${OUT}`);
+}
 
 console.log(`\nTotal UI QA issues across ${cases.length} cases: ${totalIssues}`);
-console.log(`Screenshots saved in: ${OUT}`);
 if (totalIssues > 0) process.exit(1);

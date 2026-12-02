@@ -60,7 +60,10 @@ function buildInterceptorScript(sc) {
 
   // Deterministic root font & per-iframe isolated storage shim (avoid clobbering shared localStorage across parallel iframes)
   document.documentElement.style.fontSize = '${sc.rootPx || 17}px';
-  const _memStore = new Map([['aurora_lang_v4', ${JSON.stringify(sc.lang || 'zh')}]]);
+  const _memStore = new Map([
+    ['aurora_lang_v4', ${JSON.stringify(sc.lang || 'zh')}],
+    ...( ${JSON.stringify(Boolean(sc.redMode))} ? [['aurora_red_v1', '1']] : [])
+  ]);
   try {
     Object.defineProperty(window, 'localStorage', {
       value: {
@@ -75,6 +78,11 @@ function buildInterceptorScript(sc) {
   if (navigator.serviceWorker) {
     Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true });
   }
+  // Isolate session history per iframe so concurrent E2E modals never trigger cross-iframe popstate races
+  try {
+    window.history.pushState = () => {};
+    window.history.back = () => {};
+  } catch {}
 
   const SC = ${JSON.stringify(sc)};
   window.addEventListener('error', (e) => {
@@ -390,7 +398,8 @@ function buildInterceptorScript(sc) {
   // Optional automated city search trigger once initial boot completes
   let searchTriggered = false;
   async function checkAndEmit() {
-    const busy = document.body.classList.contains('is-loading') || document.body.classList.contains('is-syncing');
+    const locTxt = (document.getElementById('locName')?.textContent || '').trim();
+    const busy = !window.__AURORA_APP__ || !locTxt || document.body.classList.contains('is-loading') || document.body.classList.contains('is-syncing');
     if (busy) { setTimeout(checkAndEmit, 40); return; }
     if (SC.runSearchQuery && !searchTriggered) {
       searchTriggered = true;
@@ -593,6 +602,170 @@ function buildInterceptorScript(sc) {
       }
     }
 
+    const nextPaint = () => { void document.body.offsetHeight; return new Promise(r => setTimeout(r, 12)); };
+    let offlineFjordCheck = null;
+    if (SC.checkOfflineFjord) {
+      try { Object.defineProperty(navigator, 'onLine', { value: false, configurable: true }); } catch {}
+      window.dispatchEvent(new Event('offline'));
+      document.getElementById('navSat')?.click();
+      await nextPaint();
+      const box = document.getElementById('windyOfflineBox');
+      const boxTxt = (box?.textContent || '').trim();
+      const wfDisp = document.getElementById('windyFrame') ? getComputedStyle(document.getElementById('windyFrame')).display : '';
+      offlineFjordCheck = { hasOfflineBox: Boolean(box && boxTxt.length > 10), wfHidden: wfDisp === 'none', boxTxt };
+      document.getElementById('navHome')?.click();
+      await nextPaint();
+    }
+
+    let desktopCheck = null;
+    if (SC.checkDesktopLayout) {
+      const vwCur = window.innerWidth;
+      const vhCur = window.innerHeight;
+      const railEl = document.getElementById('desktopRail');
+      const railRect = railEl?.getBoundingClientRect();
+      const railVisible = Boolean(railEl && getComputedStyle(railEl).display !== 'none' && railRect.width >= 235);
+      const railZ = railEl ? parseInt(getComputedStyle(railEl).zIndex || '0', 10) : 0;
+      const railCityCount = document.querySelectorAll('#railCities .rail-city').length;
+      const railActiveCity = (document.querySelector('#railCities .rail-city.on .rail-city-name')?.textContent || '').trim();
+      const railBg = railEl ? getComputedStyle(railEl).backgroundColor : '';
+      const railOnEl = document.querySelector('#desktopRail .rail-nav-btn.on');
+      const railOnBg = railOnEl ? getComputedStyle(railOnEl).backgroundColor : '';
+      const navEl = document.querySelector('.bottom-nav');
+      const navDisp = navEl ? getComputedStyle(navEl).display : '';
+      const navRect = navEl?.getBoundingClientRect();
+      const navBtnDir = document.querySelector('.nav-btn') ? getComputedStyle(document.querySelector('.nav-btn')).flexDirection : '';
+      const locRect = document.querySelector('.hdr-loc-btn')?.getBoundingClientRect();
+      const toolsEl = document.querySelector('.hdr-tools');
+      const toolsHidden = toolsEl ? getComputedStyle(toolsEl).display === 'none' : false;
+      const deskActRect = document.querySelector('.hdr-desk-actions')?.getBoundingClientRect();
+      const rightHdrLeft = Math.round((railVisible ? deskActRect?.left : toolsEl?.getBoundingClientRect().left) || 0);
+      const baseZ = railVisible ? railZ : parseInt(getComputedStyle(navEl).zIndex || '0', 10);
+      const pillLabels = (railVisible
+        ? ['hdrShareCardTxt', 'hdrShareLinkTxt']
+        : []
+      ).map(id => {
+        const el = document.getElementById(id);
+        return { id, text: (el?.textContent || '').trim(), width: Math.round(el?.getBoundingClientRect().width || 0) };
+      });
+      const firstIcoR = document.querySelector('.hdr-tools .icon-btn')?.getBoundingClientRect();
+      const seIconCircular = Boolean(firstIcoR && Math.abs(firstIcoR.width - firstIcoR.height) <= 1.5);
+      const topNavNoClash = railVisible
+        ? true
+        : Boolean(navRect && locRect && locRect.right < navRect.left - 4 && navRect.right < rightHdrLeft - 4);
+      const stageRect = document.querySelector('.sky-stage')?.getBoundingClientRect();
+      const bodyRect = document.querySelector('.sky-body')?.getBoundingClientRect();
+      const heroPanoramic = Boolean(stageRect && bodyRect && stageRect.right < bodyRect.left + 2 && Math.abs(stageRect.width - bodyRect.width) < 3);
+      const waveRect = document.getElementById('waveCard')?.getBoundingClientRect();
+      const outRect = document.getElementById('outlookCard')?.getBoundingClientRect();
+      const swRect = document.getElementById('solarWindCard')?.getBoundingClientRect();
+      const desktopBentoFlush = Boolean(
+        waveRect && outRect && swRect &&
+        waveRect.right < outRect.left + 2 &&
+        Math.abs(waveRect.width - outRect.width) < 3 &&
+        Math.abs(waveRect.bottom - swRect.bottom) < 5
+      );
+      const ipadBentoFlush = Boolean(outRect && swRect && outRect.right < swRect.left + 2 && Math.abs(outRect.height - swRect.height) < 5);
+
+      // Click Tab 2 (找晴空) via sidebar on desktop or segmented top bar on tablet/phone
+      (railVisible ? document.getElementById('railNavDir') : document.getElementById('navDir'))?.click();
+      await nextPaint();
+      const dirRadarRect = document.querySelector('#v-dir .radar-wrap')?.getBoundingClientRect();
+      const dirListRect = document.getElementById('compassBox')?.getBoundingClientRect();
+      const tab2TwoCol = Boolean(dirRadarRect && dirListRect && dirRadarRect.right < dirListRect.left + 2);
+      const tab2Overflow = document.documentElement.scrollWidth > vwCur + 1;
+
+      // Click Tab 3 (觀測地圖) -> verify Desktop sticky above-the-fold Windy wall & .no-skycam equal-height wall
+      (railVisible ? document.getElementById('railNavSat') : document.getElementById('navSat'))?.click();
+      await nextPaint();
+      const satEl = document.getElementById('v-sat');
+      const hasCamClass = Boolean(satEl?.classList.contains('has-skycam'));
+      const noCamClass = Boolean(satEl?.classList.contains('no-skycam'));
+      const camRect = document.getElementById('skyCamCard')?.getBoundingClientRect();
+      const ovRect = document.getElementById('ovationCard')?.getBoundingClientRect();
+      const windyCardRect = document.getElementById('windyCard')?.getBoundingClientRect();
+      const tab3WallOk = hasCamClass
+        ? (railVisible
+            ? Boolean(camRect && windyCardRect && camRect.width > 0 && camRect.right < windyCardRect.left + 2 && Math.abs(camRect.top - windyCardRect.top) < 4 && windyCardRect.bottom <= vhCur + 6)
+            : Boolean(camRect && ovRect && windyCardRect && camRect.width > 0 && camRect.right < windyCardRect.left + 2 && Math.abs(windyCardRect.bottom - ovRect.bottom) < 6))
+        : Boolean(noCamClass && ovRect && windyCardRect && windyCardRect.right < ovRect.left + 2 && Math.abs(windyCardRect.bottom - ovRect.bottom) < 6);
+      const tab3Overflow = document.documentElement.scrollWidth > vwCur + 1;
+
+      // Switch back to Tab 1
+      (railVisible ? document.getElementById('railNavHome') : document.getElementById('navHome'))?.click();
+      await nextPaint();
+
+      // Click City Picker Modal -> verify centered modal stacked ABOVE rail/nav + native inert lock
+      document.getElementById('pickBtn')?.click();
+      await nextPaint();
+      const citySheet = document.getElementById('picker');
+      const cityPanel = citySheet?.querySelector('.sheet-panel')?.getBoundingClientRect();
+      const cityZ = citySheet ? parseInt(getComputedStyle(citySheet).zIndex || '0', 10) : 0;
+      const inertOnModal = Boolean(document.getElementById('appWrap')?.inert === true);
+      const cityModalOk = Boolean(
+        citySheet?.classList.contains('open') && cityZ > baseZ &&
+        cityPanel && cityPanel.left > 14 && cityPanel.right < vwCur - 14 && cityPanel.top >= 8 && cityPanel.bottom <= vhCur - 8
+      );
+      document.getElementById('pickerCloseBtn')?.click();
+      await nextPaint();
+      const inertReleased = Boolean(document.getElementById('appWrap')?.inert === false);
+
+      // Click Trust / Settings Modal via sidebar on desktop or header on tablet
+      (railVisible ? document.getElementById('railTrustBtn') : document.getElementById('trustBtn'))?.click();
+      await nextPaint();
+      const trustSheet = document.getElementById('trustSheet');
+      const trustPanel = trustSheet?.querySelector('.sheet-panel')?.getBoundingClientRect();
+      const trustZ = trustSheet ? parseInt(getComputedStyle(trustSheet).zIndex || '0', 10) : 0;
+      const qaEl = trustSheet?.querySelector('.sheet-quick-actions');
+      const trustExplainDedupOk = railVisible ? (getComputedStyle(qaEl).display === 'none') : true;
+      const trustModalOk = Boolean(
+        trustSheet?.classList.contains('open') && trustZ > baseZ && trustExplainDedupOk &&
+        trustPanel && trustPanel.left > 14 && trustPanel.right < vwCur - 14 && trustPanel.top >= 8 && trustPanel.bottom <= vhCur - 8
+      );
+      document.getElementById('trustCloseBtn')?.click();
+      await nextPaint();
+
+      // Open Standby HUD -> verify true OLED #000000, 4-col row, #railStandbyBtn active sync, >=44px non-overlapping hit targets
+      (railVisible ? document.getElementById('railStandbyBtn') : document.getElementById('alertBtn'))?.click();
+      await nextPaint();
+      const hud = document.getElementById('standbyHud');
+      const hudZ = hud ? parseInt(getComputedStyle(hud).zIndex || '0', 10) : 0;
+      const hudBg = hud ? getComputedStyle(hud).backgroundColor : '';
+      const tiles = Array.from(document.querySelectorAll('#standbyHud .sb-tile')).map(t => t.getBoundingClientRect());
+      const hudFourCol = tiles.length === 4 && Math.abs(tiles[0].top - tiles[3].top) < 4 && tiles[0].right < tiles[1].left + 2;
+      const hudScrollOverflow = hud ? (hud.scrollHeight - hud.clientHeight) : 999;
+      const railStandbyActive = Boolean(
+        document.getElementById('railStandbyBtn')?.classList.contains('alert-on') &&
+        document.getElementById('railStandbyBtn')?.getAttribute('aria-pressed') === 'true'
+      );
+      const hudBtns = Array.from(document.querySelectorAll('#standbyHud .sb-tool-btn, #standbyHud .sb-sens-btn, #standbyHud .sb-act-btn'));
+      const hudHitTargetsOk = hudBtns.every(b => {
+        const h = b.getBoundingClientRect().height;
+        const afterH = parseFloat(getComputedStyle(b, '::after').height) || 0;
+        return Math.max(h, afterH) >= 43.5;
+      });
+      const sensR = document.getElementById('sbSensStrong')?.getBoundingClientRect();
+      const stopR = document.getElementById('sbStopBtn')?.getBoundingClientRect();
+      const hudNoOverlapStop = Boolean(!sensR || !stopR || (stopR.top - sensR.bottom) >= 7);
+      document.getElementById('sbStopBtn')?.click();
+      await nextPaint();
+
+      desktopCheck = {
+        vw: vwCur, vh: vhCur,
+        railVisible, railCityCount, railActiveCity, railStandbyActive, railBg, railOnBg,
+        navDisp, navTop: Math.round(navRect?.top || 0), navHeight: Math.round(navRect?.height || 0), navHorizontal: navBtnDir === 'row',
+        topNavNoClash, toolsHidden, seIconCircular,
+        locRight: Math.round(locRect?.right || 0),
+        toolsLeft: rightHdrLeft,
+        pillLabels,
+        heroPanoramic, desktopBentoFlush, ipadBentoFlush,
+        tab2TwoCol, tab2Overflow, tab3WallOk, tab3Overflow, hasCamClass, noCamClass,
+        cityModalOk, trustModalOk, inertOk: inertOnModal && inertReleased,
+        hudOk: Boolean(hudZ > baseZ && hudBg === 'rgb(0, 0, 0)'),
+        hudFourCol, hudScrollOverflow, hudHitTargetsOk, hudNoOverlapStop, hudBg,
+        redModeOn: document.body.classList.contains('red-mode')
+      };
+    }
+
     const out = {
       locName: document.getElementById('locName')?.textContent?.trim() || '',
       ringGrade: document.getElementById('ringGrade')?.textContent?.trim() || '',
@@ -632,6 +805,8 @@ function buildInterceptorScript(sc) {
       skyCamNote: document.getElementById('skyCamNote')?.textContent?.trim() || '',
       skyCamSwitchCheck,
       standbyHudCheck,
+      offlineFjordCheck,
+      desktopCheck,
       compassSummaryText: document.getElementById('compassSummary')?.textContent?.trim() || '',
       compassHtml: document.getElementById('compassBox')?.innerHTML || '',
       outlookText: document.getElementById('outlookGrid')?.textContent?.replace(/\\s+/g, ' ').trim() || '',
@@ -648,7 +823,11 @@ function buildInterceptorScript(sc) {
       window.parent.__E2E_RESULTS__[SC.id] = out;
     } catch {}
   }
-  window.addEventListener('load', () => setTimeout(checkAndEmit, 60));
+  document.addEventListener('DOMContentLoaded', () => setTimeout(() => {
+    checkAndEmit().catch(e => {
+      try { window.parent.__E2E_ERRORS__.push(SC.id + ': ' + (e?.stack || e)); } catch {}
+    });
+  }, 60));
 })();
 </script>`;
 }
@@ -1049,25 +1228,229 @@ const SCENARIOS = [
       if (r.issues.length) errs.push(...r.issues);
       return errs;
     }
+  },
+  {
+    id: 'desktop-1280-zh-full',
+    label: 'Desktop 1280×800 ZH: macOS Sidebar + Panoramic Hero + Equal-Height Bento + Tab 3 Wall + Modals + 4-col HUD',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 16, lang: 'zh', vw: 1280, vh: 800,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkDesktopLayout: true,
+    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成預報圖卡', '分享連結'] })
+  },
+  {
+    id: 'desktop-1024-en-tight',
+    label: 'Desktop 1024×768 EN Tight: macOS Sidebar + Panoramic Bento + Natural EN semicolon prose + All tabs & HUD',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 16, lang: 'en', vw: 1024, vh: 768,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkDesktopLayout: true,
+    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['Forecast card', 'Share link'], checkEnSemicolon: true })
+  },
+  {
+    id: 'desktop-1280-red',
+    label: 'Desktop 1280×800 Red Mode: Zero-blue-light macOS Sidebar & Pure-OLED red Standby HUD',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 16, lang: 'zh', vw: 1280, vh: 800, redMode: true,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkDesktopLayout: true,
+    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成預報圖卡', '分享連結'], checkRedMode: true })
+  },
+  {
+    id: 'tablet-768-ipad',
+    label: 'iPad Portrait 768×1024: Apple Top Segmented Nav + Panoramic Hero + Equal-Height Bento + Centered Modals',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'zh', vw: 768, vh: 1024,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkDesktopLayout: true,
+    verify: (r) => assertResponsiveLayout(r, { mode: 'tablet', expectedPills: null, checkSeCircular: true })
+  },
+  {
+    id: 'ipad-1180-landscape',
+    label: 'iPad Air Landscape 1180×820: Persistent Sidebar + Strict 50/50 Bento + Sticky Windy + 4-Col OLED HUD',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'zh', vw: 1180, vh: 820,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkDesktopLayout: true,
+    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成預報圖卡', '分享連結'] })
+  },
+  {
+    id: 'iphone-844-landscape',
+    label: 'iPhone 15 Landscape 844×390: Top Segmented Cockpit + 2-Col Tab 2/3 + Zero-Scroll >=44px Non-Overlapping OLED HUD',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'zh', vw: 844, vh: 390,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkDesktopLayout: true,
+    verify: (r) => assertResponsiveLayout(r, { mode: 'phone-landscape', expectedPills: null, checkSeCircular: true })
+  },
+  {
+    id: 'iphone-844-landscape-red',
+    label: 'iPhone 15 Landscape 844×390 Red Mode: Scotopic Top-Nav Cockpit + Zero-Scroll >=44px OLED HUD',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'zh', vw: 844, vh: 390, redMode: true,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkDesktopLayout: true,
+    verify: (r) => assertResponsiveLayout(r, { mode: 'phone-landscape', expectedPills: null, checkSeCircular: true, checkRedMode: true })
+  },
+  {
+    id: 'iphone-se-667-landscape',
+    label: 'iPhone SE Landscape 667×375: Circular Icons + Top Segmented Cockpit + 2-Col Tab 2/3 + Zero-Scroll OLED HUD',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 16, lang: 'zh', vw: 667, vh: 375,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkDesktopLayout: true,
+    verify: (r) => assertResponsiveLayout(r, { mode: 'phone-landscape', expectedPills: null, checkSeCircular: true })
+  },
+  {
+    id: 'ipad-mini-744-portrait',
+    label: 'iPad Mini Portrait 744×1133: Apple Top Segmented Nav + Panoramic Hero + Equal-Height Bento + Centered Modals',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'zh', vw: 744, vh: 1133,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkDesktopLayout: true,
+    verify: (r) => assertResponsiveLayout(r, { mode: 'tablet', expectedPills: null, checkSeCircular: true })
+  },
+  {
+    id: 'desktop-oslo-noskycam',
+    label: 'Desktop 1280×800 Oslo (Non-Cam): .no-skycam Flush Tab 3 + Unlisted Active City in Sidebar + Inert Lock',
+    query: '?lat=59.9139&lon=10.7522&name=挪威 · Oslo&nameEn=Norway · Oslo',
+    lat: 59.9139, lon: 10.7522, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 16, lang: 'zh', vw: 1280, vh: 800,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 6.0, bz: -10.5, speed: 620, ov: 55, hpi: 85, metCloud: 10, omCloud: 10,
+    checkDesktopLayout: true,
+    verify: (r) => {
+      const errs = assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成預報圖卡', '分享連結'], expectNoCam: true });
+      if (!r.desktopCheck?.railActiveCity?.includes('Oslo')) {
+        errs.push(`desktop-oslo: Unlisted active city Oslo must appear active in #railCities, got "${r.desktopCheck?.railActiveCity}"`);
+      }
+      return errs;
+    }
+  },
+  {
+    id: 'mobile-offline-fjord',
+    label: 'Mobile 390×844 Offline Fjord PWA: Graceful Windy Offline Placeholder (Zero Uncaught Errors)',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'zh', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkOfflineFjord: true,
+    verify: (r) => {
+      const errs = [];
+      const o = r.offlineFjordCheck;
+      if (!o || !o.hasOfflineBox || !o.wfHidden) {
+        errs.push(`offline-fjord: Expected #windyOfflineBox visible & iframe hidden, got ${JSON.stringify(o)}`);
+      }
+      if (r.issues.length) errs.push(...r.issues);
+      return errs;
+    }
   }
 ];
 
+/** Shared responsive layout contract verifier for Desktop/iPad Landscape (>=1024px), Tablet Portrait, & iPhone Landscape */
+function assertResponsiveLayout(r, { mode, expectedPills, checkEnSemicolon = false, checkRedMode = false, checkSeCircular = false, expectNoCam = false }) {
+  const errs = [];
+  const d = r.desktopCheck;
+  if (!d) return ['Missing desktopCheck output'];
+  if (!d.heroPanoramic) errs.push(`${mode}: Unified 50/50 Panoramic Hero failed`);
+  if (expectedPills && d.pillLabels.some((p, i) => p.width < 16 || p.text !== expectedPills[i])) {
+    errs.push(`${mode}: Header action pills mismatch: ${JSON.stringify(d.pillLabels)}`);
+  }
+  if (d.locRight >= d.toolsLeft - 6) {
+    errs.push(`${mode}: Header clash (locRight=${d.locRight}, toolsLeft=${d.toolsLeft})`);
+  }
+  if (!d.topNavNoClash) {
+    errs.push(`${mode}: Top segmented nav collided with header location or tools`);
+  }
+  if (!d.cityModalOk || !d.trustModalOk) {
+    errs.push(`${mode}: Centered modal z-index/bounds/dedup failed (city=${d.cityModalOk}, trust=${d.trustModalOk})`);
+  }
+  if (!d.inertOk) {
+    errs.push(`${mode}: Native inert background lock failed during modal open/close`);
+  }
+  if (d.tab2Overflow || d.tab3Overflow) {
+    errs.push(`${mode}: Horizontal overflow (tab2=${d.tab2Overflow}, tab3=${d.tab3Overflow})`);
+  }
+  if (!d.hudHitTargetsOk) {
+    errs.push(`${mode}: Standby HUD controls must maintain >=44px glove hit height`);
+  }
+  if (!d.hudNoOverlapStop) {
+    errs.push(`${mode}: Standby HUD sensitivity row hit-box must not overlap destructive Stop button`);
+  }
+  if (expectNoCam && !d.noCamClass) {
+    errs.push(`${mode}: Non-cam city must set .no-skycam class on #v-sat`);
+  }
+  if (mode === 'desktop') {
+    if (!d.railVisible || d.railCityCount < 8) errs.push(`desktop: macOS sidebar invalid (visible=${d.railVisible}, cities=${d.railCityCount})`);
+    if (!d.railStandbyActive) errs.push('desktop: #railStandbyBtn must sync .alert-on & aria-pressed="true" when Standby is active');
+    if (d.navDisp !== 'none') errs.push(`desktop: Mobile bottom-nav must be hidden (display=${d.navDisp})`);
+    if (!d.toolsHidden) errs.push('desktop: Duplicate .hdr-tools must be hidden when sidebar is active');
+    if (!d.desktopBentoFlush) errs.push('desktop: Strict 50/50 Wave vs Outlook+EarlyWarning alignment failed');
+    if (!d.tab2TwoCol || !d.tab3WallOk) errs.push(`desktop: Tab 2/3 layout failed (tab2=${d.tab2TwoCol}, tab3Wall=${d.tab3WallOk})`);
+    if (!d.hudOk || !d.hudFourCol) errs.push(`desktop: 4-col Pure-OLED Standby HUD failed (ok=${d.hudOk}, fourCol=${d.hudFourCol}, bg=${d.hudBg})`);
+  } else if (mode === 'phone-landscape') {
+    if (d.railVisible) errs.push('phone-landscape: Desktop sidebar must stay hidden on phone landscape');
+    if (checkSeCircular && !d.seIconCircular) errs.push('phone-landscape: Header icon buttons must remain circular (not squashed oval)');
+    if (!d.navHorizontal || d.navTop > 24 || d.navHeight > 44) errs.push(`phone-landscape: Top segmented nav invalid (row=${d.navHorizontal}, top=${d.navTop}, h=${d.navHeight})`);
+    if (!d.ipadBentoFlush) errs.push('phone-landscape: Bottom 50/50 Bento row must align equal height');
+    if (!d.tab2TwoCol || !d.tab3WallOk) errs.push(`phone-landscape: Tab 2/3 2-col layout failed (tab2=${d.tab2TwoCol}, tab3Wall=${d.tab3WallOk})`);
+    if (!d.hudOk || !d.hudFourCol) errs.push(`phone-landscape: 4-col Pure-OLED Standby HUD failed (ok=${d.hudOk}, fourCol=${d.hudFourCol}, bg=${d.hudBg})`);
+    if (d.hudScrollOverflow > 2) errs.push(`phone-landscape: Standby HUD must fit zero-scroll (overflow=${d.hudScrollOverflow}px)`);
+  } else {
+    if (d.railVisible) errs.push('tablet: Desktop sidebar must stay hidden on portrait tablet');
+    if (checkSeCircular && !d.seIconCircular) errs.push('tablet: Header icon buttons must remain circular');
+    if (!d.ipadBentoFlush) errs.push('tablet: Bottom 3-Night & Early-Warning Bento row must align equal height');
+    if (!d.navHorizontal || d.navTop > 28) errs.push(`tablet: Apple iPadOS 18 segmented nav must dock at top (row=${d.navHorizontal}, navTop=${d.navTop})`);
+    if (!d.hudOk) errs.push(`tablet: Standby HUD failed (bg=${d.hudBg})`);
+  }
+  if (checkEnSemicolon && (r.energyBanner.includes('—') || !r.energyBanner.includes('; '))) {
+    errs.push(`EN solar-wind banner must use natural semicolon (no em-dash), got "${r.energyBanner}"`);
+  }
+  if (checkRedMode) {
+    if (!d.redModeOn) errs.push('Red Mode failed to activate body.red-mode');
+    if (mode === 'desktop') {
+      const parseRgb = (s) => (s.match(/\d+/g) || []).slice(0, 3).map(Number);
+      const [rr, rg, rb] = parseRgb(d.railBg);
+      const [ar, ag, ab] = parseRgb(d.railOnBg);
+      if (!(rr > rb && rb <= 10 && rg <= 10)) errs.push(`Red-mode sidebar leaked non-red color: ${d.railBg}`);
+      if (!(ar > 200 && ab < 60 && ar > ab * 4)) errs.push(`Red-mode active sidebar item leaked non-red color: ${d.railOnBg}`);
+    }
+  }
+  if (r.issues.length) errs.push(...r.issues);
+  return errs;
+}
+
 const indexHtmlRaw = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const BATCH_SIZE = 6;
+const BATCHES = [];
+for (let i = 0; i < SCENARIOS.length; i += BATCH_SIZE) {
+  BATCHES.push(SCENARIOS.slice(i, i + BATCH_SIZE));
+}
+
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://127.0.0.1');
   if (u.pathname === '/harness') {
-    const frames = SCENARIOS.map(sc => {
+    const batchIdx = Number(u.searchParams.get('batch') || '0');
+    const batchScenarios = BATCHES[batchIdx] || [];
+    const frames = batchScenarios.map(sc => {
       const sep = sc.query.startsWith('?') ? '&' : '?';
-      return `<iframe src="/e2e${sc.query}${sep}id=${encodeURIComponent(sc.id)}" width="390" height="844"></iframe>`;
+      return `<iframe src="/e2e${sc.query}${sep}id=${encodeURIComponent(sc.id)}" width="${sc.vw || 390}" height="${sc.vh || 844}"></iframe>`;
     }).join('\n');
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>E2E Harness</title></head><body>${frames}
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>E2E Harness Batch ${batchIdx}</title>
+<script>window.__E2E_RESULTS__ = {}; window.__E2E_ERRORS__ = [];</script></head><body>${frames}
 <script>
-window.__E2E_RESULTS__ = {};
-window.__E2E_ERRORS__ = [];
 let tries = 0;
 function pollDone() {
   tries++;
-  if (Object.keys(window.__E2E_RESULTS__).length >= ${SCENARIOS.length} || tries > 180) {
+  if (Object.keys(window.__E2E_RESULTS__).length >= ${batchScenarios.length} || tries > 320) {
     const pre = document.createElement('pre');
     pre.id = '__E2E_ALL__';
     pre.textContent = JSON.stringify({ results: window.__E2E_RESULTS__, errors: window.__E2E_ERRORS__ });
@@ -1076,7 +1459,7 @@ function pollDone() {
   }
   setTimeout(pollDone, 50);
 }
-window.addEventListener('load', () => setTimeout(pollDone, 80));
+setTimeout(pollDone, 120);
 </script></body></html>`;
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(html);
@@ -1101,7 +1484,7 @@ window.addEventListener('load', () => setTimeout(pollDone, 80));
     res.writeHead(404); res.end('not found'); return;
   }
   const ext = path.extname(full);
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'public, max-age=300' });
   fs.createReadStream(full).pipe(res);
 });
 
@@ -1112,18 +1495,36 @@ console.log('=== NORDIC AURORA RADAR — REAL-APP E2E HEADLESS BROWSER SUITE ===
 let totalFails = 0;
 
 try {
-  const { stdout: dom } = await execFileAsync(chrome, [
-    '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
-    '--window-size=1200,900', '--virtual-time-budget=14000', '--dump-dom',
-    `http://127.0.0.1:${port}/harness`
-  ], { encoding: 'utf8', timeout: 40000, maxBuffer: 20 * 1024 * 1024 });
+  const results = {};
+  const allErrors = [];
+  async function runBatch(b) {
+    let lastErr;
+    for (const budget of [22000, 32000]) {
+      try {
+        const { stdout: dom } = await execFileAsync(chrome, [
+          '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
+          '--disable-extensions', '--disable-background-networking', '--no-first-run', '--disable-sync',
+          '--window-size=1400,1100', `--virtual-time-budget=${budget}`, '--dump-dom',
+          `http://127.0.0.1:${port}/harness?batch=${b}`
+        ], { encoding: 'utf8', timeout: 45000, maxBuffer: 25 * 1024 * 1024 });
 
-  const m = dom.match(/<pre id="__E2E_ALL__">([\s\S]*?)<\/pre>/);
-  if (!m) throw new Error('E2E harness did not emit __E2E_ALL__');
-  const decoded = m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"');
-  const parsed = JSON.parse(decoded);
-  const results = parsed.results || parsed;
-  if (parsed.errors?.length) console.log('Page errors:', parsed.errors);
+        const m = dom.match(/<pre id="__E2E_ALL__">([\s\S]*?)<\/pre>/);
+        if (!m) throw new Error(`E2E harness batch ${b} did not emit __E2E_ALL__ (domLen=${dom.length}, tail=${dom.slice(-240)})`);
+        const decoded = m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+        const parsed = JSON.parse(decoded);
+        Object.assign(results, parsed.results || parsed);
+        if (parsed.errors?.length) allErrors.push(...parsed.errors);
+        return;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr;
+  }
+  for (let b = 0; b < BATCHES.length; b++) {
+    await runBatch(b);
+  }
+  if (allErrors.length) console.log('Page errors:', allErrors);
 
   for (const sc of SCENARIOS) {
     const data = results[sc.id];

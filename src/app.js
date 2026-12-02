@@ -276,6 +276,9 @@ function applyRedModeUI() {
   btn?.setAttribute('aria-pressed', String(state.redModeEnabled));
   const sbRed = $('sbRedBtn');
   sbRed?.setAttribute('aria-pressed', String(state.redModeEnabled));
+  const railRed = $('railRedBtn');
+  railRed?.classList.toggle('on', state.redModeEnabled);
+  railRed?.setAttribute('aria-pressed', String(state.redModeEnabled));
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', state.redModeEnabled ? '#050000' : (state.standbyOpen ? '#000000' : '#08101c'));
   syncAnimBatteryGuard();
@@ -287,7 +290,7 @@ function toggleRedMode() {
   applyRedModeUI();
   haptic(10);
   toast(state.redModeEnabled
-    ? (isEn() ? 'Red night vision ON (tap the eye icon again to restore)' : '已開啟紅光夜視（保護暗視力，再點右上角眼睛即可恢復）')
+    ? (isEn() ? 'Red night vision ON (tap Red light again to restore)' : '已開啟紅光夜視（保護暗視力，再點一次紅光按鈕即可恢復）')
     : (isEn() ? 'Red night vision OFF' : '已關閉紅光夜視'), 'info');
 }
 
@@ -300,6 +303,7 @@ function applyStaticI18n() {
     onUpdateCamDayNotice: updateSkyCamDayNotice
   });
   syncNavSatLabel();
+  renderDesktopRailCities();
 }
 
 function toggleLang() {
@@ -350,6 +354,11 @@ function renderMonitorBar() {
   if (btn) {
     btn.classList.toggle('alert-on', state.alertEnabled);
     btn.setAttribute('aria-pressed', String(state.alertEnabled));
+  }
+  const railBtn = $('railStandbyBtn');
+  if (railBtn) {
+    railBtn.classList.toggle('alert-on', state.alertEnabled);
+    railBtn.setAttribute('aria-pressed', String(state.alertEnabled));
   }
   if (!bar) return;
   const en = isEn();
@@ -464,11 +473,12 @@ function renderStandbyHud(shiftPixel = false) {
   }
 }
 
-async function openStandbyHud() {
+async function openStandbyHud(triggerEl) {
   const hud = $('standbyHud');
   if (!hud) return;
-  closeTrustSheet();
-  togglePicker(true);
+  state.standbyTriggerEl = triggerEl || document.activeElement;
+  closeTrustSheet('switch');
+  togglePicker('switch');
   const wasOff = !state.alertEnabled;
   if (wasOff) {
     state.alertEnabled = true;
@@ -478,44 +488,62 @@ async function openStandbyHud() {
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => {});
     }
-    await acquireWakeLock();
   }
   state.standbyOpen = true;
   hud.style.display = '';
   hud.setAttribute('aria-hidden', 'false');
   document.body.classList.add('standby-open');
+  pushSheetHistory();
+  syncBodySheetClass();
   applyRedModeUI();
   renderMonitorBar();
   renderStandbyHud(false);
+  hud.focus({ preventScroll: true });
   trackEvent('standby-hud', 'Open Standby HUD');
+  if (wasOff) {
+    await acquireWakeLock();
+    renderMonitorBar();
+    renderStandbyHud(false);
+  }
 }
 
-function minimizeStandbyHud() {
+function minimizeStandbyHud(mode) {
   const hud = $('standbyHud');
-  if (!hud) return;
+  if (!hud || !state.standbyOpen) return;
   state.standbyOpen = false;
   hud.style.display = 'none';
   hud.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('standby-open');
+  syncBodySheetClass();
   applyRedModeUI();
   renderMonitorBar();
+  if (mode !== 'pop') {
+    popSheetHistoryIfIdle();
+    state.standbyTriggerEl?.focus?.();
+  }
   haptic(6);
 }
 
 async function stopMonitorAndStandby() {
+  const wasHudOpen = state.standbyOpen;
   state.alertEnabled = false;
   state.wakeLockFailed = false;
   state.activeAlert = null;
-  if (state.standbyOpen) {
+  if (wasHudOpen) {
     const hud = $('standbyHud');
     state.standbyOpen = false;
     if (hud) { hud.style.display = 'none'; hud.setAttribute('aria-hidden', 'true'); }
     document.body.classList.remove('standby-open');
+    syncBodySheetClass();
   }
   try { if (state.wakeLockObj && !state.wakeLockObj.released) { await state.wakeLockObj.release(); } } catch {}
   state.wakeLockObj = null;
   applyRedModeUI();
   renderMonitorBar();
+  if (wasHudOpen) {
+    popSheetHistoryIfIdle();
+    state.standbyTriggerEl?.focus?.();
+  }
   haptic(8);
   toast(isEn() ? 'Standby monitor turned off' : '已關閉待機監測', 'info');
 }
@@ -580,13 +608,14 @@ async function acquireWakeLock() {
   renderStandbyHud(false);
 }
 
-async function toggleAlertMode() {
+async function toggleAlertMode(triggerEl) {
+  const el = triggerEl && triggerEl.nodeType === 1 ? triggerEl : undefined;
   if (!state.alertEnabled) {
-    await openStandbyHud();
+    await openStandbyHud(el);
     return;
   }
   if (!state.standbyOpen) {
-    await openStandbyHud();
+    await openStandbyHud(el);
     return;
   }
   await stopMonitorAndStandby();
@@ -652,6 +681,65 @@ function syncPresetChipHighlight() {
       && Math.abs(plat - state.pos.lat) < 0.03 && Math.abs(plon - state.pos.lon) < 0.03;
     c.classList.toggle('on', match);
   });
+  renderDesktopRailCities();
+}
+
+const RAIL_HUB_ORDER = ['Tromsø', 'Abisko', 'Rovaniemi', 'Lofoten', 'Alta', 'Reykjavik', 'Fairbanks', 'Yellowknife', 'Queenstown'];
+
+function renderDesktopRailCities() {
+  const host = $('railCities');
+  if (!host) return;
+  const en = isEn();
+  const items = [];
+  const seen = new Set();
+  const addItem = (nameZh, nameEn, lbl, sub, lat, lon, pinned = false) => {
+    const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    items.push({ nameZh, nameEn, lbl, sub, lat, lon, pinned });
+  };
+  for (const w of (state.watchlist || [])) {
+    if (!Number.isFinite(w?.lat) || !Number.isFinite(w?.lon)) continue;
+    const raw = en ? (w.nameEn || w.name) : w.name;
+    const parts = String(raw).split(/\s*·\s*/);
+    addItem(w.name, w.nameEn || w.name, parts.length > 1 ? parts[1] : raw, parts.length > 1 ? parts[0] : (en ? 'Pinned' : '行程'), w.lat, w.lon, true);
+  }
+  const chips = Array.from(document.querySelectorAll('#presetChips .chip'));
+  for (const hub of RAIL_HUB_ORDER) {
+    const c = chips.find(ch => (ch.dataset.lblEn || '').includes(hub));
+    if (!c) continue;
+    const lat = parseFloat(c.dataset.lat);
+    const lon = parseFloat(c.dataset.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const full = en ? (c.dataset.en || c.dataset.lblEn) : (c.dataset.zh || c.dataset.lblZh);
+    const region = String(full).split(/\s*·\s*/)[0] || '';
+    addItem(c.dataset.zh, c.dataset.en, en ? c.dataset.lblEn : c.dataset.lblZh, region, lat, lon, false);
+  }
+  // If user selected a searched city or non-hub preset (e.g. Oslo, Kiruna, Senja), keep it visible & active at top
+  const hasActive = items.some(it => Math.abs(it.lat - state.pos.lat) < 0.03 && Math.abs(it.lon - state.pos.lon) < 0.03);
+  if (!hasActive && Number.isFinite(state.pos?.lat) && Number.isFinite(state.pos?.lon)) {
+    const raw = en ? (state.pos.nameEn || state.pos.name) : state.pos.name;
+    const parts = String(raw || '').split(/\s*·\s*/);
+    items.unshift({
+      nameZh: state.pos.name,
+      nameEn: state.pos.nameEn || state.pos.name,
+      lbl: parts.length > 1 ? parts[1] : raw,
+      sub: parts.length > 1 ? parts[0] : (en ? 'Current' : '目前'),
+      lat: state.pos.lat,
+      lon: state.pos.lon,
+      pinned: false
+    });
+  }
+  host.innerHTML = items.map((it, idx) => {
+    const on = Math.abs(it.lat - state.pos.lat) < 0.03 && Math.abs(it.lon - state.pos.lon) < 0.03;
+    const safeLbl = escapeHtml(it.lbl);
+    const safeSub = escapeHtml(it.sub);
+    return `<button class="rail-city${on ? ' on' : ''}" type="button" data-rail-idx="${idx}" data-zh="${escapeHtml(it.nameZh)}" data-en="${escapeHtml(it.nameEn)}" data-lat="${it.lat}" data-lon="${it.lon}"${on ? ' aria-current="true"' : ''}>`
+      + `<span class="rail-city-name">${it.pinned ? '<span class="rail-pin" aria-hidden="true">★</span>' : ''}${safeLbl}</span>`
+      + `<span class="rail-city-sub">${safeSub}</span>`
+      + `</button>`;
+  }).join('');
+  $('railGpsBtn')?.classList.toggle('on', state.pos.mode === 'gps');
 }
 
 function pushSheetHistory() {
@@ -664,7 +752,7 @@ function pushSheetHistory() {
 }
 
 function popSheetHistoryIfIdle() {
-  const anyOpen = $('picker')?.classList.contains('open') || $('trustSheet')?.classList.contains('open');
+  const anyOpen = $('picker')?.classList.contains('open') || $('trustSheet')?.classList.contains('open') || state.standbyOpen;
   if (!anyOpen && state.sheetHistoryPushed) {
     state.sheetHistoryPushed = false;
     try {
@@ -674,11 +762,16 @@ function popSheetHistoryIfIdle() {
 }
 
 function syncBodySheetClass() {
-  const anyOpen = $('picker')?.classList.contains('open') || $('trustSheet')?.classList.contains('open');
-  document.body.classList.toggle('sheet-open', Boolean(anyOpen));
+  const sheetOpen = Boolean($('picker')?.classList.contains('open') || $('trustSheet')?.classList.contains('open'));
+  const modalOpen = Boolean(sheetOpen || state.standbyOpen);
+  document.body.classList.toggle('sheet-open', sheetOpen);
+  // Lock background landmarks with native HTML inert when any dialog or Standby HUD is open
+  for (const el of [$('desktopRail'), $('appWrap'), document.querySelector('.bottom-nav')]) {
+    if (el) el.inert = modalOpen;
+  }
 }
 
-function togglePicker(forceClose, triggerEl) {
+function togglePicker(forceClose, triggerEl, opts) {
   const p = $('picker');
   const btn = $('pickBtn');
   if (!p || !btn) return;
@@ -692,18 +785,26 @@ function togglePicker(forceClose, triggerEl) {
     btn.classList.add('open');
     btn.setAttribute('aria-expanded', 'true');
     pushSheetHistory();
+    syncBodySheetClass();
     haptic(6);
+    if (opts?.focusSearch) {
+      const inp = $('cityInput');
+      inp?.focus();
+      inp?.select?.();
+    } else {
+      p.querySelector('.sheet-panel')?.focus({ preventScroll: true });
+    }
   } else if (wasOpen) {
     p.classList.remove('open');
     p.setAttribute('aria-hidden', 'true');
     btn.classList.remove('open');
     btn.setAttribute('aria-expanded', 'false');
+    syncBodySheetClass();
     if (forceClose !== 'pop' && forceClose !== 'switch') {
       popSheetHistoryIfIdle();
       state.pickerTriggerEl?.focus?.();
     }
   }
-  syncBodySheetClass();
 }
 
 function findNearestCamInRegion(lat, lon, region) {
@@ -793,11 +894,11 @@ function updateSkyCamDayNotice(key) {
   const nextStr = dw.state === 'twilight-wait' && dw.nextDarkHM
     ? (en ? ` Dark again around ${dw.nextDarkHM} local.` : ` 預計當地 ${dw.nextDarkHM} 後轉暗恢復正常夜拍。`)
     : (dw.state === 'midnight-sun'
-        ? (en ? ' Midnight sun — daylight around the clock.' : ' 目前為極晝期間，24 小時皆偏亮。')
+        ? (en ? ' Midnight sun; daylight around the clock.' : ' 目前為極晝期間，24 小時皆偏亮。')
         : '');
   notice.style.display = 'block';
   notice.textContent = en
-    ? `Daylight/twilight at this observatory (sun ${sunStr}) — high-sensitivity aurora cameras naturally appear white/overexposed until dark.${nextStr}`
+    ? `Daylight/twilight at this observatory (sun ${sunStr}); high-sensitivity aurora cameras naturally appear white/overexposed until dark.${nextStr}`
     : `此天文台目前為白天／暮光（太陽 ${sunStr}），高感光極光相機畫面偏白過曝屬正常現象。${nextStr}`;
   syncSkyCamGlareUI(true);
 }
@@ -900,7 +1001,7 @@ function selectSkyCam(key, btn, isUser = false) {
             ? ` <a class="src-link" href="${escapeHtml(cam.page)}" target="_blank" rel="noopener noreferrer">${curEn ? 'Official site ↗' : '開啟官方頁面 ↗'}</a>`
             : '';
           setHtml('skyCamCap', (curEn
-            ? 'Live camera feed temporarily offline — try another observatory above.'
+            ? 'Live camera feed temporarily offline; try another observatory above.'
             : '實拍影像暫時無法連線，可切換上方其他鏡頭。') + linkHtml);
         };
         img.src = targetSrc;
@@ -911,7 +1012,7 @@ function selectSkyCam(key, btn, isUser = false) {
             ? `<br><a class="src-link" href="${escapeHtml(cam.page)}" target="_blank" rel="noopener noreferrer">${curEn ? 'Open observatory page ↗' : '前往天文台原頁 ↗'}</a>`
             : '';
           setHtml('skyCamLoaderTxt', (curEn
-            ? `${escapeHtml(label)} is responding slowly — still loading…`
+            ? `${escapeHtml(label)} is responding slowly, still loading…`
             : `${escapeHtml(label)} 回應較慢，仍在讀取中…`) + linkHtml);
         }, 10000);
       }
@@ -937,8 +1038,14 @@ function getActiveSkyCamRegion(lat, lon) {
 
 function syncNavSatLabel() {
   setText('navSat', term(TERMS.nav.liveMap, isEn()));
+  const hasCam = Boolean(getActiveSkyCamRegion(state.pos.lat, state.pos.lon));
   const camCard = $('skyCamCard');
-  if (camCard) camCard.style.display = getActiveSkyCamRegion(state.pos.lat, state.pos.lon) ? 'block' : 'none';
+  if (camCard) camCard.style.display = hasCam ? 'block' : 'none';
+  const satView = $('v-sat');
+  if (satView) {
+    satView.classList.toggle('has-skycam', hasCam);
+    satView.classList.toggle('no-skycam', !hasCam);
+  }
 }
 
 function syncWindyFrame() {
@@ -960,7 +1067,7 @@ function syncWindyFrame() {
     if (offBox) {
       offBox.style.display = 'flex';
       offBox.textContent = en
-        ? 'Offline — Windy cloud forecast map requires signal. Your cached 24h forecast remains available on Overview.'
+        ? 'Offline: Windy cloud forecast map requires signal. Your cached 24h forecast remains available on Overview.'
         : '目前無網路訊號 — 動態雲量預報需連線載入，可先回到「總覽」查看快取預報。';
     }
   } else {
@@ -1064,8 +1171,8 @@ function syncSatTab() {
         ovImg.style.display = 'none';
         const curEn = isEn();
         setHtml('ovCap', (curEn
-          ? 'NOAA OVATION forecast map temporarily unavailable — pull down to refresh.'
-          : 'NOAA 極光範圍預報圖暫時無法載入，請稍後下拉更新重試。')
+          ? 'NOAA OVATION forecast map temporarily unavailable; refresh shortly to retry.'
+          : 'NOAA 極光範圍預報圖暫時無法載入，請稍後重新整理。')
           + ` <a class="src-link" href="${ovPageUrl}" target="_blank" rel="noopener noreferrer">${curEn ? 'NOAA OVATION ↗' : '查看 NOAA 原圖 ↗'}</a>`);
       };
       ovImg.src = targetOv;
@@ -1074,7 +1181,7 @@ function syncSatTab() {
         const curEn = isEn();
         const linkHtml = `<br><a class="src-link" href="${ovPageUrl}" target="_blank" rel="noopener noreferrer">${curEn ? 'Open NOAA OVATION page ↗' : '前往 NOAA 原頁 ↗'}</a>`;
         setHtml('ovLoaderTxt', (curEn
-          ? 'NOAA OVATION is responding slowly — still loading…'
+          ? 'NOAA OVATION is responding slowly, still loading…'
           : 'NOAA 極光圖回應較慢，仍在讀取中…') + linkHtml);
       }, 10000);
     }
@@ -1115,10 +1222,17 @@ function switchView(name, btn) {
   state.tabScrollY[state.activeView] = window.scrollY || 0;
   state.activeView = name;
   document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('on'));
+  document.querySelectorAll('.nav-btn, .rail-nav-btn').forEach(b => {
+    b.classList.remove('on');
+    b.removeAttribute('aria-current');
+  });
   $('v-' + name)?.classList.add('on');
-  const navBtn = btn || document.querySelector(`.bottom-nav .nav-btn[data-view="${name}"]`);
+  const navBtn = document.querySelector(`.bottom-nav .nav-btn[data-view="${name}"]`);
   navBtn?.classList.add('on');
+  navBtn?.setAttribute('aria-current', 'page');
+  const railBtn = document.querySelector(`#desktopRail .rail-nav-btn[data-view="${name}"]`);
+  railBtn?.classList.add('on');
+  railBtn?.setAttribute('aria-current', 'page');
   if (name === 'sat') syncSatTab();
   if (name === 'dir' || name === 'sat') trackEvent(`tab/${name}`, `Tab: ${name}`, { once: true });
   haptic(6);
@@ -1234,14 +1348,17 @@ const fmtTemp = (t) => {
   return `${n}°C`;
 };
 function syncTempUnitBtn() {
-  const btn = $('unitBtn');
-  if (!btn) return;
   const isF = state.tempUnit === 'F';
-  btn.innerHTML = `<span class="${isF ? '' : 'u-on'}">°C</span><span class="u-sep">/</span><span class="${isF ? 'u-on' : ''}">°F</span>`;
+  const html = `<span class="${isF ? '' : 'u-on'}">°C</span><span class="u-sep">/</span><span class="${isF ? 'u-on' : ''}">°F</span>`;
   const en = isEn();
   const lbl = en ? `Temperature unit: ${isF ? 'Fahrenheit' : 'Celsius'}` : `溫度單位：${isF ? '華氏 °F' : '攝氏 °C'}`;
-  btn.setAttribute('aria-label', lbl);
-  btn.title = lbl;
+  for (const id of ['unitBtn', 'railUnitBtn']) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.innerHTML = html;
+    btn.setAttribute('aria-label', lbl);
+    btn.title = lbl;
+  }
 }
 function toggleTempUnit() {
   state.tempUnit = state.tempUnit === 'F' ? 'C' : 'F';
@@ -1437,15 +1554,15 @@ function renderStormBanner(scales, noaaAlert) {
   let txt;
   if (isShock) {
     txt = isWarn
-      ? (en ? 'Solar storm on the way — aurora may brighten suddenly' : '太陽風暴即將抵達，極光可能突然增強')
-      : (en ? 'Solar storm arrived — aurora may brighten suddenly' : '太陽風暴剛抵達地球，極光可能突然增強');
+      ? (en ? 'Solar storm on the way; aurora may brighten suddenly' : '太陽風暴即將抵達，極光可能突然增強')
+      : (en ? 'Solar storm arrived; aurora may brighten suddenly' : '太陽風暴剛抵達地球，極光可能突然增強');
   } else if (useAlert) {
     txt = isWarn
       ? (en ? `${desc} geomagnetic storm (G${lvl}) likely` : `可能發生${desc}地磁暴（G${lvl}）`)
       : (en ? `${desc} geomagnetic storm (G${lvl}) now` : `${desc}地磁暴（G${lvl}）進行中`);
   } else {
     txt = isNow
-      ? (en ? `${desc} geomagnetic storm now — aurora reaching further` : `${desc}地磁暴進行中 · 極光範圍擴大`)
+      ? (en ? `${desc} geomagnetic storm now; aurora reaching further` : `${desc}地磁暴進行中 · 極光範圍擴大`)
       : (en ? `${desc} geomagnetic storm likely${dStr ? ` · ${dStr}` : ''}` : `${dStr ? `${dStr} ` : ''}可能發生${desc}地磁暴`);
   }
   el.innerHTML = `<span class="storm-pill">${escapeHtml(pill)}</span><span class="storm-txt">${escapeHtml(txt)}</span><span class="storm-arr">↗</span>`;
@@ -1626,23 +1743,23 @@ function renderNoaaSection({ magSeries, chartSeries, speed, goesSub, fmiMag, sub
             : `當地地磁站（${fmiMag.stationName}）測得頭頂磁場驟降 ${fmiMag.bayDropNt} nT，極光正處於爆發期。`);
     } else if (goesSub?.active) {
       eb.textContent = en
-        ? 'Sudden magnetic energy release detected — aurora may brighten quickly.'
+        ? 'Sudden magnetic energy release detected; aurora may brighten quickly.'
         : '衛星偵測到磁尾能量釋放，極光可能短時間內突然變亮。';
     } else if (bal?.shockActive) {
       eb.textContent = en
-        ? `Strong solar wind shock arriving — aurora may burst in ~${etaMin} min.`
+        ? `Strong solar wind shock arriving; aurora may burst in ~${etaMin} min.`
         : `偵測到強太陽風波動，約 ${etaMin} 分鐘後極光可能明顯增強。`;
     } else if (isBrighten) {
       eb.textContent = en
-        ? `Incoming solar wind is strong — aurora may brighten in ~${etaMin} min.`
+        ? `Incoming solar wind is strong; aurora may brighten in ~${etaMin} min.`
         : `上游衛星測得強極光能量，約 ${etaMin} 分鐘內可能變亮，建議留意天空。`;
     } else if (isBuilding) {
       eb.textContent = en
-        ? `Solar wind energy is building — aurora may strengthen within ~${etaMin} min.`
+        ? `Solar wind energy is building; aurora may strengthen within ~${etaMin} min.`
         : `極光能量正在累積，未來 ${etaMin} 分鐘內有機會轉強。`;
     } else if (groundRecovery) {
       eb.textContent = en
-        ? `Recent magnetic activity (${fmiMag.stationName}, ${fmiMag.amp60Nt} nT/h) — faint recovery glow may persist.`
+        ? `Recent magnetic activity (${fmiMag.stationName}, ${fmiMag.amp60Nt} nT/h); faint recovery glow may persist.`
         : `當地地磁剛有擾動（${fmiMag.stationName}），高空仍可能有餘韻極光。`;
     } else if (liveBz !== null) {
       eb.textContent = en
@@ -1718,8 +1835,12 @@ function fmtWinterDrive(km, en) {
   const mins = Math.max(15, Math.round(((km / 65) * 60) / 5) * 5);
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  const dur = h > 0 ? `${h}h${m ? ` ${String(m).padStart(2, '0')}m` : ''}` : `${m}m`;
-  return en ? `~${dur} drive` : `約 ${dur}`;
+  if (en) {
+    const durEn = h > 0 ? `${h}h${m ? ` ${String(m).padStart(2, '0')}m` : ''}` : `${m}m`;
+    return `~${durEn} drive`;
+  }
+  const durZh = h > 0 ? `${h} 小時${m ? ` ${m} 分` : ''}` : `${m} 分`;
+  return `約 ${durZh}`;
 }
 
 function renderRoadLinks(pos, en) {
@@ -1819,7 +1940,7 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
     const hazardHtml = hazards.length ? `<div class="dir-hazards">${escapeHtml(hazards.join(' · '))}</div>` : '';
     const baseNote = en ? (d.roadNoteEn || '') : (d.roadNote || '');
     const noteText = baseNote || (isGeneric && isBest && !hereIsClear
-      ? (en ? 'Weather sample point — tap View area to pick a main-road town or pullout' : '直線氣象採樣點，點「看區域」挑選主幹道城鎮或停靠處')
+      ? (en ? 'Weather sample point; tap View area to pick a main-road town or pullout' : '直線氣象採樣點，點「看區域」挑選主幹道城鎮或停靠處')
       : '');
     const glare = sum?.glareByKey?.[d.key] || null;
     const glareHtml = (glare && glare.tagText && !noteText.includes(glare.tagText))
@@ -1979,7 +2100,7 @@ function renderFromState(st) {
     const stAgeZh = stAgeMin <= 1 ? '剛剛' : `${stAgeMin} 分鐘前`;
     const stAgeEn = stAgeMin <= 1 ? 'just now' : `${stAgeMin} min ago`;
     metarNote = en
-      ? `Local weather station (${stLabel}, ${stDistInt} km) observed ${metarObs.clearPct}% clear ${stAgeEn}${metarObs.ceilingM ? ` · cloud base ${metarObs.ceilingM} m` : ''} — short-term clouds adjusted.`
+      ? `Local weather station (${stLabel}, ${stDistInt} km) observed ${metarObs.clearPct}% clear ${stAgeEn}${metarObs.ceilingM ? ` · cloud base ${metarObs.ceilingM} m` : ''}; short-term clouds adjusted.`
       : `當地氣象站（${stLabel}，距 ${stDistInt} km）${stAgeZh}實測晴空率 ${metarObs.clearPct}%${metarObs.ceilingM ? ` · 雲底 ${metarObs.ceilingM} m` : ''}，已用於修正短時雲量預報。`;
   }
   renderTrustSheetLive(expNow, sc, rawParts.join(' · '), metarNote, st);
@@ -2081,7 +2202,7 @@ function renderFromState(st) {
   renderGauge(sc, {
     isTooBright: sc.isTooBright,
     moon,
-    skySubHtml: skyParts.join('<span class="sub-dot" aria-hidden="true">·</span>'),
+    skySubHtml: skyParts.map(p => `<span class="meta-item nowrap">${p}</span>`).join(''),
     aurSubHtml,
     darkSubHtml: formatDarkCountdownSub({ darkWin, moon, en, sunAltNow, sunAltNext30, darkScore: sc.darkScore })
   });
@@ -2185,8 +2306,8 @@ async function refreshAll(manual, { forceNoaa = false } = {}) {
   document.body.classList.add('is-syncing');
   const pos = { ...state.pos };
   const en = isEn();
-  const refBtn = $('refBtn');
-  if (refBtn) { refBtn.disabled = true; refBtn.classList.add('spinning'); }
+  const refBtns = [$('refBtn'), $('hdrRefBtn')].filter(Boolean);
+  refBtns.forEach(b => { b.disabled = true; b.classList.add('spinning'); });
 
   const now = new Date();
   let moon = updateClockAndPhoto();
@@ -2297,7 +2418,7 @@ async function refreshAll(manual, { forceNoaa = false } = {}) {
           noaaOk && metOk ? 'success' : 'warn'
         );
       }
-      if (refBtn) { refBtn.disabled = false; refBtn.classList.remove('spinning'); }
+      refBtns.forEach(b => { b.disabled = false; b.classList.remove('spinning'); });
     }
   }
 }
@@ -2390,7 +2511,7 @@ function renderGpsSuggestBanner() {
   const en = isEn();
   const label = resolveCityDisplayName(sug, getLang());
   setText('gpsSuggestTxt', en
-    ? `Near ${label} — switch to live GPS?`
+    ? `Near ${label}: switch to live GPS?`
     : `偵測到目前在「${label}」附近，要切換到此處嗎？`);
   setText('gpsSuggestBtn', en ? 'Switch here' : '切換到此處');
 }
@@ -2519,9 +2640,9 @@ function useGPS() {
     toast(en ? 'GPS not supported' : '此瀏覽器不支援 GPS', 'error');
     return;
   }
-  const b = $('gpsBtn');
-  if (b) { b.disabled = true; b.classList.add('spinning'); }
-  const stopSpin = () => { if (b) { b.disabled = false; b.classList.remove('spinning'); } };
+  const gpsBtns = [$('gpsBtn'), $('railGpsBtn')].filter(Boolean);
+  gpsBtns.forEach(b => { b.disabled = true; b.classList.add('spinning'); });
+  const stopSpin = () => { gpsBtns.forEach(b => { b.disabled = false; b.classList.remove('spinning'); }); };
   const myLocSeq = ++state.locationSeq;
   navigator.geolocation.getCurrentPosition(
     (pos) => {
@@ -2534,7 +2655,7 @@ function useGPS() {
       stopSpin();
       if (myLocSeq !== state.locationSeq) return;
       state.pos.mode = 'gps-err'; renderLocationHeader();
-      toast(isEn() ? 'GPS permission denied — pick a city manually' : 'GPS 權限被拒，請點地名手動切換', 'error');
+      toast(isEn() ? 'GPS permission denied; pick a city manually' : 'GPS 權限被拒，請點地名手動切換', 'error');
     },
     { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
   );
@@ -2608,10 +2729,10 @@ async function searchCity(e) {
       return;
     }
     clearSearchResults();
-    toast(en ? 'City not found — try another spelling' : '找不到地名，可試英文拼法（如 Reykjavik）', 'warn');
+    toast(en ? 'City not found; try another spelling' : '找不到地名，可試英文拼法（如 Reykjavik）', 'warn');
   } catch {
     clearSearchResults();
-    toast(en ? 'Search failed — check connection' : '搜尋連線失敗，請檢查網路', 'error');
+    toast(en ? 'Search failed; check connection' : '搜尋連線失敗，請檢查網路', 'error');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = en ? 'Search' : '搜尋'; }
   }
@@ -2669,7 +2790,7 @@ async function shareStatus() {
 async function shareForecastCard() {
   const en = isEn();
   trackEvent('share-card', 'Share PNG Card');
-  const btns = [$('homeShareCardBtn'), $('shareCardBtn')].filter(Boolean);
+  const btns = [$('homeShareCardBtn'), $('shareCardBtn'), $('hdrShareCardBtn')].filter(Boolean);
   btns.forEach(b => { b.disabled = true; });
   try {
     const shareUrl = buildShareUrl(location.href, state.pos, getLang());
@@ -2707,10 +2828,10 @@ async function shareForecastCard() {
     } else if (res.ok && res.method === 'native-share') {
       toast(en ? 'Forecast card ready to share' : '已開啟圖卡分享選單', 'success');
     } else if (!res.ok) {
-      toast(en ? 'Could not create card — try Share link instead' : '無法產生圖卡，請改用分享連結', 'warn');
+      toast(en ? 'Could not create card; try Share link instead' : '無法產生圖卡，請改用分享連結', 'warn');
     }
   } catch {
-    toast(en ? 'Could not create card — try Share link instead' : '無法產生圖卡，請改用分享連結', 'warn');
+    toast(en ? 'Could not create card; try Share link instead' : '無法產生圖卡，請改用分享連結', 'warn');
   } finally {
     btns.forEach(b => { b.disabled = false; });
   }
@@ -2742,6 +2863,7 @@ function renderTripWatchlist() {
   }
   if (!state.watchlist.length) {
     listEl.innerHTML = `<div class="trip-empty">${en ? 'Pin 2–5 cities from your trip to compare tonight’s clearest sky in one tap.' : '釘選 2–5 個行程城市，隨時一鍵比較今晚哪裡晴空率最高。'}</div>`;
+    renderDesktopRailCities();
     return;
   }
 
@@ -2786,6 +2908,7 @@ function renderTripWatchlist() {
       <button type="button" class="trip-del" data-trip-del="${idx}" aria-label="${en ? 'Remove' : '移除'} ${escapeHtml(label)}">✕</button>
     </div>`;
   }).join('');
+  renderDesktopRailCities();
 }
 
 function togglePinCurrentCity() {
@@ -2868,10 +2991,10 @@ async function compareTripCities() {
       const wName = resolveCityDisplayName(winner, getLang());
       toast(en ? `Clearest tonight: ${wName} (${maxClr}%)` : `今晚最晴：${wName}（晴空 ${maxClr}%）`, 'success');
     } else {
-      toast(en ? 'Could not fetch comparison — check network' : '暫時無法比較，請檢查網路連線', 'warn');
+      toast(en ? 'Could not fetch comparison; check network' : '暫時無法比較，請檢查網路連線', 'warn');
     }
   } catch {
-    toast(en ? 'Could not fetch comparison — check network' : '暫時無法比較，請檢查網路連線', 'warn');
+    toast(en ? 'Could not fetch comparison; check network' : '暫時無法比較，請檢查網路連線', 'warn');
   } finally {
     if (timer) clearTimeout(timer);
     state.isComparingTrip = false;
@@ -2918,7 +3041,13 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
     badge.textContent = exp.bottleneck.label;
     badge.className = `ts-badge ${bCls}`;
   }
-  setText('tsDiagTxt', exp.bottleneck.headline);
+  const diagBase = exp.bottleneck.headline || '';
+  const skyDeltaNote = (skyEffPct !== sc.skyScore && sc.skyScore > 0 && !diagBase.includes('晴空係數') && !diagBase.includes('sky factor'))
+    ? (en
+        ? ` (Sky factor ${skyEffPct}% reflects thin-cloud & activity weighting on ${sc.skyScore}% clear sky.)`
+        : `（晴空係數 ${skyEffPct}% 為原始晴空 ${sc.skyScore}% 依雲層透光與活動強度加權。）`)
+    : '';
+  setText('tsDiagTxt', `${diagBase}${skyDeltaNote}`);
   const mn = $('tsMetarNote');
   if (mn) {
     if (effMetarNote) {
@@ -2983,31 +3112,31 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
         const c2 = Math.max(0, Math.min(100, Math.round(100 - cc.omAvg3h)));
         detailTxt = pr === 'obs-calibrated'
           ? (en
-              ? `Models differed (${isMet ? 'MET Norway' : 'Primary'} ${c1}% vs ${isMet ? 'ECMWF' : 'Secondary'} ${c2}% clear) — short-term clouds adjusted using local live observations.`
+              ? `Models differed (${isMet ? 'MET Norway' : 'Primary'} ${c1}% vs ${isMet ? 'ECMWF' : 'Secondary'} ${c2}% clear); short-term clouds adjusted using local live observations.`
               : `兩組預報晴空率有分歧（${isMet ? '挪威官方' : '主模型'} ${c1}%、${isMet ? 'ECMWF 全球模型' : '對照模型'} ${c2}%），已優先參照當地即時實測修正。`)
           : (en
-              ? `Clear-sky models disagree (${isMet ? 'MET Norway' : 'Primary'} ${c1}% vs ${isMet ? 'ECMWF' : 'Secondary'} ${c2}%) — check ${hasCam ? 'Sky & maps live cams' : 'Sky & maps cloud forecast'} or the sky.`
+              ? `Clear-sky models disagree (${isMet ? 'MET Norway' : 'Primary'} ${c1}% vs ${isMet ? 'ECMWF' : 'Secondary'} ${c2}%); check ${hasCam ? 'Sky & maps live cams' : 'Sky & maps cloud forecast'} or the sky.`
               : `兩組晴空預報分歧（${isMet ? '挪威官方' : '主模型'} ${c1}%、${isMet ? 'ECMWF 全球模型' : '對照模型'} ${c2}%），建議查看「觀測地圖」${hasCam ? '即時天空實拍' : '動態雲量預報'}或抬頭確認。`);
       } else if (pr === 'cloud-spread') {
         detailTxt = en
-          ? `Cloud cover is uncertain over the next few hours — check ${hasCam ? 'Sky & maps live cams' : 'Sky & maps'} or the sky.`
+          ? `Cloud cover is uncertain over the next few hours; check ${hasCam ? 'Sky & maps live cams' : 'Sky & maps'} or the sky.`
           : `未來幾小時雲量變動區間較大，建議搭配「觀測地圖」${hasCam ? '即時天空實拍' : '動態雲量預報'}或抬頭確認。`;
       } else if (pr === 'fast-clouds') {
         detailTxt = en
-          ? 'Fast-moving clouds over the next 3h — clear windows may shift.'
+          ? 'Fast-moving clouds over the next 3h; clear windows may shift.'
           : '未來 3 小時雲層移動很快，晴空空檔可能提前或延後。';
       } else if (pr === 'sat-lag') {
         const lag = Number.isFinite(stLive?.noaaLagMin) ? Math.round(stLive.noaaLagMin) : '--';
         detailTxt = en
-          ? `NOAA satellite is ${lag} min behind — sudden surges may not show yet.`
+          ? `NOAA satellite is ${lag} min behind; sudden surges may not show yet.`
           : `NOAA 衛星延遲 ${lag} 分鐘，突發極光增強可能尚未顯示。`;
       } else if (pr === 'noaa-offline') {
         detailTxt = en
-          ? 'NOAA space-weather feed is offline — aurora score is approximate.'
+          ? 'NOAA space-weather feed is offline; aurora score is approximate.'
           : 'NOAA 太空天氣暫時斷線，極光指數僅供參考。';
       } else if (pr === 'single-model') {
         detailTxt = en
-          ? (hasCam ? 'Single weather model only — double-check the sky or Sky & maps live cams.' : 'Single weather model only — double-check Sky & maps or the sky.')
+          ? (hasCam ? 'Single weather model only; double-check the sky or Sky & maps live cams.' : 'Single weather model only; double-check Sky & maps or the sky.')
           : (hasCam ? '目前僅有單一氣象模型，出發前建議抬頭或看「觀測地圖」即時實拍確認。' : '目前僅有單一氣象模型，出發前建議抬頭或看「觀測地圖」確認。');
       }
     }
@@ -3041,7 +3170,7 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
         };
         const fogTag = fog >= 20 ? (en ? ` · Fog ${fog}%` : ` · 地面霧 ${fog}%`) : '';
         const noteTxt = (lo !== null && lo < 25 && hi !== null && hi >= 45)
-          ? (en ? `Mostly thin high cirrus — bright aurora can still shine through.${fogTag}` : `以薄高雲為主，極光強時仍可穿透拍攝。${fogTag}`)
+          ? (en ? `Mostly thin high cirrus; bright aurora can still shine through.${fogTag}` : `以薄高雲為主，極光強時仍可穿透拍攝。${fogTag}`)
           : (en ? `Low clouds block aurora most; thin high clouds remain semi-transparent.${fogTag}` : `低層厚雲最遮擋極光；薄高雲仍可穿透拍攝。${fogTag}`);
         blocks.push(
           `<div class="ts-pro-layers">` +
@@ -3083,10 +3212,10 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
   const noaaStampHM = noaaStampRaw ? utcTagToLocalHM(noaaStampRaw, tzLive) : '';
   setText('tsNoaaSyncNote', noaaStampHM
     ? (en
-        ? `Live 3h NOAA feed (updated ${noaaStampHM} local) — verify G1–G5 watches in "NOAA Storm Alerts" and tonight's oval in "NOAA Aurora Map".`
+        ? `Live 3h NOAA feed (updated ${noaaStampHM} local); verify G1–G5 watches in "NOAA Storm Alerts" and tonight's oval in "NOAA Aurora Map".`
         : `直連 NOAA 每 3 小時滾動更新（最新 ${noaaStampHM} 當地時間）— 核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。`)
     : (en
-        ? 'Live 3h NOAA feed — verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".'
+        ? 'Live 3h NOAA feed; verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".'
         : '直連 NOAA 每 3 小時滾動更新 — 核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。'));
   const fbLink = $('tsFeedbackLink');
   const emailLink = $('tsEmailLink');
@@ -3099,7 +3228,7 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
       fbLink.href = `https://github.com/ohwhatif/nordic-aurora-radar/issues/new?template=field-sky-report.yml&location=${encodeURIComponent(locStr)}&telemetry=${encodeURIComponent(snapStr)}`;
     }
     if (emailLink) {
-      const subj = en ? `[Aurora Radar] Field report — ${cityLabel}` : `[極光雷達] 現場回報／建議 — ${cityLabel}`;
+      const subj = en ? `[Aurora Radar] Field report: ${cityLabel}` : `[極光雷達] 現場回報／建議 — ${cityLabel}`;
       const body = en
         ? `Location: ${locStr}\nSnapshot: ${snapStr}\n\nWhat did you actually see in the sky or notice in the app?\n`
         : `地點：${locStr}\n當下讀數：${snapStr}\n\n現場實際天空狀況或使用建議：\n`;
@@ -3185,6 +3314,18 @@ function openTrustSheet(triggerEl) {
   loadVerificationScorecard();
   const sheet = $('trustSheet');
   if (!sheet) return;
+  const railEl = $('desktopRail');
+  const railVisible = Boolean(railEl && getComputedStyle(railEl).display !== 'none');
+  const trigId = triggerEl?.id || '';
+  const isExplainCtx = railVisible || trigId === 'ringBtn' || trigId === 'fcConfBtn' || trigId === 'outlookInfoBtn' || trigId === 'railTrustBtn' || Boolean(triggerEl?.dataset?.openTrust);
+  sheet.classList.toggle('ctx-explain', isExplainCtx);
+  const titleEl = $('trustSheetTitle');
+  if (titleEl) {
+    const en = isEn();
+    titleEl.textContent = isExplainCtx
+      ? (en ? 'Score Breakdown & Sources' : '指數說明與資料來源')
+      : (en ? 'Settings & Score Guide' : '設定與指數說明');
+  }
   const body = sheet.querySelector('.sheet-body');
   if (body) body.scrollTop = 0;
   sheet.classList.add('open');
@@ -3192,7 +3333,7 @@ function openTrustSheet(triggerEl) {
   pushSheetHistory();
   syncBodySheetClass();
   haptic(6);
-  $('trustCloseBtn')?.focus();
+  sheet.querySelector('.sheet-panel')?.focus({ preventScroll: true });
 }
 
 function closeTrustSheet(mode) {
@@ -3248,6 +3389,7 @@ function bindSheetSwipe(sheetId, onClose) {
   if (!hdr || !panel) return;
   let startY = 0, startT = 0, dy = 0, active = false;
   let rafId = 0;
+  const isCenteredDialog = () => window.innerWidth >= 720 || (window.innerHeight <= 500 && window.innerWidth >= 568);
   const reset = (shouldClose) => {
     if (!active) return;
     active = false;
@@ -3261,7 +3403,7 @@ function bindSheetSwipe(sheetId, onClose) {
     if (shouldClose && (moved > 65 || (moved > 24 && velocity > 0.45))) onClose();
   };
   hdr.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1) { reset(false); return; }
+    if (isCenteredDialog() || e.touches.length !== 1) { reset(false); return; }
     startY = e.touches[0].clientY;
     startT = performance.now();
     dy = 0;
@@ -3489,8 +3631,8 @@ function bindPullToRefresh() {
   };
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1) { finish(false); return; }
-    if (window.scrollY > 2 || document.body.classList.contains('sheet-open') || state.isRefreshing) return;
-    if (e.target.closest?.('.chart-box, .sheet-panel, iframe')) return;
+    if (window.scrollY > 2 || document.body.classList.contains('sheet-open') || document.body.classList.contains('standby-open') || state.isRefreshing) return;
+    if (e.target.closest?.('.chart-box, .sheet-panel, .standby-hud, .desk-rail, iframe')) return;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
     pullY = 0;
@@ -3521,19 +3663,52 @@ function bindPullToRefresh() {
 // ====== Event Binding & Bootstrap ======
 function bindEvents() {
   $('redBtn')?.addEventListener('click', toggleRedMode);
+  $('railRedBtn')?.addEventListener('click', toggleRedMode);
+  $('railStandbyBtn')?.addEventListener('click', (e) => toggleAlertMode(e.currentTarget));
+  $('railLangBtn')?.addEventListener('click', toggleLang);
+  $('railUnitBtn')?.addEventListener('click', toggleTempUnit);
+  $('railTrustBtn')?.addEventListener('click', (e) => openTrustSheet(e.currentTarget));
+  $('railSearchBtn')?.addEventListener('click', (e) => togglePicker(false, e.currentTarget, { focusSearch: true }));
+  $('railMoreBtn')?.addEventListener('click', (e) => togglePicker(false, e.currentTarget));
+  $('railGpsBtn')?.addEventListener('click', useGPS);
+  $('skyWaveChart')?.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (state.selectedHourIdx > 0) selectForecastHour(state.selectedHourIdx - 1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      const vis = getVisibleHours();
+      if (state.selectedHourIdx < vis.length - 1) selectForecastHour(state.selectedHourIdx + 1);
+    }
+  });
+  document.querySelectorAll('#desktopRail .rail-nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view, btn));
+  });
+  $('railCities')?.addEventListener('click', (e) => {
+    const item = e.target.closest?.('.rail-city');
+    if (!item) return;
+    const lat = parseFloat(item.dataset.lat);
+    const lon = parseFloat(item.dataset.lon);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      pickPreset(item.dataset.zh, item.dataset.en, lat, lon, null);
+    }
+  });
   $('outlookInfoBtn')?.addEventListener('click', (e) => openTrustSheet(e.currentTarget));
   $('langBtn')?.addEventListener('click', toggleLang);
   $('unitBtn')?.addEventListener('click', toggleTempUnit);
-  $('alertBtn')?.addEventListener('click', toggleAlertMode);
+  $('alertBtn')?.addEventListener('click', (e) => toggleAlertMode(e.currentTarget));
   $('refBtn')?.addEventListener('click', () => { haptic(8); refreshAll(true, { forceNoaa: true }); });
+  $('hdrRefBtn')?.addEventListener('click', () => { haptic(8); refreshAll(true, { forceNoaa: true }); });
   $('pickBtn')?.addEventListener('click', (e) => togglePicker(false, e.currentTarget));
   $('pickerCloseBtn')?.addEventListener('click', () => togglePicker(true));
   $('picker')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) togglePicker(true); });
   $('gpsBtn')?.addEventListener('click', useGPS);
   $('shareBtn')?.addEventListener('click', shareStatus);
   $('homeShareLinkBtn')?.addEventListener('click', shareStatus);
+  $('hdrShareLinkBtn')?.addEventListener('click', shareStatus);
   $('shareCardBtn')?.addEventListener('click', shareForecastCard);
   $('homeShareCardBtn')?.addEventListener('click', shareForecastCard);
+  $('hdrShareCardBtn')?.addEventListener('click', shareForecastCard);
   $('tripPinBtn')?.addEventListener('click', togglePinCurrentCity);
   $('tripCompareBtn')?.addEventListener('click', compareTripCities);
   $('tripList')?.addEventListener('click', (e) => {
@@ -3617,7 +3792,7 @@ function bindEvents() {
   $('monitorBar')?.addEventListener('click', (e) => {
     const act = e.target.closest?.('[data-mon-act]')?.dataset?.monAct;
     if (act === 'off') stopMonitorAndStandby();
-    else if (act === 'hud') openStandbyHud();
+    else if (act === 'hud') openStandbyHud(e.target);
     else if (act === 'ack') {
       state.activeAlert = null;
       renderMonitorBar();
@@ -3625,10 +3800,10 @@ function bindEvents() {
       haptic(6);
     }
   });
-  $('standbyOpenBtn')?.addEventListener('click', () => { openStandbyHud(); });
+  $('standbyOpenBtn')?.addEventListener('click', (e) => { openStandbyHud(e.currentTarget); });
   $('sbRedBtn')?.addEventListener('click', toggleRedMode);
   $('sbDimBtn')?.addEventListener('click', toggleStandbyDim);
-  $('sbMinBtn')?.addEventListener('click', minimizeStandbyHud);
+  $('sbMinBtn')?.addEventListener('click', () => minimizeStandbyHud());
   $('sbStopBtn')?.addEventListener('click', stopMonitorAndStandby);
   $('sbMuteBtn')?.addEventListener('click', toggleStandbyMute);
   $('sbTestBtn')?.addEventListener('click', testStandbyChime);
@@ -3686,7 +3861,11 @@ function bindEvents() {
 
   const syncFontScaleClass = () => {
     const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const effEm = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth) / rootPx;
+    const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+    const vh = window.innerHeight || 800;
+    const isPhoneLand = vw >= 568 && vw < 1024 && vh <= 500;
+    const effWidth = isPhoneLand ? (vw * 0.56) : vw;
+    const effEm = effWidth / rootPx;
     document.body.classList.toggle('a11y-large', effEm <= 19.6);
     document.body.classList.toggle('a11y-xlarge', effEm <= 15.2);
   };
@@ -3710,10 +3889,32 @@ function bindEvents() {
       if (state.standbyOpen) minimizeStandbyHud();
       closeTrustSheet();
       togglePicker(true);
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if ($('picker')?.classList.contains('open')) togglePicker(true);
+      else togglePicker(false, e.target, { focusSearch: true });
+      return;
+    }
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (state.standbyOpen || $('picker')?.classList.contains('open') || $('trustSheet')?.classList.contains('open')) return;
+    if (e.key === '/') {
+      e.preventDefault();
+      togglePicker(false, e.target, { focusSearch: true });
+    } else if (e.key === '1') {
+      switchView('home');
+    } else if (e.key === '2') {
+      switchView('dir');
+    } else if (e.key === '3') {
+      switchView('sat');
     }
   });
   window.addEventListener('popstate', () => {
     state.sheetHistoryPushed = false;
+    if (state.standbyOpen) minimizeStandbyHud('pop');
     if ($('trustSheet')?.classList.contains('open')) closeTrustSheet('pop');
     if ($('picker')?.classList.contains('open')) togglePicker('pop');
     syncBrowserUrl();

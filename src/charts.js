@@ -63,7 +63,7 @@ export function buildSkySceneSVG({ cloudPct, auroraScore, moonUp, moonPct, isToo
     </g>` : '';
 
   const moonSvg = showMoon ? `
-    <g opacity="${moonOp.toFixed(2)}">
+    <g class="sky-moon" opacity="${moonOp.toFixed(2)}">
       <circle cx="524" cy="42" r="${(moonR * 2.2).toFixed(1)}" fill="url(#moonGlowG)"/>
       <circle cx="524" cy="42" r="${moonR.toFixed(1)}" fill="#fff6db" opacity="0.86"/>
     </g>` : '';
@@ -289,10 +289,10 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
   }
   const is24 = hrs.length > 14;
   const tickStep = is24 ? 4 : 2;
-  const W = 420, H = 156, padL = 56, padR = 10, padT = 22;
-  const plotH = 88; // Score bars: y=22..110; Clear-sky strip: y=115..119.5; Zone rail: y=132.5; X-axis: y=149
+  const W = 420, H = 156, padL = 56, padR = 10, padT = 24;
+  const plotH = 82; // Score bars: y=24..106; Clear-sky strip: y=111..115.5; Zone rail: y=128.5; X-axis: y=148
   const plotW = W - padL - padR;
-  const stripY = 115, stripH = 4.5;
+  const stripY = 111, stripH = 4.5;
   const xOf = i => padL + (i / (hrs.length - 1)) * plotW;
   const yOf = sc => padT + ((100 - clampNum(sc, 0, 100, 0)) / 100) * plotH;
   const stepW = plotW / (hrs.length - 1);
@@ -302,16 +302,16 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
   const allOutOfZone = nightHrs.length > 0 && nightHrs.every(h => Boolean(h.outOfZone));
 
   // Live (+0..3h nowcast) vs Trend (+4..23h 51-member ensemble) visual horizon split:
-  // soft surface tint marks the +0..3h Live window; a short clean tick separates 即時 | 趨勢 on the bottom rail (no tall dashed fence)
+  // soft surface tint marks the +0..3h Live window; a short clean tick separates 即時 | 趨勢 cleanly above the X-axis
   const hasSplit = hrs.length >= 6;
   const splitX = hasSplit ? (xOf(3) + xOf(4)) / 2 : -1;
   const liveBgSvg = hasSplit
     ? `<rect x="${padL}" y="${padT}" width="${(splitX - padL).toFixed(1)}" height="${plotH}" fill="var(--surface-2)" fill-opacity="0.50"/>`
     : '';
   const splitSvg = hasSplit
-    ? `<line data-role="horizon-split" x1="${splitX.toFixed(1)}" y1="123.5" x2="${splitX.toFixed(1)}" y2="133.5" stroke="var(--chart-mid)" stroke-width="1" opacity="0.55"/>` +
-      `<text data-role="zone-live" x="${(splitX - 5).toFixed(1)}" y="132" text-anchor="end" fill="var(--text-soft)" font-size="10.5" font-weight="600">${term(TERMS.nowcastShort, en)}</text>` +
-      `<text data-role="zone-trend" x="${(splitX + 5).toFixed(1)}" y="132" text-anchor="start" fill="var(--muted)" font-size="10.5" font-weight="500">${term(TERMS.trendShort, en)}</text>`
+    ? `<line data-role="horizon-split" x1="${splitX.toFixed(1)}" y1="121" x2="${splitX.toFixed(1)}" y2="130" stroke="var(--chart-mid)" stroke-width="1" opacity="0.55"/>` +
+      `<text data-role="zone-live" x="${(splitX - 5).toFixed(1)}" y="128.5" text-anchor="end" fill="var(--text-soft)" font-size="9.5" font-weight="600">${term(TERMS.nowcastShort, en)}</text>` +
+      `<text data-role="zone-trend" x="${(splitX + 5).toFixed(1)}" y="128.5" text-anchor="start" fill="var(--muted)" font-size="9.5" font-weight="500">${term(TERMS.trendShort, en)}</text>`
     : '';
 
   // Daylight shading covers ONLY the score-bar plot area (never overlaps the clear-sky strip)
@@ -426,13 +426,13 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
     const hhmm = escSvg(rawTime.length >= 5 ? rawTime.slice(0, 5) : (rawTime.length >= 2 ? `${rawTime.slice(0, 2)}:00` : '--:--'));
     const bestCol = isBest ? tierFill(clampNum(h?.score, 0, 100, 0)) : 'var(--green)';
     const lbl = showTick
-      ? `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${isSel ? 'var(--text)' : (isBest ? bestCol : 'var(--muted)')}" font-size="11.5" font-weight="${isBest || isSel ? '600' : '500'}">${hhmm}</text>`
+      ? `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${isSel ? 'var(--text)' : (isBest ? bestCol : 'var(--muted)')}" font-size="11" font-weight="${isBest || isSel ? '600' : '500'}">${hhmm}</text>`
       : '';
     let bestSvg = '';
     if (isBest) {
       const peakTxt = `${hhmm} ${term(TERMS.best, en)}`;
       const tx = Math.max(padL + 36, Math.min(W - padR - 36, x));
-      bestSvg = `<text x="${tx.toFixed(1)}" y="13.5" text-anchor="middle" fill="${bestCol}" font-size="11.5" font-weight="600">${peakTxt}</text>`;
+      bestSvg = `<text x="${tx.toFixed(1)}" y="13.5" text-anchor="middle" fill="${bestCol}" font-size="11" font-weight="600">${peakTxt}</text>`;
     }
     const selLine = isSel
       ? `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${baseY.toFixed(1)}" stroke="var(--text)" stroke-opacity="0.34" stroke-width="1.1"/>`
@@ -450,9 +450,9 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
     <line x1="${padL}" y1="${y65.toFixed(1)}" x2="${W - padR}" y2="${y65.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1"/>
     <line x1="${padL}" y1="${y40.toFixed(1)}" x2="${W - padR}" y2="${y40.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1"/>
     <line x1="${padL}" y1="${baseY.toFixed(1)}" x2="${W - padR}" y2="${baseY.toFixed(1)}" stroke="var(--chart-axis)"/>
-    <text x="${padL - 8}" y="${(y65 + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="11.5" font-weight="500">${term(TERMS.tier.excellent, en)}</text>
-    <text x="${padL - 8}" y="${(y40 + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="11.5" font-weight="500">${term(TERMS.tier.goodShort, en)}</text>
-    <text x="${padL - 8}" y="${(stripY + 5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="11" font-weight="500">${term(TERMS.clearShort, en)}</text>
+    <text x="${padL - 7}" y="${(y65 + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${en ? '9.8' : '10.5'}" font-weight="500">${term(TERMS.tier.excellent, en)}</text>
+    <text x="${padL - 7}" y="${(y40 + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${en ? '9.8' : '10.5'}" font-weight="500">${term(TERMS.tier.goodShort, en)}</text>
+    <text x="${padL - 7}" y="${(stripY + 4.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${en ? '9.8' : '10.5'}" font-weight="500">${term(TERMS.clearShort, en)}</text>
     ${scoreBars}
     ${clearStrip}
     ${splitSvg}
@@ -529,18 +529,46 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
     const outBias = r > 98 ? -14 : 16;
     const valTxt = p.unavail ? '--' : `${glyphOf(p.clearPct, p.d.isOcean, p.unavail, p.hazard)}${p.clearPct}%`;
     const kmSub = p.d.isOcean ? '' : ` · ${Math.round(p.km)}km`;
-    const pillW = Math.max(72, Math.min(118, Math.max(p.shortLbl.length * 7.8, (valTxt.length + kmSub.length) * 6.4) + 18));
+    const pillW = Math.max(72, Math.min(120, Math.max(p.shortLbl.length * 7.8 + (kmSub ? 30 : 12), valTxt.length * 8 + 18)));
     const halfW = pillW / 2 + 4;
     const lx = Math.max(halfW, Math.min(320 - halfW, px + Math.cos(rad) * outBias * 0.45));
-    const ly = Math.max(42, Math.min(278, py + (py < CY ? -22 : 22)));
+    const nearEq = Math.abs(py - CY) < 28;
+    const lyOff = nearEq ? (py <= CY ? -26 : 26) : (py < CY ? -22 : 22);
+    const ly = Math.max(42, Math.min(278, py + lyOff));
     return { ...p, r, rad, px, py, lx, ly, pillW };
   });
 
-  // 6-pass 2D label repulsion using true per-pill widths so tight clusters (e.g., Oslo northern lookouts) never overlap
+  // Fixed cardinal obstacles (N/E/S/W) and center hub so beacon pills never touch compass letters
+  const obstacles = [
+    { x: CX, y: 20, hw: 18, hh: 14 },
+    { x: 298, y: CY, hw: 18, hh: 16 },
+    { x: CX, y: 304, hw: 18, hh: 14 },
+    { x: 22, y: CY, hw: 18, hh: 16 },
+    { x: CX, y: CY, hw: 44, hh: 44 }
+  ];
+
+  // 6-pass 2D label repulsion using true per-pill widths + cardinal/center avoidance
   for (let pass = 0; pass < 6; pass++) {
     for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      for (const ob of obstacles) {
+        const minDx = a.pillW / 2 + ob.hw + 3;
+        const minDy = 15 + ob.hh + 3;
+        const dx = Math.abs(a.lx - ob.x);
+        const dy = Math.abs(a.ly - ob.y);
+        if (dx < minDx && dy < minDy) {
+          if (ob.x === 22 || ob.x === 298) {
+            a.ly += (a.ly <= ob.y ? -(minDy - dy + 2) : (minDy - dy + 2));
+          } else {
+            a.ly += (a.ly <= ob.y ? -(minDy - dy + 2) : (minDy - dy + 2));
+          }
+          const ha = a.pillW / 2 + 4;
+          a.lx = Math.max(ha, Math.min(320 - ha, a.lx));
+          a.ly = Math.max(38, Math.min(282, a.ly));
+        }
+      }
       for (let j = i + 1; j < nodes.length; j++) {
-        const a = nodes[i], b = nodes[j];
+        const b = nodes[j];
         const minDx = (a.pillW + b.pillW) / 2 + 6;
         const minDy = 33;
         const dx = Math.abs(a.lx - b.lx);

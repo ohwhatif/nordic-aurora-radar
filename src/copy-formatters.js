@@ -112,7 +112,7 @@ export function formatWavePeakSummary({
   }
   if (compassGood === false) {
     return en
-      ? `Mostly cloudy next ${hz}h — check back later`
+      ? `Mostly cloudy next ${hz}h; check back later`
       : `未來 ${hz} 小時偏多雲，建議先休息稍後再看`;
   }
   return en
@@ -137,15 +137,17 @@ export function formatHourScrubDetail({
     : (h?.isDay ? 0 : (h?.moonUp ? Math.max(20, 100 - Math.round((h.moonPct || 0) * 0.4)) : 100));
   const brightMoonUp = Boolean(h?.moonUp && (h.moonPct || 0) >= 60 && (h.moonAlt || 0) >= 10);
   const lowHorizonMoon = Boolean(brightMoonUp && (h.moonAlt || 0) < 18 && darkPct >= 90);
-  const darkTxt = h?.isDay
+  const darkPart = h?.isDay
     ? ''
     : (darkPct >= 95 && !brightMoonUp
         ? term(TERMS.darkFull, en)
-        : (brightMoonUp
-            ? (lowHorizonMoon
-                ? (en ? `Dark ${darkPct}% · Low moon ${Math.round(h.moonPct)}%` : `暗度 ${darkPct}% · 低月 ${Math.round(h.moonPct)}%`)
-                : (en ? `Dark ${darkPct}% · Moon ${Math.round(h.moonPct)}%` : `暗度 ${darkPct}% · 月 ${Math.round(h.moonPct)}%`))
-            : `${term(TERMS.darkShort, en)} ${darkPct}%`));
+        : `${term(TERMS.darkShort, en)} ${darkPct}%`);
+  const moonPart = (!h?.isDay && brightMoonUp)
+    ? (lowHorizonMoon
+        ? (en ? `Low moon ${Math.round(h.moonPct)}%` : `低月 ${Math.round(h.moonPct)}%`)
+        : (en ? `Moon ${Math.round(h.moonPct)}%` : `月 ${Math.round(h.moonPct)}%`))
+    : '';
+  const darkTxt = [darkPart, moonPart].filter(Boolean).join(' · ');
 
   const kpVal = Number.isFinite(h?.kpFc) ? h.kpFc : null;
   const baseKpBadge = kpVal === null
@@ -196,8 +198,8 @@ export function formatHourScrubDetail({
     ? ((tInt - wcInt >= 3) ? (en ? `Feels ${fmtTempFn(wcInt)}` : `體感 ${fmtTempFn(wcInt)}`) : fmtTempFn(tInt))
     : '';
   const windPart = windMs >= 10 ? (en ? `Wind ${windMs}m/s` : `風速 ${windMs}m/s`) : '';
-  const metaParts = [clearPart, darkTxt, tempPart, windPart, kpBadge].filter(Boolean);
-  const rightMeta = metaParts.map(p => `<span class="nowrap">${p}</span>`).join(' · ');
+  const metaParts = [clearPart, darkPart, moonPart, tempPart, windPart, kpBadge].filter(Boolean);
+  const rightMeta = metaParts.map(p => `<span class="meta-item nowrap">${p}</span>`).join('');
   const html = `<div class="sb-top"><strong>${tStr}</strong> <strong style="color:${scCol}">${scoreReadout}</strong>${trendTagHtml}</div><div class="sb-bot">${rightMeta}</div>`;
   return { html, scoreReadout, darkTxt, kpBadge, clearPart, plainText: `${tStr} ${scoreReadout} | ${metaParts.join(' · ')}` };
 }
@@ -585,16 +587,16 @@ export function formatDarkCountdownSub({
   const isDarkening = isPartialTwilight && Number.isFinite(sunAltNext30) && sunAltNext30 < sunAltNow;
   if (isDarkening) {
     return moonBright
-      ? (en ? `<span class="nowrap">Darkening</span><span class="sub-dot" aria-hidden="true">·</span><span class="nowrap">${moonLbl}</span>` : `<span class="nowrap">暮光轉暗中</span><span class="sub-dot" aria-hidden="true">·</span><span class="nowrap">${moonLbl}</span>`)
-      : (en ? '<span class="nowrap">Darkening</span>' : '<span class="nowrap">暮光轉暗中</span>');
+      ? (en ? `<span class="meta-item nowrap">Darkening</span><span class="meta-item nowrap">${moonLbl}</span>` : `<span class="meta-item nowrap">暮光轉暗中</span><span class="meta-item nowrap">${moonLbl}</span>`)
+      : (en ? '<span class="meta-item nowrap">Darkening</span>' : '<span class="meta-item nowrap">暮光轉暗中</span>');
   }
   if (darkWin?.state === 'dark' && darkWin.darkEndHM) {
     if (moonBright) {
       return en
-        ? `<span class="nowrap">${moonLbl}</span><span class="sub-dot" aria-hidden="true">·</span><span class="nowrap">Light ${escapeHtml(darkWin.darkEndHM)}</span>`
-        : `<span class="nowrap">${moonLbl}</span><span class="sub-dot" aria-hidden="true">·</span><span class="nowrap">${escapeHtml(darkWin.darkEndHM)} 天亮</span>`;
+        ? `<span class="meta-item nowrap">${moonLbl}</span><span class="meta-item nowrap">Light ${escapeHtml(darkWin.darkEndHM)}</span>`
+        : `<span class="meta-item nowrap">${moonLbl}</span><span class="meta-item nowrap">${escapeHtml(darkWin.darkEndHM)} 天亮</span>`;
     }
-    return en ? `<span class="nowrap">Light ${escapeHtml(darkWin.darkEndHM)}</span>` : `<span class="nowrap">${escapeHtml(darkWin.darkEndHM)} 天亮</span>`;
+    return en ? `<span class="meta-item nowrap">Light ${escapeHtml(darkWin.darkEndHM)}</span>` : `<span class="meta-item nowrap">${escapeHtml(darkWin.darkEndHM)} 天亮</span>`;
   }
   return moonBright ? moonLbl : term(TERMS.darkFull, en);
 }
@@ -744,7 +746,7 @@ export function buildStandbyHudViewModel({
     ? `${activeAlert.time} · ${activeAlert.msg}`
     : (en
         ? `Standby active · chimes at ${threshMap[sens]} · ${wakeTag}`
-        : `待機監測中 · 達 ${threshMap[sens]} 響鈴 · ${wakeTag}`);
+        : `待機監測中 · 達${threshMap[sens]}響鈴 · ${wakeTag}`);
 
   return {
     triggered: Boolean(activeAlert),

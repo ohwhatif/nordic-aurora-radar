@@ -25,18 +25,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Syntax check all ES modules, SW & test scripts
-        run: for f in src/*.js sw.js tests/*.mjs; do node --check "$f"; done
-      - name: Run automated physics, chaos, nowcast, storage, glossary, SVG fuzz & security tests
+      - name: Syntax check all ES modules, SW, scripts & test scripts
+        run: for f in src/*.js sw.js scripts/*.mjs tests/*.mjs; do node --check "$f"; done
+      - name: Run automated physics, chaos, nowcast, storage, glossary, responsive & security unit tests
         run: node --test tests/aurora.test.mjs
-      - name: Run systematic 17-invariant number-to-copy & cross-card semantic contract suite
+      - name: Run systematic 19-invariant number-to-copy & cross-card semantic contract suite
         run: node tests/copy-contract.mjs
       - name: Run quantitative calibration (72 storms) & NASA JPL DE441 (22 checkpoints) benchmark
         run: node tests/benchmark.mjs
-      - name: Run 18-case real-iPhone viewport, scroll-bleed, flex-spillover, multi-font (14px-28px), EN & red-mode UI QA gate
+      - name: Run 27-case real-iPhone (Portrait + Safe-Area Landscape), iPad Mini/Air, Desktop (1024/1280 ZH+EN), multi-font & red-mode UI QA gate
         run: node tests/ui-qa.mjs
-      - name: Run real-app end-to-end headless browser semantic & global-region regression suite
+      - name: Run 27-scenario real-app E2E suite (global regions + Desktop/iPad/iPhone Landscape, Offline Fjord, Non-Cam Tab 3, Inert Modals & OLED HUD)
         run: node tests/e2e-real-app.mjs
+      - name: Run 4-sheet (19-state) visual audit pack & 3-viewport dark-navy-aware PNG RGB pixel guards
+        run: node scripts/visual-audit.mjs --out visual-audit-out
+      - name: Upload VLM-ready visual audit screenshots artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-audit-pack
+          path: visual-audit-out/sheet_*.png
+          retention-days: 14
+          if-no-files-found: ignore
 
   live-api-health:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

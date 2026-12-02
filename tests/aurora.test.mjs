@@ -2116,7 +2116,7 @@ test('50. Bilingual copy, localization & single-metric chart clarity lint gate (
 
   for (const [k, pair] of Object.entries({ ...STATIC_TEXT_MAP, ...LOADING_PLACEHOLDER_MAP })) {
     const [zh, en] = pair;
-    if (k !== 'langBtn') assert.ok(!/[\u3400-\u9fff]/.test(en), `EN static key ${k} leaked CJK: ${en}`);
+    if (k !== 'langBtn' && k !== 'railLangTxt') assert.ok(!/[\u3400-\u9fff]/.test(en), `EN static key ${k} leaked CJK: ${en}`);
     assert.ok(!BANNED_ZH.test(zh), `ZH static key ${k} contains banned wording/punctuation: ${zh}`);
     assert.ok(!BANNED_EN.test(en), `EN static key ${k} contains banned jargon: ${en}`);
     assert.ok(!SCORE_TILDE.test(zh) && !SCORE_TILDE.test(en), `Static key ${k} uses banned ~score prefix`);
@@ -4169,5 +4169,128 @@ test('76. Direction 3 Car/Cabin Standby Aurora HUD: 3-tier alert sensitivity, pr
   const swVer76 = Number((swSrc.match(/aurora-radar-shell-v(\d+)/) || [])[1] || 0);
   assert.ok(swVer76 >= 72, `sw.js CACHE_NAME must be >= aurora-radar-shell-v72, got v${swVer76}`);
 });
+
+test('77. v74 Apple 1P Multi-Orientation Observatory, Zero Undefined CSS Vars, Scoped @media & EN Zero-Em-Dash Contracts', async () => {
+  const { STATIC_TEXT_MAP, SKY_CAMS } = await import('../src/i18n.js');
+  const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'src/app.js'), 'utf8');
+
+  // Brace-balanced @media extractor so responsive assertions are scoped to their exact media query
+  const extractMediaBlock = (queryRe) => {
+    const m = queryRe.exec(cssSrc);
+    if (!m) return '';
+    let i = m.index + m[0].length;
+    let depth = 1;
+    const start = i;
+    while (i < cssSrc.length && depth > 0) {
+      if (cssSrc[i] === '{') depth++;
+      else if (cssSrc[i] === '}') depth--;
+      i++;
+    }
+    return cssSrc.slice(start, i - 1);
+  };
+  const hasRuleIn = (src, selectorRe, propRe) => {
+    const m = src.match(new RegExp(`${selectorRe}\\s*\\{([^}]*)\\}`, 'g'));
+    return Boolean(m && m.some(block => new RegExp(propRe).test(block)));
+  };
+
+  // (a) Zero undefined CSS custom properties anywhere in styles.css
+  const definedVars = new Set([...cssSrc.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map(m => m[1]));
+  const usedVars = new Set([...cssSrc.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)].map(m => m[1]));
+  const missingVars = [...usedVars].filter(v => !definedVars.has(v));
+  assert.deepEqual(missingVars, [], `styles.css references undefined CSS variables: ${missingVars.join(', ')}`);
+
+  // (b) Header pill labels & macOS/iPadOS Sidebar DOM IDs stay aligned with STATIC_TEXT_MAP
+  const expectedBilingualIds = [
+    ['redBtnLbl', '紅光夜視', 'Red light'],
+    ['alertBtnLbl', '待機模式', 'Standby'],
+    ['trustBtnLbl', '設定', 'Settings'],
+    ['railSub', '極光即時觀測站', 'Live Aurora Observatory'],
+    ['railNavHomeTxt', '總覽', 'Overview'],
+    ['railNavDirTxt', '找晴空', 'Clear skies'],
+    ['railNavSatTxt', '觀測地圖', 'Sky & maps'],
+    ['railLocLbl', '觀測地點', 'Locations'],
+    ['railSearchTxt', '搜尋…', 'Search…'],
+    ['railRedTxt', '紅光夜視', 'Red light'],
+    ['railStandbyTxt', '待機模式', 'Standby'],
+    ['railLangTxt', 'English', '繁體中文'],
+    ['railTrustTxt', '說明', 'Info'],
+    ['railMoreTxt', '更多地點與我的行程…', 'All 18 hubs & my trip…'],
+    ['hdrShareCardTxt', '存成預報圖卡', 'Forecast card'],
+    ['hdrShareLinkTxt', '分享連結', 'Share link']
+  ];
+  for (const [id, zh, en] of expectedBilingualIds) {
+    assert.ok(htmlSrc.includes(`id="${id}"`), `index.html missing #${id}`);
+    assert.deepEqual(STATIC_TEXT_MAP[id], [zh, en], `STATIC_TEXT_MAP.${id} drift`);
+  }
+  for (const reqId of ['desktopRail', 'railCities', 'railUnitBtn', 'railMoreBtn', 'hdrRefBtn', 'windyCard', 'ovationCard']) {
+    assert.ok(htmlSrc.includes(`id="${reqId}"`), `index.html missing #${reqId}`);
+  }
+  assert.ok(!htmlSrc.includes('style="height: 330px;"'), '#windyWrap height must live in CSS, not inline style');
+  assert.ok(!appSrc.includes('role="listitem"'), '#railCities buttons must preserve native button role (no role="listitem" override)');
+  assert.ok(appSrc.includes('el.inert = modalOpen'), 'Modal/Standby open state must lock background landmarks with inert');
+  assert.ok(appSrc.includes("document.body.classList.contains('standby-open')") && appSrc.includes('.standby-hud, .desk-rail'),
+    'Pull-to-refresh must not trigger inside Standby HUD or sidebar');
+  assert.ok(appSrc.includes("satView.classList.toggle('no-skycam'"), 'Tab 3 layout must use explicit .has-skycam/.no-skycam classes');
+  assert.ok(cssSrc.includes('#trustSheet.ctx-explain .sheet-quick-actions { display: none; }'),
+    '#trustSheet must hide duplicate quick-action wall in contextual explain mode');
+  assert.ok(cssSrc.includes('width: calc(100% + var(--card-px) * 2)'),
+    '.sw-toggle-btn must use tokenized --card-px/--card-py/--card-r so it never overflows tight cards');
+
+  // (c) Scoped @media responsive architecture contracts (exact media blocks verified!)
+  const tabletBlock = extractMediaBlock(/@media\s*\(min-width:\s*720px\)\s*\{/);
+  const desktopBlock = extractMediaBlock(/@media\s*\(min-width:\s*1024px\)\s*and\s*\(orientation:\s*landscape\),\s*\(min-width:\s*1180px\)\s*\{/);
+  const ipadCompactBlock = extractMediaBlock(/@media\s*\(min-width:\s*1024px\)\s*and\s*\(max-height:\s*790px\)\s*\{/);
+  const ipadTouchBlock = extractMediaBlock(/@media\s*\(min-width:\s*1024px\)\s*and\s*\(any-pointer:\s*coarse\)\s*\{/);
+  const phoneLandBlock = extractMediaBlock(/@media\s*\(orientation:\s*landscape\)\s*and\s*\(max-height:\s*500px\)\s*and\s*\(min-width:\s*568px\)\s*and\s*\(max-width:\s*1023px\)\s*\{/);
+
+  assert.ok(tabletBlock.length > 200 && tabletBlock.includes('border-right: none;'), 'Tablet (>=720px) block must reset .f-box border-right hairline');
+  assert.ok(desktopBlock.length > 500, 'Desktop & iPad Landscape @media block missing');
+  assert.ok(ipadCompactBlock.length > 100, 'iPad Mini/Air compact-height (max-height: 790px) @media block missing');
+  assert.ok(ipadTouchBlock.length > 100, 'iPad Landscape any-pointer: coarse touch-target @media block missing');
+  assert.ok(phoneLandBlock.length > 500, 'iPhone Landscape cockpit @media block missing');
+
+  assert.ok(hasRuleIn(cssSrc, ':where\\([^)]+\\):focus-visible', 'outline:'), 'Global Apple 1P :focus-visible ring required');
+  assert.ok(hasRuleIn(tabletBlock, '\\.sky-hero', 'display:\\s*grid'), 'Tablet block must define Panoramic .sky-hero');
+  assert.ok(hasRuleIn(tabletBlock, '\\.sheet-handle', 'display:\\s*none'), 'Tablet/Desktop centered modals must hide mobile .sheet-handle');
+  assert.ok(hasRuleIn(desktopBlock, '\\.desk-rail', 'display:\\s*flex') && hasRuleIn(desktopBlock, '\\.desk-rail', 'backdrop-filter:'),
+    'Desktop/iPad Landscape must activate vibrancy .desk-rail');
+  assert.ok(hasRuleIn(desktopBlock, '\\.bottom-nav', 'display:\\s*none'), 'Desktop/iPad Landscape must hide .bottom-nav');
+  assert.ok(hasRuleIn(desktopBlock, '\\.hdr-tools', 'display:\\s*none'), 'Desktop/iPad Landscape must hide duplicate .hdr-tools');
+  assert.ok(hasRuleIn(desktopBlock, '\\.hdr-desk-actions', 'display:\\s*flex'), 'Desktop/iPad Landscape must show .hdr-desk-actions');
+  assert.ok(hasRuleIn(desktopBlock, 'body::after', 'display:\\s*none'), 'Desktop/iPad Landscape must disable mobile bottom scrim');
+  assert.ok(hasRuleIn(desktopBlock, '\\.rail-util-btn\\.alert-on', 'var\\(--green-bg\\)'), 'Sidebar Standby button must show active green state');
+  assert.ok(hasRuleIn(desktopBlock, '#v-sat\\.view\\.on\\.no-skycam\\s*>\\s*#windyCard', 'grid-column:\\s*1'), 'Tab 3 desktop must use explicit .no-skycam class');
+  assert.ok(hasRuleIn(ipadTouchBlock, '\\.rail-nav-btn', 'min-height:\\s*44px') && hasRuleIn(ipadTouchBlock, '\\.hdr-act-btn', 'min-height:\\s*44px'),
+    'iPad any-pointer:coarse must enforce >=44px touch targets on sidebar and header');
+  assert.ok(hasRuleIn(phoneLandBlock, '\\.nav-btn', 'flex-direction:\\s*row'), 'iPhone Landscape must use compact horizontal pill nav');
+  assert.ok(hasRuleIn(phoneLandBlock, '\\.sb-tool-btn::after', 'inset:') && hasRuleIn(phoneLandBlock, '\\.sb-sens-btn::after,\\s*\\.sb-act-btn::after', 'inset:'),
+    'iPhone Landscape Standby HUD controls must expand hit area to >=44px for gloves without overlapping Stop');
+  assert.ok(!cssSrc.includes('outlook-note'), 'Dead typo selector .outlook-note must stay replaced by .od-note');
+  assert.ok(!cssSrc.includes(':has(> #skyCamCard'), 'Brittle inline-style :has([style*="none"]) Tab 3 selector must stay replaced by classes');
+
+  // (d) Repository-wide EN zero-em-dash lint across STATIC_TEXT_MAP, SKY_CAMS, and all EN ternaries in src/app.js
+  for (const [k, pair] of Object.entries(STATIC_TEXT_MAP)) {
+    if (Array.isArray(pair) && typeof pair[1] === 'string') {
+      assert.ok(!pair[1].includes('—'), `STATIC_TEXT_MAP.${k} EN must not contain em-dash "—": "${pair[1]}"`);
+    }
+  }
+  for (const [k, cam] of Object.entries(SKY_CAMS)) {
+    if (typeof cam?.capEn === 'string') {
+      assert.ok(!cam.capEn.includes('—'), `SKY_CAMS.${k}.capEn must not contain em-dash "—": "${cam.capEn}"`);
+    }
+  }
+  const appLines = appSrc.split('\n');
+  for (let i = 0; i < appLines.length; i++) {
+    const ln = appLines[i];
+    if (!ln.includes('—') || ln.trim().startsWith('*') || ln.trim().startsWith('//')) continue;
+    // Flag any non-CJK line containing an em-dash (Chinese UI copy may use — where appropriate; English prose must not)
+    if (!/[\u4e00-\u9fff]/.test(ln)) {
+      assert.fail(`src/app.js:${i + 1} EN string must not contain em-dash "—": ${ln.trim()}`);
+    }
+  }
+});
+
 
 
