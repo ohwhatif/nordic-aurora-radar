@@ -436,6 +436,12 @@ html { font-size: ${rootPx}px !important; }
           issues.push('ABOVE_THE_FOLD_CUT: chart bottom=' + chartRect.bottom.toFixed(1) + ' > bottomNav top=' + navRect.top.toFixed(1));
         }
       }
+      if (vw >= 1024) {
+        const heroRect = document.querySelector('.sky-hero').getBoundingClientRect();
+        if (waveRect.left < heroRect.right - 2) {
+          issues.push('DESKTOP_NOT_2COL: waveLeft=' + waveRect.left.toFixed(1) + ' heroRight=' + heroRect.right.toFixed(1));
+        }
+      }
 
       const payload = {
         rootPx, vw, vh, effEm: +effEm.toFixed(2),
@@ -475,7 +481,9 @@ const cases = [
   { id: 'f28_390', label: '28px iOS AX3 Stress (390px)', rootPx: 28, width: 390, height: 2200 },
   { id: 'f17_390_cloudy', label: '17px Cloudy + 48px CTA', rootPx: 17, width: 390, height: 1340, mode: 'cloudy' },
   { id: 'f17_390_red', label: '17px Red-Mode AA Full', rootPx: 17, width: 390, height: 1265, redMode: true },
-  { id: 'f17_390_en', label: '17px EN Full', rootPx: 17, width: 390, height: 1280, lang: 'en' }
+  { id: 'f17_390_en', label: '17px EN Full', rootPx: 17, width: 390, height: 1280, lang: 'en' },
+  { id: 'tablet_768', label: 'iPad Portrait (768×1024)', rootPx: 17, width: 768, height: 1024 },
+  { id: 'desktop_1280', label: 'Desktop 2-Col (1280×800)', rootPx: 16, width: 1280, height: 800 }
 ];
 
 for (const c of cases) {
@@ -595,6 +603,32 @@ execFileSync(chrome, [
   '--window-size=1700,1460', '--force-device-scale-factor=1',
   `--screenshot=${path.join(OUT, 'v34_visual_states.png')}`,
   `file://${path.join(OUT, 'v34_visual_states.html')}`
+], { stdio: 'pipe' });
+
+// Render Sheet 4: Tablet (768x1024) & Desktop 2-Column Observatory (1280x800)
+const wideIds = ['tablet_768', 'desktop_1280'];
+const wideHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>
+  body { margin: 0; padding: 28px; background: #040812; color: #f4f7fc; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
+  h1 { margin: 0 0 20px; font-size: 26px; font-weight: 700; }
+  .grid { display: flex; gap: 26px; align-items: flex-start; }
+  .col { flex-shrink: 0; }
+  .lbl { font-size: 16px; font-weight: 600; margin-bottom: 10px; color: #58dba4; }
+  iframe { border: 1.5px solid rgba(255,255,255,0.2); border-radius: 18px; display: block; background: #08101c; }
+</style></head><body>
+  <h1>v73 Responsive Tablet (768×1024) &amp; Desktop 2-Col (1280×800) QA</h1>
+  <div class="grid">
+    ${wideIds.map(id => {
+      const c = cases.find(x => x.id === id);
+      return `<div class="col"><div class="lbl">${c.label}</div><iframe src="file://${path.join(OUT, `qa_${id}.html`)}" width="${c.width}" height="${c.height}"></iframe></div>`;
+    }).join('')}
+  </div>
+</body></html>`;
+fs.writeFileSync(path.join(OUT, 'v73_tablet_desktop.html'), wideHtml);
+execFileSync(chrome, [
+  '--headless=new', '--no-sandbox', '--disable-gpu', '--allow-file-access-from-files',
+  '--window-size=2160,1160', '--force-device-scale-factor=1',
+  `--screenshot=${path.join(OUT, 'v73_tablet_desktop.png')}`,
+  `file://${path.join(OUT, 'v73_tablet_desktop.html')}`
 ], { stdio: 'pipe' });
 
 console.log(`\nTotal UI QA issues across ${cases.length} cases: ${totalIssues}`);

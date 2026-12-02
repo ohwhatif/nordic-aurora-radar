@@ -1594,3 +1594,102 @@ body.a11y-xlarge .sb-act-row { grid-template-columns: 1fr; }
   .standby-inner { transition: none !important; }
 }
 
+/* ====== Responsive Tablet (>=768px) & Desktop (>=1024px) Pure-CSS Enhancement ====== */
+@media (min-width: 768px) {
+  .wrap { max-width: 760px; padding: 0 22px 24px; }
+  .sky-backdrop { height: 260px; }
+  #windyWrap { height: 400px !important; }
+
+  /* Centered modal dialog feel for City Picker & Trust Sheet on tablet/desktop */
+  .sheet-backdrop { align-items: center; padding: 24px; }
+  .sheet-panel {
+    max-width: 660px;
+    max-height: min(84dvh, 780px);
+    border-radius: 22px;
+    border-bottom: 0.5px solid var(--border-strong);
+    transform: translate3d(0, 14px, 0) scale(0.985);
+    box-shadow: 0 20px 56px var(--backdrop);
+  }
+  .sheet-backdrop.open .sheet-panel { transform: translate3d(0, 0, 0) scale(1); }
+
+  /* Tablet Standby HUD spacing */
+  .standby-inner { max-width: min(960px, 100%); gap: 16px; }
+  .sb-tile { padding: 18px 16px; border-radius: 18px; }
+  .sb-tile-val { font-size: clamp(1.9rem, 4vw, 2.75rem); }
+  .sb-act-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+}
+
+@media (min-width: 820px) {
+  /* Wide Tablet / iPad Landscape / Desktop 4-Column Standby HUD Kiosk */
+  .standby-inner { max-width: min(1120px, 100%); justify-content: center; gap: 20px; }
+  .sb-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .sb-tile-val { font-size: clamp(1.85rem, 3.3vw, 2.85rem); }
+}
+
+@media (min-width: 960px) {
+  .wrap { max-width: min(1080px, calc(100vw - 48px)); padding: 0 24px 28px; }
+
+  /* Tab 2 (360° Clear-Sky Radar): sticky radar left + corridor list right */
+  #v-dir.view.on > .card {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    column-gap: 20px;
+    row-gap: 10px;
+    align-items: start;
+  }
+  #v-dir.view.on > .card > h2,
+  #v-dir.view.on > .card > #compassSummary,
+  #v-dir.view.on > .card > .road-links { grid-column: 1 / -1; }
+  #v-dir.view.on > .card > .radar-wrap { grid-column: 1; position: sticky; top: 82px; margin: 0; }
+  #v-dir.view.on > .card > .radar-wrap .radar-svg { max-width: 320px; }
+  #v-dir.view.on > .card > #compassBox { grid-column: 2; margin-top: 0 !important; }
+
+  /* Tab 3 (Sky & Maps): 2-column side-by-side Live Sky Cam + Windy, centered OVATION below when all 3 visible */
+  #v-sat.view.on {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  #v-sat.view.on > .card { margin-bottom: 0; }
+  #v-sat.view.on:has(> #skyCamCard:not([style*="none"])) > .card:last-child {
+    grid-column: 1 / -1;
+    max-width: 680px;
+    width: 100%;
+    justify-self: center;
+  }
+  #windyWrap { height: 430px !important; }
+}
+
+@media (min-width: 1024px) {
+  /* Tab 1 (Overview): balanced 2-column observatory dashboard (Hero + Solar Wind left, 24h Trend + 3-Night right) */
+  main.view.on {
+    display: grid;
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
+    column-gap: 18px;
+    row-gap: 14px;
+    align-items: start;
+  }
+  main.view.on > .sky-hero { grid-column: 1; grid-row: 1; margin-bottom: 0; }
+  main.view.on > #solarWindCard { grid-column: 1; grid-row: 2; margin-bottom: 0; }
+  main.view.on > #waveCard { grid-column: 2; grid-row: 1; margin-bottom: 0; }
+  main.view.on > #outlookCard { grid-column: 2; grid-row: 2; margin-bottom: 0; }
+  main.view.on > .home-share-row {
+    grid-column: 1 / -1; max-width: 440px; width: 100%; margin: 2px auto 0;
+  }
+  main.view.on > .seo-foot,
+  main.view.on > noscript { grid-column: 1 / -1; }
+}
+
+@media (hover: hover) {
+  .icon-btn:hover,
+  .nav-btn:hover,
+  .chip:hover,
+  .step-btn:hover,
+  .sb-tool-btn:hover,
+  .sb-sens-btn:hover,
+  .sb-act-btn:hover { border-color: var(--border-strong); color: var(--text); }
+  .hero-score-btn.index-pill:hover { filter: brightness(1.08); }
+  .sheet-handle { opacity: 0.45; }
+}
+
