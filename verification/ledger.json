@@ -3,271 +3,271 @@
     {
       "icao": "ENTC",
       "leadH": 3,
-      "issuedMs": 1796310204265,
-      "validMs": 1796320800000,
-      "effCloud": 62,
-      "rawTotal": 60,
-      "persistCloud": 86,
+      "issuedMs": 1796390792659,
+      "validMs": 1796400000000,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "persistCloud": 89,
       "model": "met_meps"
     },
     {
       "icao": "ENTC",
       "leadH": 6,
-      "issuedMs": 1796310204265,
-      "validMs": 1796331600000,
-      "effCloud": 87,
-      "rawTotal": 91,
-      "persistCloud": 86,
+      "issuedMs": 1796390792659,
+      "validMs": 1796410800000,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "persistCloud": 89,
       "model": "met_meps"
     },
     {
       "icao": "ENTC",
       "leadH": 12,
-      "issuedMs": 1796310204265,
-      "validMs": 1796353200000,
+      "issuedMs": 1796390792659,
+      "validMs": 1796432400000,
       "effCloud": 100,
       "rawTotal": 100,
-      "persistCloud": 86,
+      "persistCloud": 89,
       "model": "met_meps"
     },
     {
       "icao": "ENAT",
       "leadH": 3,
-      "issuedMs": 1796310204265,
-      "validMs": 1796320800000,
-      "effCloud": 86,
-      "rawTotal": 87,
-      "persistCloud": 44,
-      "model": "met_meps"
-    },
-    {
-      "icao": "ENAT",
-      "leadH": 6,
-      "issuedMs": 1796310204265,
-      "validMs": 1796331600000,
-      "effCloud": 14,
-      "rawTotal": 15,
-      "persistCloud": 44,
-      "model": "met_meps"
-    },
-    {
-      "icao": "ENAT",
-      "leadH": 12,
-      "issuedMs": 1796310204265,
-      "validMs": 1796353200000,
-      "effCloud": 100,
-      "rawTotal": 100,
-      "persistCloud": 44,
-      "model": "met_meps"
-    },
-    {
-      "icao": "ESNQ",
-      "leadH": 3,
-      "issuedMs": 1796310204265,
-      "validMs": 1796320800000,
-      "effCloud": 75,
-      "rawTotal": 77,
-      "persistCloud": 0,
-      "model": "met_meps"
-    },
-    {
-      "icao": "ESNQ",
-      "leadH": 6,
-      "issuedMs": 1796310204265,
-      "validMs": 1796331600000,
-      "effCloud": 6,
-      "rawTotal": 6,
-      "persistCloud": 0,
-      "model": "met_meps"
-    },
-    {
-      "icao": "ESNQ",
-      "leadH": 12,
-      "issuedMs": 1796310204265,
-      "validMs": 1796353200000,
-      "effCloud": 100,
-      "rawTotal": 100,
-      "persistCloud": 0,
-      "model": "met_meps"
-    },
-    {
-      "icao": "EFRO",
-      "leadH": 3,
-      "issuedMs": 1796310204265,
-      "validMs": 1796320800000,
-      "effCloud": 5,
-      "rawTotal": 5,
-      "persistCloud": 75,
-      "model": "met_meps"
-    },
-    {
-      "icao": "EFRO",
-      "leadH": 6,
-      "issuedMs": 1796310204265,
-      "validMs": 1796331600000,
-      "effCloud": 0,
-      "rawTotal": 0,
-      "persistCloud": 75,
-      "model": "met_meps"
-    },
-    {
-      "icao": "EFRO",
-      "leadH": 12,
-      "issuedMs": 1796310204265,
-      "validMs": 1796353200000,
-      "effCloud": 0,
-      "rawTotal": 0,
-      "persistCloud": 75,
-      "model": "met_meps"
-    },
-    {
-      "icao": "BIRK",
-      "leadH": 3,
-      "issuedMs": 1796310204265,
-      "validMs": 1796320800000,
-      "effCloud": 57,
-      "rawTotal": 57,
-      "persistCloud": 86,
-      "model": "om_dual_icon"
-    },
-    {
-      "icao": "BIRK",
-      "leadH": 6,
-      "issuedMs": 1796310204265,
-      "validMs": 1796331600000,
-      "effCloud": 24,
-      "rawTotal": 24,
-      "persistCloud": 86,
-      "model": "om_dual_icon"
-    },
-    {
-      "icao": "BIRK",
-      "leadH": 12,
-      "issuedMs": 1796310204265,
-      "validMs": 1796353200000,
-      "effCloud": 75,
-      "rawTotal": 75,
-      "persistCloud": 86,
-      "model": "om_dual_icon"
-    },
-    {
-      "icao": "PAFA",
-      "leadH": 3,
-      "issuedMs": 1796310204265,
-      "validMs": 1796320800000,
-      "effCloud": 42,
-      "rawTotal": 75,
-      "persistCloud": 0,
-      "model": "om_dual_ecmwf"
-    },
-    {
-      "icao": "PAFA",
-      "leadH": 6,
-      "issuedMs": 1796310204265,
-      "validMs": 1796331600000,
-      "effCloud": 71,
-      "rawTotal": 92,
-      "persistCloud": 0,
-      "model": "om_dual_ecmwf"
-    },
-    {
-      "icao": "PAFA",
-      "leadH": 12,
-      "issuedMs": 1796310204265,
-      "validMs": 1796353200000,
-      "effCloud": 65,
-      "rawTotal": 74,
-      "persistCloud": 0,
-      "model": "om_dual_ecmwf"
-    },
-    {
-      "icao": "CYZF",
-      "leadH": 3,
-      "issuedMs": 1796310204265,
-      "validMs": 1796320800000,
+      "issuedMs": 1796390792659,
+      "validMs": 1796400000000,
       "effCloud": 97,
-      "rawTotal": 98,
-      "persistCloud": 100,
-      "model": "om_dual_ecmwf"
+      "rawTotal": 99,
+      "persistCloud": 80,
+      "model": "met_meps"
     },
     {
-      "icao": "CYZF",
+      "icao": "ENAT",
       "leadH": 6,
-      "issuedMs": 1796310204265,
-      "validMs": 1796331600000,
-      "effCloud": 92,
-      "rawTotal": 93,
-      "persistCloud": 100,
-      "model": "om_dual_ecmwf"
-    },
-    {
-      "icao": "CYZF",
-      "leadH": 12,
-      "issuedMs": 1796310204265,
-      "validMs": 1796353200000,
-      "effCloud": 71,
-      "rawTotal": 71,
-      "persistCloud": 100,
-      "model": "om_dual_ecmwf"
-    },
-    {
-      "icao": "NZQN",
-      "leadH": 3,
-      "issuedMs": 1796310204265,
-      "validMs": 1796320800000,
-      "effCloud": 92,
+      "issuedMs": 1796390792659,
+      "validMs": 1796410800000,
+      "effCloud": 97,
       "rawTotal": 95,
-      "persistCloud": 75,
-      "model": "om_dual_ecmwf"
+      "persistCloud": 80,
+      "model": "met_meps"
     },
     {
-      "icao": "NZQN",
-      "leadH": 6,
-      "issuedMs": 1796310204265,
-      "validMs": 1796331600000,
+      "icao": "ENAT",
+      "leadH": 12,
+      "issuedMs": 1796390792659,
+      "validMs": 1796432400000,
       "effCloud": 95,
-      "rawTotal": 95,
-      "persistCloud": 75,
+      "rawTotal": 94,
+      "persistCloud": 80,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ESNQ",
+      "leadH": 3,
+      "issuedMs": 1796390792659,
+      "validMs": 1796400000000,
+      "effCloud": 67,
+      "rawTotal": 98,
+      "persistCloud": 0,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ESNQ",
+      "leadH": 6,
+      "issuedMs": 1796390792659,
+      "validMs": 1796410800000,
+      "effCloud": 7,
+      "rawTotal": 10,
+      "persistCloud": 0,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ESNQ",
+      "leadH": 12,
+      "issuedMs": 1796390792659,
+      "validMs": 1796432400000,
+      "effCloud": 27,
+      "rawTotal": 86,
+      "persistCloud": 0,
+      "model": "met_meps"
+    },
+    {
+      "icao": "EFRO",
+      "leadH": 3,
+      "issuedMs": 1796390792659,
+      "validMs": 1796400000000,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "persistCloud": 100,
+      "model": "met_meps"
+    },
+    {
+      "icao": "EFRO",
+      "leadH": 6,
+      "issuedMs": 1796390792659,
+      "validMs": 1796410800000,
+      "effCloud": 94,
+      "rawTotal": 97,
+      "persistCloud": 100,
+      "model": "met_meps"
+    },
+    {
+      "icao": "EFRO",
+      "leadH": 12,
+      "issuedMs": 1796390792659,
+      "validMs": 1796432400000,
+      "effCloud": 69,
+      "rawTotal": 82,
+      "persistCloud": 100,
+      "model": "met_meps"
+    },
+    {
+      "icao": "BIRK",
+      "leadH": 3,
+      "issuedMs": 1796390792659,
+      "validMs": 1796400000000,
+      "effCloud": 52,
+      "rawTotal": 61,
+      "persistCloud": 95,
+      "model": "om_dual_icon"
+    },
+    {
+      "icao": "BIRK",
+      "leadH": 6,
+      "issuedMs": 1796390792659,
+      "validMs": 1796410800000,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "persistCloud": 95,
+      "model": "om_dual_icon"
+    },
+    {
+      "icao": "BIRK",
+      "leadH": 12,
+      "issuedMs": 1796390792659,
+      "validMs": 1796432400000,
+      "effCloud": 82,
+      "rawTotal": 81,
+      "persistCloud": 95,
+      "model": "om_dual_icon"
+    },
+    {
+      "icao": "PAFA",
+      "leadH": 3,
+      "issuedMs": 1796390792659,
+      "validMs": 1796400000000,
+      "effCloud": 76,
+      "rawTotal": 92,
+      "persistCloud": 94,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "PAFA",
+      "leadH": 6,
+      "issuedMs": 1796390792659,
+      "validMs": 1796410800000,
+      "effCloud": 97,
+      "rawTotal": 99,
+      "persistCloud": 94,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "PAFA",
+      "leadH": 12,
+      "issuedMs": 1796390792659,
+      "validMs": 1796432400000,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "persistCloud": 94,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "CYZF",
+      "leadH": 3,
+      "issuedMs": 1796390792659,
+      "validMs": 1796400000000,
+      "effCloud": 97,
+      "rawTotal": 99,
+      "persistCloud": 100,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "CYZF",
+      "leadH": 6,
+      "issuedMs": 1796390792659,
+      "validMs": 1796410800000,
+      "effCloud": 97,
+      "rawTotal": 100,
+      "persistCloud": 100,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "CYZF",
+      "leadH": 12,
+      "issuedMs": 1796390792659,
+      "validMs": 1796432400000,
+      "effCloud": 7,
+      "rawTotal": 8,
+      "persistCloud": 100,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "NZQN",
+      "leadH": 3,
+      "issuedMs": 1796390792659,
+      "validMs": 1796400000000,
+      "effCloud": 51,
+      "rawTotal": 68,
+      "persistCloud": 44,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "NZQN",
+      "leadH": 6,
+      "issuedMs": 1796390792659,
+      "validMs": 1796410800000,
+      "effCloud": 38,
+      "rawTotal": 63,
+      "persistCloud": 44,
       "model": "om_dual_ecmwf"
     },
     {
       "icao": "NZQN",
       "leadH": 12,
-      "issuedMs": 1796310204265,
-      "validMs": 1796353200000,
-      "effCloud": 71,
-      "rawTotal": 89,
-      "persistCloud": 75,
+      "issuedMs": 1796390792659,
+      "validMs": 1796432400000,
+      "effCloud": 58,
+      "rawTotal": 52,
+      "persistCloud": 44,
       "model": "om_dual_ecmwf"
     },
     {
       "icao": "YMHB",
       "leadH": 3,
-      "issuedMs": 1796310204265,
-      "validMs": 1796320800000,
-      "effCloud": 10,
-      "rawTotal": 10,
-      "persistCloud": 44,
+      "issuedMs": 1796390792659,
+      "validMs": 1796400000000,
+      "effCloud": 96,
+      "rawTotal": 95,
+      "persistCloud": 94,
       "model": "om_dual_ecmwf"
     },
     {
       "icao": "YMHB",
       "leadH": 6,
-      "issuedMs": 1796310204265,
-      "validMs": 1796331600000,
-      "effCloud": 42,
-      "rawTotal": 42,
-      "persistCloud": 44,
+      "issuedMs": 1796390792659,
+      "validMs": 1796410800000,
+      "effCloud": 67,
+      "rawTotal": 67,
+      "persistCloud": 94,
       "model": "om_dual_ecmwf"
     },
     {
       "icao": "YMHB",
       "leadH": 12,
-      "issuedMs": 1796310204265,
-      "validMs": 1796353200000,
-      "effCloud": 42,
-      "rawTotal": 37,
-      "persistCloud": 44,
+      "issuedMs": 1796390792659,
+      "validMs": 1796432400000,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "persistCloud": 94,
       "model": "om_dual_ecmwf"
     }
   ],
@@ -1126,6 +1126,276 @@
       "rawTotal": 100,
       "persistCloud": 100,
       "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "ENTC",
+      "leadH": 3,
+      "validMs": 1796320800000,
+      "obsCloud": 80,
+      "effCloud": 62,
+      "rawTotal": 60,
+      "persistCloud": 86,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ENTC",
+      "leadH": 6,
+      "validMs": 1796331600000,
+      "obsCloud": 86,
+      "effCloud": 87,
+      "rawTotal": 91,
+      "persistCloud": 86,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ENTC",
+      "leadH": 12,
+      "validMs": 1796353200000,
+      "obsCloud": 100,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "persistCloud": 86,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ENAT",
+      "leadH": 3,
+      "validMs": 1796320800000,
+      "obsCloud": 0,
+      "effCloud": 86,
+      "rawTotal": 87,
+      "persistCloud": 44,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ENAT",
+      "leadH": 6,
+      "validMs": 1796331600000,
+      "obsCloud": 0,
+      "effCloud": 14,
+      "rawTotal": 15,
+      "persistCloud": 44,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ENAT",
+      "leadH": 12,
+      "validMs": 1796353200000,
+      "obsCloud": 0,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "persistCloud": 44,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ESNQ",
+      "leadH": 3,
+      "validMs": 1796320800000,
+      "obsCloud": 0,
+      "effCloud": 75,
+      "rawTotal": 77,
+      "persistCloud": 0,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ESNQ",
+      "leadH": 6,
+      "validMs": 1796331600000,
+      "obsCloud": 0,
+      "effCloud": 6,
+      "rawTotal": 6,
+      "persistCloud": 0,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ESNQ",
+      "leadH": 12,
+      "validMs": 1796353200000,
+      "obsCloud": 100,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "persistCloud": 0,
+      "model": "met_meps"
+    },
+    {
+      "icao": "EFRO",
+      "leadH": 3,
+      "validMs": 1796320800000,
+      "obsCloud": 0,
+      "effCloud": 5,
+      "rawTotal": 5,
+      "persistCloud": 75,
+      "model": "met_meps"
+    },
+    {
+      "icao": "EFRO",
+      "leadH": 6,
+      "validMs": 1796331600000,
+      "obsCloud": 0,
+      "effCloud": 0,
+      "rawTotal": 0,
+      "persistCloud": 75,
+      "model": "met_meps"
+    },
+    {
+      "icao": "EFRO",
+      "leadH": 12,
+      "validMs": 1796353200000,
+      "obsCloud": 0,
+      "effCloud": 0,
+      "rawTotal": 0,
+      "persistCloud": 75,
+      "model": "met_meps"
+    },
+    {
+      "icao": "BIRK",
+      "leadH": 3,
+      "validMs": 1796320800000,
+      "obsCloud": 86,
+      "effCloud": 57,
+      "rawTotal": 57,
+      "persistCloud": 86,
+      "model": "om_dual_icon"
+    },
+    {
+      "icao": "BIRK",
+      "leadH": 6,
+      "validMs": 1796331600000,
+      "obsCloud": 44,
+      "effCloud": 24,
+      "rawTotal": 24,
+      "persistCloud": 86,
+      "model": "om_dual_icon"
+    },
+    {
+      "icao": "BIRK",
+      "leadH": 12,
+      "validMs": 1796353200000,
+      "obsCloud": 89,
+      "effCloud": 75,
+      "rawTotal": 75,
+      "persistCloud": 86,
+      "model": "om_dual_icon"
+    },
+    {
+      "icao": "PAFA",
+      "leadH": 3,
+      "validMs": 1796320800000,
+      "obsCloud": 57,
+      "effCloud": 42,
+      "rawTotal": 75,
+      "persistCloud": 0,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "PAFA",
+      "leadH": 6,
+      "validMs": 1796331600000,
+      "obsCloud": 89,
+      "effCloud": 71,
+      "rawTotal": 92,
+      "persistCloud": 0,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "PAFA",
+      "leadH": 12,
+      "validMs": 1796353200000,
+      "obsCloud": 57,
+      "effCloud": 65,
+      "rawTotal": 74,
+      "persistCloud": 0,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "CYZF",
+      "leadH": 3,
+      "validMs": 1796320800000,
+      "obsCloud": 100,
+      "effCloud": 97,
+      "rawTotal": 98,
+      "persistCloud": 100,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "CYZF",
+      "leadH": 6,
+      "validMs": 1796331600000,
+      "obsCloud": 57,
+      "effCloud": 92,
+      "rawTotal": 93,
+      "persistCloud": 100,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "CYZF",
+      "leadH": 12,
+      "validMs": 1796353200000,
+      "obsCloud": 100,
+      "effCloud": 71,
+      "rawTotal": 71,
+      "persistCloud": 100,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "NZQN",
+      "leadH": 3,
+      "validMs": 1796320800000,
+      "obsCloud": 95,
+      "effCloud": 92,
+      "rawTotal": 95,
+      "persistCloud": 75,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "NZQN",
+      "leadH": 6,
+      "validMs": 1796331600000,
+      "obsCloud": 75,
+      "effCloud": 95,
+      "rawTotal": 95,
+      "persistCloud": 75,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "NZQN",
+      "leadH": 12,
+      "validMs": 1796353200000,
+      "obsCloud": 75,
+      "effCloud": 71,
+      "rawTotal": 89,
+      "persistCloud": 75,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "YMHB",
+      "leadH": 3,
+      "validMs": 1796320800000,
+      "obsCloud": 75,
+      "effCloud": 10,
+      "rawTotal": 10,
+      "persistCloud": 44,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "YMHB",
+      "leadH": 6,
+      "validMs": 1796331600000,
+      "obsCloud": 19,
+      "effCloud": 42,
+      "rawTotal": 42,
+      "persistCloud": 44,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "YMHB",
+      "leadH": 12,
+      "validMs": 1796353200000,
+      "obsCloud": 94,
+      "effCloud": 42,
+      "rawTotal": 37,
+      "persistCloud": 44,
+      "model": "om_dual_ecmwf"
     }
   ],
   "cloudZeroLead": [
@@ -1672,6 +1942,78 @@
       "obsCloud": 44,
       "effCloud": 39,
       "rawTotal": 39,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "ENTC",
+      "ts": 1796390400000,
+      "obsCloud": 89,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ENAT",
+      "ts": 1796390400000,
+      "obsCloud": 80,
+      "effCloud": 99,
+      "rawTotal": 100,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ESNQ",
+      "ts": 1796390400000,
+      "obsCloud": 0,
+      "effCloud": 36,
+      "rawTotal": 69,
+      "model": "met_meps"
+    },
+    {
+      "icao": "EFRO",
+      "ts": 1796390400000,
+      "obsCloud": 100,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "model": "met_meps"
+    },
+    {
+      "icao": "BIRK",
+      "ts": 1796389200000,
+      "obsCloud": 95,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "model": "om_dual_icon"
+    },
+    {
+      "icao": "PAFA",
+      "ts": 1796388780000,
+      "obsCloud": 94,
+      "effCloud": 20,
+      "rawTotal": 34,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "CYZF",
+      "ts": 1796389200000,
+      "obsCloud": 100,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "NZQN",
+      "ts": 1796389200000,
+      "obsCloud": 44,
+      "effCloud": 100,
+      "rawTotal": 100,
+      "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "YMHB",
+      "ts": 1796389200000,
+      "obsCloud": 94,
+      "effCloud": 55,
+      "rawTotal": 55,
       "model": "om_dual_ecmwf"
     }
   ],
@@ -3661,6 +4003,276 @@
       "ts": 1796308200000,
       "newell": 1371,
       "hp30": 1
+    },
+    {
+      "bin30": 997950,
+      "ts": 1796310000000,
+      "newell": 1460,
+      "hp30": 1.33
+    },
+    {
+      "bin30": 997951,
+      "ts": 1796311800000,
+      "newell": 3873,
+      "hp30": 1.67
+    },
+    {
+      "bin30": 997952,
+      "ts": 1796313600000,
+      "newell": 2345,
+      "hp30": 1.67
+    },
+    {
+      "bin30": 997953,
+      "ts": 1796315400000,
+      "newell": 2338,
+      "hp30": 1
+    },
+    {
+      "bin30": 997954,
+      "ts": 1796317200000,
+      "newell": 1813,
+      "hp30": 1.33
+    },
+    {
+      "bin30": 997955,
+      "ts": 1796319000000,
+      "newell": 1872,
+      "hp30": 1
+    },
+    {
+      "bin30": 997956,
+      "ts": 1796320800000,
+      "newell": 1491,
+      "hp30": 0.67
+    },
+    {
+      "bin30": 997957,
+      "ts": 1796322600000,
+      "newell": 571,
+      "hp30": 1.33
+    },
+    {
+      "bin30": 997958,
+      "ts": 1796324400000,
+      "newell": 865,
+      "hp30": 1
+    },
+    {
+      "bin30": 997959,
+      "ts": 1796326200000,
+      "newell": 1624,
+      "hp30": 0
+    },
+    {
+      "bin30": 997960,
+      "ts": 1796328000000,
+      "newell": 2041,
+      "hp30": 0
+    },
+    {
+      "bin30": 997961,
+      "ts": 1796329800000,
+      "newell": 2347,
+      "hp30": 0.33
+    },
+    {
+      "bin30": 997962,
+      "ts": 1796331600000,
+      "newell": 1476,
+      "hp30": 1
+    },
+    {
+      "bin30": 997963,
+      "ts": 1796333400000,
+      "newell": 1497,
+      "hp30": 0.33
+    },
+    {
+      "bin30": 997964,
+      "ts": 1796335200000,
+      "newell": 2175,
+      "hp30": 1.33
+    },
+    {
+      "bin30": 997965,
+      "ts": 1796337000000,
+      "newell": 3767,
+      "hp30": 1
+    },
+    {
+      "bin30": 997966,
+      "ts": 1796338800000,
+      "newell": 5318,
+      "hp30": 0.67
+    },
+    {
+      "bin30": 997967,
+      "ts": 1796340600000,
+      "newell": 3868,
+      "hp30": 1
+    },
+    {
+      "bin30": 997968,
+      "ts": 1796342400000,
+      "newell": 1033,
+      "hp30": 1.33
+    },
+    {
+      "bin30": 997969,
+      "ts": 1796344200000,
+      "newell": 138,
+      "hp30": 2.33
+    },
+    {
+      "bin30": 997970,
+      "ts": 1796346000000,
+      "newell": 292,
+      "hp30": 2.33
+    },
+    {
+      "bin30": 997971,
+      "ts": 1796347800000,
+      "newell": 240,
+      "hp30": 2.33
+    },
+    {
+      "bin30": 997972,
+      "ts": 1796349600000,
+      "newell": 2337,
+      "hp30": 2.33
+    },
+    {
+      "bin30": 997973,
+      "ts": 1796351400000,
+      "newell": 7960,
+      "hp30": 1.67
+    },
+    {
+      "bin30": 997974,
+      "ts": 1796353200000,
+      "newell": 8991,
+      "hp30": 2.33
+    },
+    {
+      "bin30": 997975,
+      "ts": 1796355000000,
+      "newell": 6786,
+      "hp30": 3
+    },
+    {
+      "bin30": 997976,
+      "ts": 1796356800000,
+      "newell": 8600,
+      "hp30": 3.33
+    },
+    {
+      "bin30": 997977,
+      "ts": 1796358600000,
+      "newell": 5159,
+      "hp30": 3.33
+    },
+    {
+      "bin30": 997978,
+      "ts": 1796360400000,
+      "newell": 695,
+      "hp30": 3.67
+    },
+    {
+      "bin30": 997979,
+      "ts": 1796362200000,
+      "newell": 1964,
+      "hp30": 3.67
+    },
+    {
+      "bin30": 997980,
+      "ts": 1796364000000,
+      "newell": 117,
+      "hp30": 3.33
+    },
+    {
+      "bin30": 997981,
+      "ts": 1796365800000,
+      "newell": 8182,
+      "hp30": 3
+    },
+    {
+      "bin30": 997982,
+      "ts": 1796367600000,
+      "newell": 9995,
+      "hp30": 3.33
+    },
+    {
+      "bin30": 997983,
+      "ts": 1796369400000,
+      "newell": 6154,
+      "hp30": 4
+    },
+    {
+      "bin30": 997984,
+      "ts": 1796371200000,
+      "newell": 4734,
+      "hp30": 3.33
+    },
+    {
+      "bin30": 997985,
+      "ts": 1796373000000,
+      "newell": 3735,
+      "hp30": 2.67
+    },
+    {
+      "bin30": 997986,
+      "ts": 1796374800000,
+      "newell": 5824,
+      "hp30": 3.33
+    },
+    {
+      "bin30": 997987,
+      "ts": 1796376600000,
+      "newell": 3379,
+      "hp30": 3
+    },
+    {
+      "bin30": 997988,
+      "ts": 1796378400000,
+      "newell": 1684,
+      "hp30": 3
+    },
+    {
+      "bin30": 997989,
+      "ts": 1796380200000,
+      "newell": 4822,
+      "hp30": 3
+    },
+    {
+      "bin30": 997990,
+      "ts": 1796382000000,
+      "newell": 693,
+      "hp30": 2
+    },
+    {
+      "bin30": 997991,
+      "ts": 1796383800000,
+      "newell": 2026,
+      "hp30": 2
+    },
+    {
+      "bin30": 997992,
+      "ts": 1796385600000,
+      "newell": 673,
+      "hp30": 2.33
+    },
+    {
+      "bin30": 997993,
+      "ts": 1796387400000,
+      "newell": 4110,
+      "hp30": 1.33
+    },
+    {
+      "bin30": 997994,
+      "ts": 1796389200000,
+      "newell": 1793,
+      "hp30": 1.33
     }
   ]
 }
