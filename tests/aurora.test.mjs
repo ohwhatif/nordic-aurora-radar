@@ -3970,15 +3970,19 @@ test('73. Multi-App Same-Origin PWA Isolation (Prefix-Scoped SW Cache Pruning & 
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
 
+  const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.equal(manifest.id, './', 'manifest.json must declare explicit relative id for multi-PWA origin isolation');
+  assert.equal(manifest.orientation, 'any', 'manifest.json must allow both portrait and landscape cockpits');
+  assert.ok(!/zero cookies or tracking pixels/i.test(htmlSrc), 'index.html JSON-LD must honestly reflect cookieless production pageview counting');
   assert.ok(!/\bcaches\.match\(/.test(swSrc), 'sw.js must not call unscoped global caches.match(); scope reads to CACHE_NAME');
 
   const swVer73 = Number((swSrc.match(/aurora-radar-shell-v(\d+)/) || [])[1] || 0);
-  assert.ok(swVer73 >= 68, `sw.js must be >= v68 with prefix-scoped pruning, got v${swVer73}`);
+  assert.ok(swVer73 >= 75, `sw.js must be >= v75 with safe SKIP_WAITING handoff & prefix-scoped pruning, got v${swVer73}`);
 
   const listeners = {};
   const deleted = [];
   let claimed = false;
+  let skipped = 0;
   const mockKeys = [
     'aurora-radar-shell-v66',
     'aurora-radar-shell-v67',
@@ -3988,11 +3992,14 @@ test('73. Multi-App Same-Origin PWA Isolation (Prefix-Scoped SW Cache Pruning & 
   ];
   const sandbox = {
     URL,
-    Request,
+    Request: class MockRequest {
+      constructor(u, opts) { this.url = new URL(u, 'https://studio.example/nordic-aurora-radar/').href; this.opts = opts; }
+    },
     Response,
     AbortController,
     setTimeout,
     clearTimeout,
+    fetch: async () => new Response('ok', { status: 200 }),
     caches: {
       keys: async () => [...mockKeys],
       delete: async (k) => { deleted.push(k); return true; },
@@ -4001,12 +4008,22 @@ test('73. Multi-App Same-Origin PWA Isolation (Prefix-Scoped SW Cache Pruning & 
     self: {
       location: { origin: 'https://studio.example' },
       addEventListener: (type, fn) => { listeners[type] = fn; },
-      skipWaiting: async () => {},
+      skipWaiting: async () => { skipped++; },
       clients: { claim: async () => { claimed = true; } }
     }
   };
   vm.runInNewContext(swSrc, sandbox);
+  assert.equal(typeof listeners.install, 'function', 'sw.js must register install listener');
+  assert.equal(typeof listeners.message, 'function', 'sw.js must register message listener for SKIP_WAITING');
   assert.equal(typeof listeners.activate, 'function', 'sw.js must register activate listener');
+
+  let installPending = null;
+  listeners.install({ waitUntil: (p) => { installPending = p; } });
+  await installPending;
+  assert.equal(skipped, 0, 'install must NOT unconditionally call skipWaiting() underneath active tabs / Standby HUD');
+
+  listeners.message({ data: { type: 'SKIP_WAITING' } });
+  assert.equal(skipped, 1, 'message { type: SKIP_WAITING } must trigger self.skipWaiting()');
 
   let pending = null;
   listeners.activate({ waitUntil: (p) => { pending = p; } });

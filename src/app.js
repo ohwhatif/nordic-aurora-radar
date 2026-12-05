@@ -3697,8 +3697,8 @@ function bindEvents() {
   $('langBtn')?.addEventListener('click', toggleLang);
   $('unitBtn')?.addEventListener('click', toggleTempUnit);
   $('alertBtn')?.addEventListener('click', (e) => toggleAlertMode(e.currentTarget));
-  $('refBtn')?.addEventListener('click', () => { haptic(8); refreshAll(true, { forceNoaa: true }); });
-  $('hdrRefBtn')?.addEventListener('click', () => { haptic(8); refreshAll(true, { forceNoaa: true }); });
+  $('refBtn')?.addEventListener('click', () => { haptic(8); if (!applyWaitingSwUpdate()) refreshAll(true, { forceNoaa: true }); });
+  $('hdrRefBtn')?.addEventListener('click', () => { haptic(8); if (!applyWaitingSwUpdate()) refreshAll(true, { forceNoaa: true }); });
   $('pickBtn')?.addEventListener('click', (e) => togglePicker(false, e.currentTarget));
   $('pickerCloseBtn')?.addEventListener('click', () => togglePicker(true));
   $('picker')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) togglePicker(true); });
@@ -3937,17 +3937,53 @@ function bindEvents() {
   });
 }
 
+let pendingSwWorker = null;
+let swUpdateToastShown = false;
+
+function applyWaitingSwUpdate() {
+  if (!pendingSwWorker || state.standbyOpen) return false;
+  try {
+    pendingSwWorker.postMessage({ type: 'SKIP_WAITING' });
+    pendingSwWorker = null;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function registerServiceWorker() {
   try {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       const hadController = Boolean(navigator.serviceWorker.controller);
       let swReloading = false;
+      const notifyWaiting = (worker) => {
+        if (!worker || !navigator.serviceWorker.controller) return;
+        pendingSwWorker = worker;
+        if (!swUpdateToastShown && !state.standbyOpen && !state.alertEnabled) {
+          swUpdateToastShown = true;
+          toast(
+            isEn() ? 'Update ready; tap Refresh or reopen to apply' : '新版本已就緒，點擊重新整理或下次開啟即可更新',
+            'info'
+          );
+        }
+      };
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController || swReloading) return;
+        if (!hadController || swReloading || state.standbyOpen) return;
         swReloading = true;
         location.reload();
       });
-      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+      navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).then(reg => {
+        if (reg.waiting) notifyWaiting(reg.waiting);
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              notifyWaiting(reg.waiting || nw);
+            }
+          });
+        });
+      }).catch(() => {});
     }
   } catch {}
 }

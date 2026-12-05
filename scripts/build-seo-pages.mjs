@@ -591,7 +591,7 @@ const llmsFull = `# Nordic Aurora Radar (極光即時雷達) — Full Technical 
    - L1 solar wind (\`Bz\`, \`By\`, \`Bt\`, speed, density) with ballistic Earth-arrival ETA, Newell coupling, 60-min substorm preconditioning, Geospace 1h MHD Kp, 1m Kp, 72h Kp forecast, G1–G5 scales, SWPC warnings/CME shocks, OVATION grid, HPI (GW), dual GOES-East/West magnetometers, Kyoto Dst, Propagated Solar Wind, and WSA-ENLIL 96h.
    - Official MET Norway (Yr.no) 2.5 km MEPS layered clouds in the Nordics + Dual-Model Open-Meteo (\`ICON\` in Iceland, \`ECMWF IFS\` globally) + live 61-airport METAR laser ceilometer Optimal Interpolation (\`+0..3h\`, \`<=55 km\`).
 4. **Field-Ready Design**:
-   - Auto \`°C / °F\` by locale with manual toggle, zero-leak deep-red scotopic night-vision mode, Wake Lock alert monitor, offline SWR PWA cache, zero cookies/analytics, and 50 automated unit tests (including bilingual zh-TW/EN copy & chart-clarity lint gate).
+   - Auto \`°C / °F\` by locale with manual toggle, zero-leak deep-red scotopic night-vision mode, Wake Lock alert monitor, offline SWR PWA cache, zero cookies (lightweight cookieless aggregate pageview counting on production only), and automated unit, E2E, and visual QA tests.
 
 ## Supported Key Aurora Destinations (Direct Landing Pages)
 
