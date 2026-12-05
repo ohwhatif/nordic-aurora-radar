@@ -46,17 +46,72 @@ export async function hydrateVerificationPage() {
     const fcTxt = Number.isFinite(ca.falseClearRatePct) ? ` · False-clear ${ca.falseClearRatePct}%` : '';
     set('vCloudBase', `${baseTxt}${fcTxt}`);
     set('vStations', `${ca.samples ?? 0} checks (${ca.airportsCheckedNow ?? '--'} live)`);
-    set('vProspCount', `Prospective +3/+6/+12h: ${ca.prospectiveSamples ?? 0} graded · ${ca.pendingProspective ?? 0} locked`);
+    set('vProspCount', `Prospective +1/+3/+6/+12h: ${ca.prospectiveSamples ?? 0} graded · ${ca.pendingProspective ?? 0} locked`);
     set('vHp30Bins', Number.isFinite(ga.gfzHp30Bins30d) ? `${ga.gfzHp30Bins30d.toLocaleString()}` : '--');
     set('vHp30Events', `Active (≥4): ${ga.activeEvents30d ?? 0} · Storm (≥5): ${ga.stormEvents30d ?? 0}`);
     if (!ga.smallSampleGuard && Number.isFinite(ga.l1RocAuc)) {
       set('vL1Auc', `${ga.l1RocAuc}`);
-      set('vL1Note', `${ga.l1MatchedBins ?? 0} matched 30m bins (${ga.l1ActiveEvents ?? 0} active)`);
+      const preStr = Number.isFinite(ga.l1Precond90RocAuc)
+        ? ` · 90m Precond ${ga.l1Precond90RocAuc}`
+        : (Number.isFinite(ga.l1PrecondRocAuc) ? ` · 60m Precond ${ga.l1PrecondRocAuc}` : '');
+      set('vL1Note', `${ga.l1MatchedBins ?? 0} bins (${ga.l1ActiveEvents ?? 0} active)${preStr}`);
     } else {
       set('vL1Auc', 'Accumulating');
       set('vL1Note', `${ga.l1MatchedBins ?? 0} bins matched · unlocks at ≥5 active Hp30 events`);
     }
     set('vDisclaimer', [v.disclaimerEn, v.disclaimerZh].filter(Boolean).join(' / '));
+
+    const leadRow = document.getElementById('vLeadRow');
+    if (leadRow && Array.isArray(ca.byLead) && ca.byLead.length) {
+      leadRow.textContent = '';
+      for (const item of ca.byLead) {
+        const kv = document.createElement('div');
+        kv.className = 'v-kv';
+        const sp = document.createElement('span');
+        sp.textContent = `Lead +${item.leadH}h (n=${item.samples})`;
+        const st = document.createElement('strong');
+        st.textContent = `${item.layeredMaePct}% MAE`;
+        if (Number.isFinite(item.rawTotalMaePct) && item.layeredMaePct <= item.rawTotalMaePct) st.className = 'ok';
+        const sm = document.createElement('small');
+        const oiTxt = Number.isFinite(item.oiMaePct) ? ` · OI ${item.oiMaePct}%` : '';
+        const pers = Number.isFinite(item.persistenceMaePct) ? ` · Persist ${item.persistenceMaePct}%` : '';
+        sm.textContent = `Raw ${item.rawTotalMaePct}%${oiTxt}${pers} · Bias ${item.biasPct >= 0 ? '+' : ''}${item.biasPct}%`;
+        kv.append(sp, st, sm);
+        leadRow.appendChild(kv);
+      }
+      leadRow.style.display = '';
+    }
+
+    const stWrap = document.getElementById('vStationWrap');
+    const stBody = document.getElementById('vStationBody');
+    if (stWrap && stBody && Array.isArray(ca.byStation) && ca.byStation.length) {
+      stBody.textContent = '';
+      for (const s of ca.byStation) {
+        const tr = document.createElement('tr');
+        const tdName = document.createElement('td');
+        const b = document.createElement('strong');
+        b.textContent = `${s.name} (${s.icao})`;
+        tdName.appendChild(b);
+        const mkNum = (txt) => {
+          const td = document.createElement('td');
+          td.className = 'num';
+          td.textContent = txt;
+          return td;
+        };
+        const biasStr = Number.isFinite(s.biasPct) ? `${s.biasPct >= 0 ? '+' : ''}${s.biasPct}%` : '--';
+        const fcStr = `${s.falseClearCount ?? 0}/${s.clearPredCount ?? 0}`;
+        tr.append(
+          tdName,
+          mkNum(String(s.samples ?? '--')),
+          mkNum(Number.isFinite(s.layeredMaePct) ? `${s.layeredMaePct}%` : '--'),
+          mkNum(Number.isFinite(s.rawTotalMaePct) ? `${s.rawTotalMaePct}%` : '--'),
+          mkNum(biasStr),
+          mkNum(fcStr)
+        );
+        stBody.appendChild(tr);
+      }
+      stWrap.style.display = '';
+    }
   } catch {
     set('vStatusPill', 'Could not load latest.json — view raw file above');
   }

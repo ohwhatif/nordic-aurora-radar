@@ -692,7 +692,8 @@ export function buildAuroraFactorIcon(auroraScore = 0) {
  * Scientifically accurate 16x16 moon-phase / dark-sky / twilight icon.
  * Uses --moon-fill CSS variable so red-mode collapses seamlessly with zero white leak.
  */
-export function buildMoonPhaseIcon({ pct = 0, up = false, waxing = true, isTooBright = false } = {}) {
+export function buildMoonPhaseIcon(opts) {
+  const { pct = 0, up = false, waxing = true, isTooBright = false } = (opts && typeof opts === 'object') ? opts : {};
   if (isTooBright) {
     return `<svg viewBox="0 0 16 16" fill="none" stroke="var(--blue)" stroke-width="1.45" stroke-linecap="round"><path d="M2.2 11.8h11.6"/><path d="M4.6 11.8a3.4 3.4 0 0 1 6.8 0"/><path d="M8 4.2v1.6M3.9 6.6l1.1 1.1M12.1 6.6L11 7.7"/></svg>`;
   }
@@ -721,7 +722,8 @@ export function buildMoonPhaseIcon({ pct = 0, up = false, waxing = true, isTooBr
 /**
  * Crisp 20x20 vertical aurora pillars / clear-star / cloud icon for 3-Night Outlook rows.
  */
-export function buildOutlookSkyIcon({ score = 0, clearPct = null, scoreAvailable = true } = {}) {
+export function buildOutlookSkyIcon(opts) {
+  const { score = 0, clearPct = null, scoreAvailable = true } = (opts && typeof opts === 'object') ? opts : {};
   if (!scoreAvailable) {
     return `<svg viewBox="0 0 20 20" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-linecap="round"><path d="M3 14.5h14"/><path d="M6 14.5a4 4 0 0 1 8 0"/><path d="M10 5.5v1.8M5.2 8.2l1.2 1.2M14.8 8.2l-1.2 1.2"/></svg>`;
   }
@@ -744,7 +746,8 @@ export function buildOutlookSkyIcon({ score = 0, clearPct = null, scoreAvailable
  * Translates upstream L1 solar wind (Bz + speed) into an intuitive 0-100% burst-signal meter
  * (Quiet -> Building -> Burst likely) with zero space-physics jargon on the main surface.
  */
-export function buildSolarWindMeterHtml({ bz = null, speed = null, energy = null, en = false } = {}) {
+export function buildSolarWindMeterHtml(opts) {
+  const { bz = null, speed = null, energy = null, en = false } = (opts && typeof opts === 'object') ? opts : {};
   const hasE = energy !== null && Number.isFinite(Number(energy));
   const hasBz = bz !== null && Number.isFinite(Number(bz));
   if (!hasE && !hasBz) return '';
@@ -774,15 +777,16 @@ export function buildSolarWindMeterHtml({ bz = null, speed = null, energy = null
 /** Ground Magnetometer Waveform SVG (signed ΔBx/ΔH bay drop for FMI/USGS, unsigned |ΔB| magnitude for AuroraWatch UK) */
 export function buildFmiMagChartSVG(fmiMag, timeZone = 'Europe/Oslo', lang) {
   const en = isEn(lang);
-  const series = Array.isArray(fmiMag?.series) ? fmiMag.series : [];
+  const rawSeries = Array.isArray(fmiMag?.series) ? fmiMag.series : [];
+  const series = rawSeries.filter(p => p && typeof p === 'object' && Number.isFinite(p.tMs));
   if (series.length < 4) return '';
   const W = 380, H = 96, padL = 44, padR = 10, padT = 12, padB = 20;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const unsigned = Boolean(fmiMag?.unsigned);
   const lowT = Math.max(40, Number(fmiMag.lowThreshold) || 65);
   const vals = unsigned
-    ? series.map(p => clampNum(p?.relNt, 0, 1500, 0))
-    : series.map(p => clampNum(p?.relNt, -1500, 500, 0));
+    ? series.map(p => clampNum(p.relNt, 0, 1500, 0))
+    : series.map(p => clampNum(p.relNt, -1500, 500, 0));
   const minV = unsigned ? 0 : Math.min(-lowT * 1.4, ...vals);
   const maxV = unsigned ? Math.max(lowT * 1.4, ...vals) : Math.max(25, ...vals);
   const span = Math.max(40, maxV - minV);

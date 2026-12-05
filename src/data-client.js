@@ -22,7 +22,7 @@ import {
   findNearestSmhiCloudStation, parseSmhiCloudObs,
   parseFmiMagnetometerWfs, findNearestUsgsMagStation, parseUsgsMagnetometerJson,
   isInUkMagBox, parseAuroraWatchUkXml,
-  parseFmiCloudObs, computeAdaptiveBmaWeight, computeSubstormPhase,
+  parseFmiCloudObs, computeAdaptiveBmaWeight, resolveBmaComparableInputs, computeSubstormPhase,
   assimilateMetarNowcast, parseMetNorwayNowcast, parseOpenMeteoCurrent, assimilateLiveGpsNowcast,
   selectOpenMeteoModels, extractOpenMeteoModelHourly, parseEcmwfCloudEnsemble,
   blendHourlyForecasts, blendNordicHourlyForecasts,
@@ -51,11 +51,26 @@ const ENS_CACHE_TTL_MS = 15 * 60 * 1000;
 const nowcastCache = new Map();
 const NOWCAST_CACHE_TTL_MS = 4 * 60 * 1000;
 
+/** Deterministic cache reset for unit/fault-injection tests (never called in production runtime) */
+export function _resetCachesForTest() {
+  metCache.clear();
+  metInflight.clear();
+  metarCache.clear();
+  smhiCache.clear();
+  fmiCloudCache.clear();
+  fmiMagCache = null;
+  usgsMagCache.clear();
+  awukMagCache = null;
+  ensCache.clear();
+  nowcastCache.clear();
+  noaaRawCache = null;
+}
+
 const safeJson = r => (r && r.ok ? r.json().catch(() => null) : Promise.resolve(null));
 const safeText = r => (r && r.ok ? r.text().catch(() => null) : Promise.resolve(null));
 
 /** Timeout + parent-AbortSignal protected fetch so a hung TCP socket never freezes the UI */
-export async function fetchWithTimeout(url, { timeoutMs = 7500, signal = null, fetchImpl = fetch, ...opts } = {}) {
+export async function fetchWithTimeout(url, { timeoutMs = 7500, signal = null, fetchImpl = globalThis.fetch, ...opts } = {}) {
   const ctrl = new AbortController();
   const onParentAbort = () => ctrl.abort();
   if (signal) {
@@ -270,7 +285,7 @@ export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, fo
         geoDst1h: (geoDstJ ? parseGeospaceDst1h(geoDstJ, nowMs) : null) || prevRaw?.geoDst1h || null,
         propSw: (propJ ? parsePropagatedSolarWind(propJ, nowMs) : null) || prevRaw?.propSw || null,
         kpObj: kpObj || prevRaw?.kpObj || null,
-        ovJson: ovJson || noaaRawCache?.raw?.ovJson || null,
+        ovJson: ovJson || prevRaw?.ovJson || null,
         hpiTxt: hpiTxt || prevRaw?.hpiTxt || null,
         g1Sub: (g1J ? parseGoesSubstorm(g1J, -75, nowMs) : null) || prevRaw?.g1Sub || null,
         g2Sub: (g2J ? parseGoesSubstorm(g2J, -137, nowMs) : null) || prevRaw?.g2Sub || null
@@ -565,8 +580,11 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
         const hrs1 = h1 ? parseOpenMeteoHourly12(h1, lat, lon, ptTz, now, omObj.utc_offset_seconds, horizon) : [];
         const hrs2 = h2 ? parseOpenMeteoHourly12(h2, lat, lon, ptTz, now, omObj.utc_offset_seconds, horizon) : [];
         if (hrs1.length || hrs2.length) {
-          const bmaW2 = (useObsBma && metarRaw && activeStation && hrs1.length && hrs2.length)
-            ? computeAdaptiveBmaWeight(hrs1[0]?.block, hrs2[0]?.block, metarRaw.effCloud, activeStation.distKm, metarRaw.ageMin)
+          const bmaIn = (useObsBma && metarRaw && activeStation && hrs1.length && hrs2.length)
+            ? resolveBmaComparableInputs(hrs1[0], hrs2[0], metarRaw)
+            : null;
+          const bmaW2 = bmaIn
+            ? computeAdaptiveBmaWeight(bmaIn.m1, bmaIn.m2, bmaIn.obs, activeStation.distKm, metarRaw.ageMin)
             : null;
           const blendOpts = {
             ...(pointEnsHrs ? { ensHrs: pointEnsHrs, replaceSecondaryFromIdx: isIceland ? Infinity : 4 } : {}),
@@ -588,18 +606,38 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       return { hrs, multiDay, hrs1: rawHrs, hrs2: [], bmaW2: null };
     };
 
-    const summarizePoint = (pt, hrs) => {
+    const summarizePoint = (pt, hrs, hereHrs = null) => {
       const distKm = pt.key === 'here' ? 0 : Math.round(computeDistanceKm(pos.lat, pos.lon, pt.lat, pt.lon));
       if (!hrs.length) {
-        return { ...pt, distKm, unavailable: true, nowC: null, avg3h: null, min12: null, temp: null, maxPrecip3h: 0, maxWind3h: 0, etaHours: 0, arrivalTrend: 'steady', iceFogRisk: false };
+        return {
+          ...pt, distKm, unavailable: true, nowC: null, avg3h: null, min12: null, temp: null,
+          maxPrecip3h: 0, maxWind3h: 0, etaHours: 0, arrivalTrend: 'steady', iceFogRisk: false,
+          daylightArrival: false, hereAtEtaAvg3h: null
+        };
       }
       // ETA-Adjusted Arrival Sky: score the 3-hour window AFTER winter driving ETA (65 km/h) instead of hours spent driving!
       const kmForDrive = Number.isFinite(pt.roadKm) ? pt.roadKm : distKm;
       const driveMin = (pt.key === 'here' || pt.isOcean) ? 0 : Math.round((kmForDrive / 65) * 60);
       const etaHours = (pt.key === 'here' || pt.isOcean) ? 0 : Math.min(3, Math.max(0, Math.round(driveMin / 60)));
       const winStart = Math.min(etaHours, Math.max(0, hrs.length - 1));
-      const arrWin = hrs.slice(winStart, winStart + 3);
-      const win = arrWin.length ? arrWin : hrs.slice(-Math.min(3, hrs.length));
+      const rawArrWin = hrs.slice(winStart, winStart + 3);
+      const baseWin = rawArrWin.length ? rawArrWin : hrs.slice(-Math.min(3, hrs.length));
+      // Dawn-arrival guard: if we are currently in darkness (or approaching dark right now) and the entire
+      // post-ETA arrival window is already bright daytime, flag daylightArrival so we don't send drivers into sunrise.
+      const darkArrWin = baseWin.filter(h => !h.isDay);
+      const originDarkNow = Array.isArray(hereHrs) && hereHrs.length ? !hereHrs[0].isDay : !hrs[0].isDay;
+      const daylightArrival = Boolean(pt.key !== 'here' && !pt.isOcean && etaHours >= 1 && originDarkNow && baseWin.length > 0 && darkArrWin.length === 0);
+      const win = (pt.key !== 'here' && !pt.isOcean && darkArrWin.length > 0 && darkArrWin.length < baseWin.length) ? darkArrWin : baseWin;
+      // Same-window origin cloud average at ETA so summarizeCompass advises waiting locally if home clears up by ETA
+      let hereAtEtaAvg3h = null;
+      if (pt.key !== 'here' && !pt.isOcean && etaHours >= 1 && Array.isArray(hereHrs) && hereHrs.length > winStart) {
+        const hRaw = hereHrs.slice(winStart, winStart + 3);
+        const hDark = (darkArrWin.length > 0 && darkArrWin.length < baseWin.length) ? hRaw.filter(h => !h.isDay) : hRaw;
+        const hUse = hDark.length ? hDark : hRaw;
+        if (hUse.length) {
+          hereAtEtaAvg3h = Math.round(hUse.reduce((s, h) => s + h.block, 0) / hUse.length);
+        }
+      }
       const first12 = hrs.slice(0, 12);
       const avg3h = Math.round(win.reduce((s, h) => s + h.block, 0) / win.length);
       const nowC = hrs[0].block;
@@ -613,7 +651,7 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       return {
         ...pt, distKm, unavailable: false, nowC, avg3h,
         min12: Math.min(...first12.map(h => h.block)), temp: win[0].temp, maxPrecip3h, maxWind3h,
-        etaHours, arrivalTrend, iceFogRisk
+        etaHours, arrivalTrend, iceFogRisk, daylightArrival, hereAtEtaAvg3h
       };
     };
 
@@ -633,14 +671,15 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
         // Inverse-variance Bayesian Model Averaging (BMA) calibrated directly against live ground obs (METAR / SMHI / FMI):
         // smoothly shifts up to 0.85 toward whichever model matches actual overhead sky, relaxing to 50/50 + 51m ENS by +6h.
         const confirmGap = (metarRaw?.source === 'SMHI' || metarRaw?.source === 'FMI') ? 25 : 20;
+        const nordicBmaIn = (metarRaw && activeStation && omHere.hrs.length)
+          ? resolveBmaComparableInputs(metHereHrs[0], omHere.hrs[0], metarRaw)
+          : null;
         dirMetarConfirmsEcmwf = Boolean(
-          metarRaw && activeStation && activeStation.distKm <= 25 && (metarRaw.ageMin ?? 99) <= 60 &&
-          Number.isFinite(metarRaw.effCloud) &&
-          Number.isFinite(metHereHrs[0]?.block) && Number.isFinite(omHere.hrs[0]?.block) &&
-          (Math.abs(metarRaw.effCloud - metHereHrs[0].block) - Math.abs(metarRaw.effCloud - omHere.hrs[0].block)) >= confirmGap
+          nordicBmaIn && activeStation.distKm <= 25 && (metarRaw.ageMin ?? 99) <= 60 &&
+          (Math.abs(nordicBmaIn.obs - nordicBmaIn.m1) - Math.abs(nordicBmaIn.obs - nordicBmaIn.m2)) >= confirmGap
         );
-        dirBmaWeight2 = (metarRaw && activeStation && omHere.hrs.length)
-          ? computeAdaptiveBmaWeight(metHereHrs[0]?.block, omHere.hrs[0]?.block, metarRaw.effCloud, activeStation.distKm, metarRaw.ageMin)
+        dirBmaWeight2 = nordicBmaIn
+          ? computeAdaptiveBmaWeight(nordicBmaIn.m1, nordicBmaIn.m2, nordicBmaIn.obs, activeStation.distKm, metarRaw.ageMin)
           : null;
         out.bmaWeight2 = dirBmaWeight2;
         out.hereHrs = blendNordicHourlyForecasts(metHereHrs, omHere.hrs, { metarConfirmsEcmwf: dirMetarConfirmsEcmwf, ensHrs, bmaWeight2: dirBmaWeight2 });
@@ -677,7 +716,7 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
           hrs = omPtHrs;
         }
         dirHrsList.push(hrs);
-        out.dirResults.push(summarizePoint(pt, hrs));
+        out.dirResults.push(summarizePoint(pt, hrs, out.hereHrs));
       });
     } else if (omList[0]?.hourly) {
       const p0 = parseOmPoint(omList[0], pos.lat, pos.lon, out.resolvedTz, 24, ensHrs, true);
@@ -705,7 +744,7 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
           const ptTz = omList[i]?.timezone || out.resolvedTz;
           const hrs = i === 0 ? p0.hrs : parseOmPoint(omList[i], pt.lat, pt.lon, ptTz, 12).hrs;
           dirHrsList.push(hrs);
-          out.dirResults.push(summarizePoint(pt, hrs));
+          out.dirResults.push(summarizePoint(pt, hrs, out.hereHrs));
         });
       }
     }
@@ -726,7 +765,7 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
           });
         }
         if (out.dirResults[0]) {
-          out.dirResults[0] = summarizePoint(pts[0], out.hereHrs);
+          out.dirResults[0] = summarizePoint(pts[0], out.hereHrs, out.hereHrs);
         }
         // Only apply ground station OI to same-basin corridors (<=20 km); never smear coastal stratus across fjord rain shadows
         for (let i = 1; i < pts.length; i++) {
@@ -734,8 +773,14 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
           const dMetar = computeDistanceKm(pts[i].lat, pts[i].lon, activeStation.lat, activeStation.lon);
           if (Number.isFinite(dMetar) && dMetar <= 20) {
             const cFus = assimilateMetarNowcast(dirHrsList[i], metarRaw, dMetar);
-            if (cFus.applied) out.dirResults[i] = summarizePoint(pts[i], cFus.hours);
+            if (cFus.applied) {
+              dirHrsList[i] = cFus.hours;
+              out.dirResults[i] = summarizePoint(pts[i], cFus.hours, out.hereHrs);
+              continue;
+            }
           }
+          // Re-sync hereAtEtaAvg3h against the METAR-updated origin forecast
+          out.dirResults[i] = summarizePoint(pts[i], dirHrsList[i], out.hereHrs);
         }
       }
     }
@@ -760,7 +805,12 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
           ageMin: radarNowcast?.ageMin ?? omCurrent?.ageMin ?? 0
         };
         if (out.dirResults[0]) {
-          out.dirResults[0] = summarizePoint(pts[0], out.hereHrs);
+          out.dirResults[0] = summarizePoint(pts[0], out.hereHrs, out.hereHrs);
+        }
+        for (let i = 1; i < pts.length; i++) {
+          if (dirHrsList[i]?.length && out.dirResults[i]) {
+            out.dirResults[i] = summarizePoint(pts[i], dirHrsList[i], out.hereHrs);
+          }
         }
         if (out.multiDayPts.length && Number.isFinite(out.hereHrs[0]?.dtMs)) {
           const h0 = out.hereHrs[0];
@@ -778,7 +828,7 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
  * Pure forecast assembler: combines live NOAA telemetry & Weather bundle into
  * NOW score, +ETA forward score, 24h scored hours, and 3-Night Outlook.
  */
-export function computeLiveSnapshot({ pos, now, noaa, wx, moon }) {
+export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
   const {
     magSeries = [], windSeries = [], kpForecast = [], bz = null, speed = null, kp = null,
     ovation = null, hpiGw = null, goesSub = null, fmiMag = null, noaaScales = null, geo1h = null,
@@ -791,8 +841,9 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon }) {
     nowcastObs = null, ensMeta = null, bmaWeight2 = null
   } = wx || {};
   const nowMs = now.getTime();
+  const moonObj = moon || getMoonState(now, pos.lat, pos.lon);
   const bal = computeBallisticCoupling(magSeries, windSeries.length ? windSeries : speed, nowMs, propSw?.etaMin ?? null);
-  const c0 = hereHrs[0].block;
+  const c0 = Number.isFinite(hereHrs[0]?.block) ? hereHrs[0].block : 100;
   const sunAltNow = computeSolarElevation(now, pos.lat, pos.lon);
   const mltNow = computeMLT(now, pos.lat, pos.lon);
   const predKp1h = geo1h?.maxNext60Kp ?? null;
@@ -811,7 +862,7 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon }) {
     pdyn: bal.nowPdyn, nextPdyn: bal.pdyn,
     shockJumpNpa: bal.nowShockJumpNpa, nextShockJumpNpa: bal.shockJumpNpa,
     dst: effectiveDst.dstNow, nextDst: effectiveDst.dstNext,
-    nowOverride: { sunAlt: sunAltNow, moon, mlt: mltNow }
+    nowOverride: { sunAlt: sunAltNow, moon: moonObj, mlt: mltNow }
   });
   const bestDark = scored12.bestTonight || scored12.bestAurora || findBestDarkWindow(hereHrs);
   const selectedHourIdx = bestDark
@@ -827,7 +878,7 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon }) {
     pdyn: bal.nowPdyn, shockJumpNpa: bal.nowShockJumpNpa,
     newell: bal.nowNewell, preconditionedNewell60: bal.avgNewell60,
     dst: effectiveDst.dstNow,
-    mlt: mltNow, effMoonPct: moon.effMoonPct
+    mlt: mltNow, effMoonPct: moonObj.effMoonPct
   });
 
   // +ETA Forward score uses incoming L1 wind, symmetric Geospace 1h MHD blend, forward MHD Dst, and nearest cloud hour
@@ -881,7 +932,7 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon }) {
       pos, magSeries, chartSeries: magSeries.slice(-120), speed, bz, kp, ovation, hpiGw, goesSub, fmiMag, substormPhase,
       noaaScales, noaaAlert, kyotoDst, geoDst1h, effectiveDst, enlilForecast, predKp1h, bal, noaaOk, noaaLagMin,
       hereHrs, dirResults, weatherSourceLabel, usedMet, cloudConsensus, metarObs, metarFusion,
-      nowcastObs, ensMeta, bmaWeight2, sunAltNow, mltNow, moon, sc, scNext,
+      nowcastObs, ensMeta, bmaWeight2, sunAltNow, mltNow, moon: moonObj, sc, scNext,
       bestDark, nights3, multiDayPts, kpForecast, fetchedAt: now
     }
   };

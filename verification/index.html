@@ -108,6 +108,13 @@
         <div class="v-kv"><span>30d GFZ Hp30 Bins｜近 30 天地磁</span><strong id="vHp30Bins">--</strong><small id="vHp30Events">Active / Storm: --</small></div>
         <div class="v-kv"><span>Rolling Pure-L1 AUC｜滾動太陽風驗證</span><strong id="vL1Auc">--</strong><small id="vL1Note">Small-sample guard active</small></div>
       </div>
+      <div id="vLeadRow" class="v-grid" style="display:none;margin-top:8px;"></div>
+      <div id="vStationWrap" style="display:none;margin-top:10px;overflow-x:auto;">
+        <table class="v-tbl">
+          <thead><tr><th>Station｜測站</th><th>N</th><th>Layered MAE</th><th>Raw Total</th><th>Bias</th><th>False-Clear</th></tr></thead>
+          <tbody id="vStationBody"></tbody>
+        </table>
+      </div>
       <div class="v-note">
         <strong>Why is raw NWP error ~25–33% here, while our 2-winter live app MAE is 18.3%?</strong><br/>
         (1) Raw Arctic NWP misses localized fjord clouds &amp; marine stratus; our live app fuses real-time METAR/SMHI/FMI sky sensors within 55 km to cut `+1h` error from `24.0% → 18.3%` and False-Clear from `7.5% → 3.2%`. (2) Automated airport laser ceilometers (`NCD`/`CLR`) also cannot detect thin cirrus above ~12,500 ft, which inflates apparent error when high clouds are present.<br/>

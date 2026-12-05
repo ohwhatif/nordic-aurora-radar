@@ -46,7 +46,18 @@ test('3. Layered cloud occlusion handles cirrus, fog, and total-cloud cap', () =
   assert.equal(api.computeEffectiveCloud(0, 0, 100, 0), 30);
   assert.equal(api.computeEffectiveCloud(0, 0, 0, 100), 100);
   assert.equal(api.computeEffectiveCloud(50, 50, 0, 0), 75);
-  assert.equal(api.computeEffectiveCloud(90, 90, 0, 0, 20), 28);
+  // Strict physical maximum-random overlap cap on cloud layers (no legacy +8% overshoot)
+  assert.equal(api.computeEffectiveCloud(90, 90, 0, 0, 20), 20);
+  // Continuous precipitation occlusion starting at 0.05 mm/h + probabilistic fog×precip union outside cloud cap
+  assert.equal(api.computeEffectiveCloud(0, 0, 0, 0, 0, 0.05), 0);
+  const pLight = api.computeEffectiveCloud(0, 0, 0, 0, 0, 0.1);
+  const pMod = api.computeEffectiveCloud(0, 0, 0, 0, 0, 0.5);
+  const pHeavy = api.computeEffectiveCloud(0, 0, 0, 0, 0, 1.5);
+  assert.ok(pLight > 0 && pLight < 15, `0.1 mm/h should ramp smoothly without cliff, got ${pLight}`);
+  assert.ok(pLight < pMod && pMod < pHeavy && pHeavy <= 85, `Expected smooth monotonic precip ramp: ${pLight} < ${pMod} < ${pHeavy}`);
+  const fogOnly = api.computeEffectiveCloud(0, 0, 0, 50, 0, 0);
+  const fogAndPrecip = api.computeEffectiveCloud(0, 0, 0, 50, 0, 0.5);
+  assert.ok(fogAndPrecip > Math.max(fogOnly, pMod), `Fog (${fogOnly}) + precip (${pMod}) must combine probabilistically: ${fogAndPrecip}`);
 });
 
 test('4. IGRF-14 / AACGM geomagnetic latitude, NH+SH MLT, and Kp thresholds', () => {
@@ -357,56 +368,8 @@ test('13. Wording consistency audit across all source files: zero awkward legacy
   }
 });
 
-test('14. Live API end-to-end smoke test (enabled with LIVE_TEST=1)', { skip: process.env.LIVE_TEST !== '1' }, async () => {
-  const hdrs = { 'User-Agent': 'nordic-aurora-radar-test/1.0' };
-  const fetchRetry = async (url, asText = false) => {
-    for (let i = 0; i < 2; i++) {
-      try {
-        const r = await fetch(url, { headers: hdrs });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return asText ? await r.text() : await r.json();
-      } catch (e) {
-        if (i === 1) throw e;
-        await new Promise(res => setTimeout(res, 600));
-      }
-    }
-  };
-  const [mag, wind, kp1m, ov, hpi, goes1, goes2, kpfc, scales, geo1h, alerts, met, om] = await Promise.all([
-    fetchRetry('https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json'),
-    fetchRetry('https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json'),
-    fetchRetry('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json'),
-    fetchRetry('https://services.swpc.noaa.gov/json/ovation_aurora_latest.json'),
-    fetchRetry('https://services.swpc.noaa.gov/text/aurora-nowcast-hemi-power.txt', true),
-    fetchRetry('https://services.swpc.noaa.gov/json/goes/primary/magnetometers-6-hour.json'),
-    fetchRetry('https://services.swpc.noaa.gov/json/goes/secondary/magnetometers-6-hour.json'),
-    fetchRetry('https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json'),
-    fetchRetry('https://services.swpc.noaa.gov/products/noaa-scales.json'),
-    fetchRetry('https://services.swpc.noaa.gov/json/geospace/geospace_pred_est_kp_1_hour.json'),
-    fetchRetry('https://services.swpc.noaa.gov/products/alerts.json'),
-    fetchRetry('https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=69.9689&lon=23.2716'),
-    fetchRetry('https://api.open-meteo.com/v1/forecast?latitude=64.1466&longitude=-21.9426&hourly=temperature_2m,wind_speed_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation&timezone=auto&timeformat=unixtime&forecast_days=4')
-  ]);
-
-  const magS = api.parseMagSeries(mag, 180);
-  const windS = api.parseWindSeries(wind, 180);
-  const kpObj = api.parseLatestKp(kp1m);
-  const ovAlta = api.lookupOvationProb(ov, 69.9689, 23.2716);
-  const hpiObj = api.parseHemiPower(hpi, 69.9689);
-  const goesSub = api.mergeGoesSubstorm(api.parseGoesSubstorm(goes1), api.parseGoesSubstorm(goes2));
-  const kpFcList = api.parseKpForecast(kpfc);
-  const scParsed = api.parseNoaaGeomagneticScales(scales);
-  const geoParsed = api.parseGeospacePredKp1h(geo1h, Date.now());
-  const alertParsed = api.parseNoaaAlerts(alerts, Date.now());
-  const met12 = api.parseMetNorwayHourly12(met, 69.9689, 23.2716, 'Europe/Oslo', new Date());
-  const om12 = api.parseOpenMeteoHourly12(om.hourly, 64.1466, -21.9426, om.timezone, new Date());
-
-  assert.ok(magS.length > 0 && windS.length > 0 && kpObj && Number.isFinite(ovAlta));
-  assert.ok(hpiObj && goesSub && kpFcList.length > 10 && scParsed && scParsed.days.length === 3);
-  assert.ok(geoParsed && Number.isFinite(geoParsed.maxNext60Kp), 'Geospace 1h Kp failed live parse');
-  assert.equal(typeof alertParsed.active, 'boolean');
-  assert.equal(met12.length, 12);
-  assert.equal(om12.length, 12);
-});
+// Note: Live API end-to-end smoke tests (previously Test 14) now live in tests/live-smoke.test.mjs
+// so offline unit-test runs report 0 skipped tests and CI live-api-health runs the expanded suite.
 
 test('15. 50-city global regression test: zero G1/G4 false negatives and accurate daylight/hemisphere gates', () => {
   const CITIES = [
@@ -4308,6 +4271,58 @@ test('77. v74 Apple 1P Multi-Orientation Observatory, Zero Undefined CSS Vars, S
     }
   }
 });
+
+test('78. v76 Live Location Car-Chase GPS, Ceilometer Ceiling-Blindness Guard (CAVOK/NSC/NCD) & Live Verification Integrity', () => {
+  // (a) parseMetarSkyCover tags exact aviation clearScope
+  const cavok = api.parseMetarSkyCover([], [], '', 'ENTC 300020Z 22010KT CAVOK 01/M01 Q1012');
+  const nsc = api.parseMetarSkyCover([], [], '', 'ENAT 040320Z 18008KT 9999 NSC M02/M04 Q1010');
+  const ncd = api.parseMetarSkyCover([], [], '', 'EFRO 040320Z AUTO 01005KT 9999 NCD M05/M07 Q1015');
+  const skc = api.parseMetarSkyCover([], [], '', 'PAFA 040320Z 00000KT 10SM SKC M18/M22 A2992');
+  assert.equal(cavok?.clearScope, 'below-5000ft', 'CAVOK must tag clearScope=below-5000ft');
+  assert.equal(nsc?.clearScope, 'below-5000ft', 'NSC must tag clearScope=below-5000ft');
+  assert.equal(ncd?.clearScope, 'ceilometer-12kft', 'NCD must tag clearScope=ceilometer-12kft');
+  assert.equal(skc?.clearScope, 'all-sky', 'SKC must tag clearScope=all-sky');
+
+  // (b) Ceiling-blindness OI physics: CAVOK clears false low stratus, but refuses to erase 95% mid-level altostratus!
+  const lowStratusHrs = [
+    { block: 86, clear: 14, cloudLow: 85, cloudMid: 5, cloudHigh: 0, isDay: false, temp: -3, precip: 0 },
+    { block: 80, clear: 20, cloudLow: 80, cloudMid: 5, cloudHigh: 0, isDay: false, temp: -3, precip: 0 }
+  ];
+  const lowFus = api.assimilateMetarNowcast(lowStratusHrs, { ...cavok, ageMin: 10, source: 'MET Norway' }, 4);
+  assert.ok(lowFus.applied && lowFus.fusedCloud0 <= 42,
+    `CAVOK must still clear false NWP low stratus (<=42%), got ${lowFus.fusedCloud0}%`);
+
+  const midAltostratusHrs = [
+    { block: 74, clear: 26, cloudLow: 0, cloudMid: 95, cloudHigh: 80, isDay: false, temp: -3, precip: 0 },
+    { block: 74, clear: 26, cloudLow: 0, cloudMid: 95, cloudHigh: 80, isDay: false, temp: -3, precip: 0 }
+  ];
+  const midFus = api.assimilateMetarNowcast(midAltostratusHrs, { ...cavok, ageMin: 10, source: 'MET Norway' }, 4);
+  assert.ok(midFus.applied && midFus.fusedCloud0 >= 68,
+    `CAVOK (blind >5,000ft) must NOT hallucinate clear sky over 95% mid-level altostratus, got ${midFus.fusedCloud0}%`);
+
+  const highCirrusHrs = [
+    { block: 84, clear: 16, cloudLow: 80, cloudMid: 0, cloudHigh: 80, isDay: false, temp: -5, precip: 0 }
+  ];
+  const ncdFus = api.assimilateMetarNowcast(highCirrusHrs, { ...ncd, ageMin: 10, source: 'IEM' }, 5);
+  assert.ok(ncdFus.applied && ncdFus.sensorObs >= 20 && ncdFus.fusedCloud0 < 55,
+    `NCD (blind >12,000ft) must clear false low stratus while retaining high cirrus (~24%), got sensorObs=${ncdFus.sensorObs}% fused=${ncdFus.fusedCloud0}%`);
+
+  // (c) Scorecard generator & realworld-validation integrity contracts
+  const scorecardSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'generate-verification-scorecard.mjs'), 'utf8');
+  const rwSrc = fs.readFileSync(path.join(__dirname, '..', 'tests', 'realworld-validation.mjs'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  const verifHtml = fs.readFileSync(path.join(__dirname, '..', 'verification', 'index.html'), 'utf8');
+  assert.ok(!scorecardSrc.includes('obs.cloudPct'), 'Dead obs.cloudPct bug must stay replaced by obs.effCloud');
+  assert.ok(scorecardSrc.includes('api.parseMetarSkyCover(') && scorecardSrc.includes('summarizeByLead('),
+    'Scorecard generator must unify METAR parsing via api.parseMetarSkyCover and emit byLead stats');
+  assert.ok(rwSrc.includes('api.parseMetarSkyCover(') && rwSrc.includes('ipv4first') && rwSrc.includes('omniArchiveOk'),
+    'realworld-validation.mjs must use ipv4first, unified METAR parsing, and fault-isolate NASA archive outages');
+  assert.ok(appSrc.includes('gpsGrantedSession') && appSrc.includes("if (state.pos.mode === 'gps') checkSilentGpsUpdate(false);"),
+    'src/app.js must poll silent GPS inside auto-refresh loop for car-chase Standby sessions');
+  assert.ok(verifHtml.includes('id="vStationBody"') && verifHtml.includes('id="vLeadRow"'),
+    'verification/index.html must mount live 9-station and lead-time breakdown tables');
+});
+
 
 
 

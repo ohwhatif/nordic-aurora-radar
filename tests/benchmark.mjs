@@ -284,6 +284,222 @@ export async function evaluateLiveCrossCheck() {
   };
 }
 
+export function evaluateLedgerAndCeilometerAudit() {
+  const ledgerPath = path.join(__dirname, '..', 'verification', 'ledger.json');
+  const traps = [
+    {
+      id: 'cavok_clears_low_stratus',
+      ok: (() => {
+        const obs = api.parseMetarSkyCover([], [], '', 'ENTC 300020Z 22010KT CAVOK 01/M01 Q1012');
+        const fus = api.assimilateMetarNowcast([{ block: 86, clear: 14, cloudLow: 85, cloudMid: 5, cloudHigh: 0 }], { ...obs, ageMin: 10, source: 'MET Norway' }, 4);
+        return Boolean(obs?.clearScope === 'below-5000ft' && fus.applied && fus.fusedCloud0 <= 42);
+      })()
+    },
+    {
+      id: 'cavok_preserves_mid_altostratus',
+      ok: (() => {
+        const obs = api.parseMetarSkyCover([], [], '', 'ENTC 300020Z 22010KT CAVOK 01/M01 Q1012');
+        const fus = api.assimilateMetarNowcast([{ block: 74, clear: 26, cloudLow: 0, cloudMid: 95, cloudHigh: 80 }], { ...obs, ageMin: 10, source: 'MET Norway' }, 4);
+        return Boolean(fus.applied && fus.fusedCloud0 >= 68);
+      })()
+    },
+    {
+      id: 'nsc_preserves_mid_altostratus',
+      ok: (() => {
+        const obs = api.parseMetarSkyCover([], [], '', 'ENAT 040320Z 18008KT 9999 NSC M02/M04 Q1010');
+        const fus = api.assimilateMetarNowcast([{ block: 72, clear: 28, cloudLow: 0, cloudMid: 92, cloudHigh: 75 }], { ...obs, ageMin: 10, source: 'MET Norway' }, 3);
+        return Boolean(obs?.clearScope === 'below-5000ft' && fus.applied && fus.fusedCloud0 >= 66);
+      })()
+    },
+    {
+      id: 'ncd_clears_low_keeps_cirrus',
+      ok: (() => {
+        const obs = api.parseMetarSkyCover([], [], '', 'EFRO 040320Z AUTO 01005KT 9999 NCD M05/M07 Q1015');
+        const fus = api.assimilateMetarNowcast([{ block: 84, clear: 16, cloudLow: 80, cloudMid: 0, cloudHigh: 80 }], { ...obs, ageMin: 10, source: 'IEM' }, 5);
+        return Boolean(obs?.clearScope === 'ceilometer-12kft' && fus.applied && fus.sensorObs >= 20 && fus.fusedCloud0 < 55);
+      })()
+    },
+    {
+      id: 'tempo_cavok_never_overwrites_ovc',
+      ok: (() => {
+        const obs = api.parseMetarSkyCover([], [], '', 'ENTC 300020Z 22014KT 9999 OVC015 01/M01 Q1002 TEMPO CAVOK');
+        return Boolean(obs && obs.effCloud === 100 && obs.skyCode === 'OVC');
+      })()
+    },
+    {
+      id: 'vv_obscured_whiteout_100pct',
+      ok: (() => {
+        const obs = api.parseMetarSkyCover([], [], '', 'CYZF 242100Z 02008KT 1/2SM SN VV/// M10/M10');
+        return Boolean(obs && obs.effCloud === 100 && obs.skyCode === 'VV');
+      })()
+    },
+    {
+      id: 'bma_cavok_never_overweights_clear_over_altostratus',
+      ok: (() => {
+        const obs = api.parseMetarSkyCover([], [], '', 'ENTC 040320Z 18006KT CAVOK M03/M06 Q1012');
+        const bmaIn = api.resolveBmaComparableInputs(
+          { block: 90, cloudLow: 0, cloudMid: 90, cloudHigh: 0 },
+          { block: 5, cloudLow: 0, cloudMid: 5, cloudHigh: 0 },
+          obs
+        );
+        const w2 = bmaIn ? api.computeAdaptiveBmaWeight(bmaIn.m1, bmaIn.m2, bmaIn.obs, 4, 10) : null;
+        return Boolean(w2 === null || w2 <= 0.55);
+      })()
+    },
+    {
+      id: 'active_snow_fog_floor_never_dilutes_clear',
+      ok: (() => {
+        const obs = api.parseMetarSkyCover([], [], '+SN FZFG', 'ENTC 040320Z 01012KT 0400 +SN FZFG OVC005 M04/M04 Q1001');
+        const fus = api.assimilateMetarNowcast([{ block: 15, clear: 85, cloudLow: 15, cloudMid: 0, cloudHigh: 0 }], { ...obs, ageMin: 12, source: 'IEM' }, 4);
+        return Boolean(fus.applied && fus.fusedCloud0 >= 78);
+      })()
+    },
+    {
+      id: 'dst_main_phase_vs_quiet_recovery_guard',
+      ok: (() => {
+        const mainPhase = api.computeAuroraScore({ lat: 55.95, lon: -3.19, cloudNow: 10, sunAlt: -20, bz: -8, speed: 520, kp: 4.0, ovation: 10, dst: -85, mlt: 23.5 });
+        const quietRec = api.computeAuroraScore({ lat: 55.95, lon: -3.19, cloudNow: 10, sunAlt: -20, bz: 4, speed: 360, kp: 1.5, ovation: 2, dst: -65, mlt: 23.5 });
+        return Boolean(mainPhase.total >= 35 && quietRec.total === 0);
+      })()
+    },
+    {
+      id: 'ground_substorm_bay_drop_while_kp_lags',
+      ok: (() => {
+        const sc = api.computeAuroraScore({ lat: 69.05, lon: 20.79, cloudNow: 20, sunAlt: -22, bz: -3, speed: 420, kp: 1.5, ovation: 25, substormJumpNt: 45, mlt: 23.5 });
+        const al = api.shouldTriggerAuroraAlert({ sc, fmiMag: { active: true, level: 'high', bayDropNt: 185 }, sensitivity: 'strong' });
+        return Boolean(sc.auroraScore >= 50 && al.fire && (al.reason === 'substorm' || al.reason === 'score'));
+      })()
+    }
+  ];
+
+  let ledgerSummary = null;
+  if (fs.existsSync(ledgerPath)) {
+    const L = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
+    const cg = Array.isArray(L.cloudGraded) ? L.cloudGraded : [];
+    const l1 = Array.isArray(L.l1Graded) ? L.l1Graded : [];
+    const cloudLayeredMae = cg.length ? +(cg.reduce((a, r) => a + Math.abs(r.effCloud - r.obsCloud), 0) / cg.length).toFixed(1) : null;
+    const cloudRawMae = cg.length ? +(cg.reduce((a, r) => a + Math.abs(r.rawTotal - r.obsCloud), 0) / cg.length).toFixed(1) : null;
+    const byBin = new Map(l1.map(x => [x.bin30, x]));
+    const instPos = [], instNeg = [], pre60Pos = [], pre60Neg = [], pre90Pos = [], pre90Neg = [];
+    for (const x of l1) {
+      // Gap-aware exponential preconditioning (only uses real prior bins; never smears x.newell across dropouts)
+      const calcGapAware = (weights) => {
+        let ws = 0, ns = 0;
+        weights.forEach((w, k) => {
+          const rec = byBin.get(x.bin30 - k);
+          if (rec && Number.isFinite(rec.newell)) { ws += w; ns += rec.newell * w; }
+        });
+        return ws > 0 ? ns / ws : x.newell;
+      };
+      const pre60 = calcGapAware([0.55, 0.30, 0.15]);
+      const pre90 = calcGapAware([0.42, 0.27, 0.18, 0.13]);
+      if (x.hp30 >= 4.0) { instPos.push(x.newell); pre60Pos.push(pre60); pre90Pos.push(pre90); }
+      else { instNeg.push(x.newell); pre60Neg.push(pre60); pre90Neg.push(pre90); }
+    }
+    const instAuc = (instPos.length >= 5 && instNeg.length >= 5) ? +calcRocAuc(instPos, instNeg).toFixed(4) : null;
+    const pre60Auc = (pre60Pos.length >= 5 && pre60Neg.length >= 5) ? +calcRocAuc(pre60Pos, pre60Neg).toFixed(4) : null;
+    const pre90Auc = (pre90Pos.length >= 5 && pre90Neg.length >= 5) ? +calcRocAuc(pre90Pos, pre90Neg).toFixed(4) : null;
+    ledgerSummary = {
+      cloudN: cg.length, cloudLayeredMae, cloudRawMae,
+      l1N: l1.length, l1Active: instPos.length, instAuc, pre60Auc, pre90Auc
+    };
+  }
+  return { traps, ledgerSummary };
+}
+
+/**
+ * Deterministic 5,000-trial stratified Monte-Carlo Physics Fuzzer:
+ * Verifies universal invariants across all 9 space-weather & weather drivers, polar night / midnight sun /
+ * equator / antimeridian (±180°), monotonicity in cloudNow & Kp, bounded [0..99], zero NaN, and strict
+ * 3-tier alert inclusion (strong => standard => sensitive).
+ */
+export function evaluatePhysicsMonteCarloFuzzer(trials = 5000) {
+  let seed = 0x51a7c3d1;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const latBands = [
+    () => 65 + rnd() * 24,      // Arctic & polar night
+    () => 48 + rnd() * 17,      // Sub-auroral / mid-lat NH
+    () => -30 + rnd() * 60,     // Low-lat / equator
+    () => -78 + rnd() * 38      // Southern Hemisphere / Antarctic
+  ];
+  const lonBands = [
+    () => -180 + rnd() * 360,
+    () => (rnd() < 0.5 ? 179.9 : -179.9) + (rnd() - 0.5) * 0.2 // Antimeridian ±180°
+  ];
+
+  const violations = [];
+  for (let i = 0; i < trials; i++) {
+    const lat = latBands[i % latBands.length]();
+    const lon = Math.max(-180, Math.min(180, lonBands[i % 5 === 0 ? 1 : 0]()));
+    const cloudNow = Math.round(rnd() * 100);
+    const sunAlt = pick([-35, -18, -10, -5.5, -4.0, -3.9, 0, 18, 45]);
+    const kp = +(rnd() * 9).toFixed(2);
+    const bz = +(-28 + rnd() * 38).toFixed(1);
+    const speed = Math.round(280 + rnd() * 720);
+    const ovation = rnd() < 0.15 ? null : Math.round(rnd() * 100);
+    const hpiGw = rnd() < 0.15 ? null : Math.round(rnd() * 220);
+    const newell = Math.round(rnd() * 35000);
+    const preconditionedNewell60 = rnd() < 0.2 ? null : Math.round(rnd() * 28000);
+    const substormJumpNt = rnd() < 0.7 ? 0 : Math.round(rnd() * 80);
+    const pdyn = rnd() < 0.3 ? null : +(rnd() * 18).toFixed(1);
+    const shockJumpNpa = rnd() < 0.75 ? 0 : +(rnd() * 10).toFixed(1);
+    const dst = rnd() < 0.3 ? null : Math.round(-350 + rnd() * 370);
+    const mlt = +(rnd() * 24).toFixed(2);
+    const effMoonPct = Math.round(rnd() * 100);
+
+    const baseArgs = {
+      lat, lon, cloudNow, sunAlt, bz, speed, kp, ovation, hpiGw,
+      newell, preconditionedNewell60, substormJumpNt, pdyn, shockJumpNpa, dst, mlt, effMoonPct
+    };
+    const sc = api.computeAuroraScore(baseArgs);
+
+    // 1. Finite & strict domain bounds
+    if (!Number.isFinite(sc.total) || sc.total < 0 || sc.total > 99 ||
+        !Number.isFinite(sc.skyScore) || !Number.isFinite(sc.auroraScore) || !Number.isFinite(sc.darkScore)) {
+      violations.push(`trial=${i}: non-finite or out-of-bounds score (${JSON.stringify(sc)})`);
+      break;
+    }
+    // 2. Daylight hard gate (sunAlt >= -4° -> total === 0)
+    if (sunAlt >= -4 && sc.total !== 0) {
+      violations.push(`trial=${i}: daylight leak sunAlt=${sunAlt} total=${sc.total}`);
+      break;
+    }
+    // 3. Monotonicity in cloud cover (more clouds must NEVER increase total score)
+    if (cloudNow <= 85) {
+      const scCloudier = api.computeAuroraScore({ ...baseArgs, cloudNow: Math.min(100, cloudNow + 15) });
+      if (scCloudier.total > sc.total) {
+        violations.push(`trial=${i}: cloud monotonicity violated (${cloudNow}%->${sc.total} vs +15%->${scCloudier.total})`);
+        break;
+      }
+    }
+    // 4. Monotonicity in Kp (higher Kp must NEVER decrease total score)
+    if (kp <= 7.5) {
+      const scMoreKp = api.computeAuroraScore({ ...baseArgs, kp: +(kp + 1.5).toFixed(2) });
+      if (scMoreKp.total < sc.total) {
+        violations.push(`trial=${i}: Kp monotonicity violated (Kp=${kp}->${sc.total} vs +1.5->${scMoreKp.total})`);
+        break;
+      }
+    }
+    // 5. Strict 3-tier alert nesting (strong => standard => sensitive)
+    const scNext = api.computeAuroraScore({ ...baseArgs, sunAlt: Math.min(sunAlt, -10), kp: Math.min(9, kp + 0.5) });
+    const fmiMag = rnd() < 0.7 ? null : { active: true, level: rnd() < 0.5 ? 'high' : 'moderate', bayDropNt: Math.round(rnd() * 250) };
+    const goesSub = rnd() < 0.7 ? null : { active: true, jumpNt: Math.round(rnd() * 60) };
+    const bal = { shockActive: shockJumpNpa >= 3.0, etaMin: 35 };
+    const aStrong = api.shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal, sensitivity: 'strong' });
+    const aStd = api.shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal, sensitivity: 'standard' });
+    const aSens = api.shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal, sensitivity: 'sensitive' });
+    if ((aStrong.fire && !aStd.fire) || (aStd.fire && !aSens.fire)) {
+      violations.push(`trial=${i}: alert nesting violated (strong=${aStrong.fire}/${aStrong.reason}, std=${aStd.fire}/${aStd.reason}, sens=${aSens.fire}/${aSens.reason})`);
+      break;
+    }
+  }
+  return { trials, violations };
+}
+
 // CLI Runner
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const hist = evaluateHistoricalBenchmark();
@@ -355,9 +571,23 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log(`\n[3] Telemetry Robustness (Interior + Latest-Tail 1-min -45 nT Sensor Spike Rejection)`);
   console.log(`  Filtered incoming Bz (true +1.0 nT): ${balSpike.nextBz} nT | cleanLatestBz: ${balSpike.cleanLatestBz} nT`);
 
+  const realAudit = evaluateLedgerAndCeilometerAudit();
+  const trapsPassed = realAudit.traps.filter(t => t.ok).length;
+  console.log(`\n[4] End-to-End Pipeline Trap Matrix & Real-World Rolling Ledger Replay`);
+  console.log(`  Pipeline Physics Traps         : ${trapsPassed}/${realAudit.traps.length} passed (${realAudit.traps.filter(t => !t.ok).map(t => t.id).join(', ') || 'all clean'})`);
+  if (realAudit.ledgerSummary) {
+    const ls = realAudit.ledgerSummary;
+    console.log(`  Live Ledger Cloud (n=${ls.cloudN})      : Layered MAE=${ls.cloudLayeredMae}% vs Raw Total=${ls.cloudRawMae}% (gain=${(ls.cloudRawMae - ls.cloudLayeredMae).toFixed(1)} pts)`);
+    console.log(`  Live Ledger L1 (n=${ls.l1N}, act=${ls.l1Active}) : Instant AUC=${ls.instAuc} -> Pre60 AUC=${ls.pre60Auc} -> Pre90 AUC=${ls.pre90Auc}`);
+  }
+
+  const fuzz = evaluatePhysicsMonteCarloFuzzer(5000);
+  console.log(`\n[5] Stratified Monte-Carlo Physics Fuzzer (${fuzz.trials.toLocaleString()} Trials, 9 Drivers, ±180°/Polar/Equator)`);
+  console.log(`  Invariant Violations           : ${fuzz.violations.length} (Bounds, Daylight Gate, Cloud/Kp Monotonicity, 3-Tier Alert Nesting)`);
+
   let liveFailed = false;
   if (process.env.LIVE_TEST === '1') {
-    console.log('\n[4] Live Multi-Source Cross-Validation (5 Nordic Cities + NOAA)');
+    console.log('\n[6] Live Multi-Source Cross-Validation (5 Nordic Cities + NOAA)');
     try {
       const live = await evaluateLiveCrossCheck();
       console.log(`  NOAA Kp 1m vs 3h            : 1m=${live.kp1m} vs 3h=${live.kp3h} (|Δ|=${live.kpDiff})`);
@@ -395,6 +625,27 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (astro.moonIllum.max > 2.0) failed.push(`Lunar illumination max error ${astro.moonIllum.max}% > 2.0%`);
   if (Math.abs(balSpike.nextBz - 1.0) > 0.05 || Math.abs(balSpike.cleanLatestBz - 1.0) > 0.05) {
     failed.push(`Spike filter failed: nextBz=${balSpike.nextBz}, cleanLatestBz=${balSpike.cleanLatestBz}`);
+  }
+  for (const tr of realAudit.traps) {
+    if (!tr.ok) failed.push(`Pipeline trap failed: ${tr.id}`);
+  }
+  if (fuzz.violations.length) {
+    failed.push(`Monte-Carlo Physics Fuzzer failed: ${fuzz.violations[0]}`);
+  }
+  if (realAudit.ledgerSummary) {
+    const ls = realAudit.ledgerSummary;
+    if (ls.cloudN >= 30 && ls.cloudLayeredMae >= ls.cloudRawMae) {
+      failed.push(`Real ledger Layered MAE (${ls.cloudLayeredMae}%) did not beat Raw Total (${ls.cloudRawMae}%)`);
+    }
+    if (ls.instAuc !== null && ls.instAuc < 0.80) {
+      failed.push(`Real ledger L1 ROC-AUC (${ls.instAuc}) fell below 0.80`);
+    }
+    if (ls.instAuc !== null && ls.pre60Auc !== null && ls.pre60Auc < ls.instAuc) {
+      failed.push(`60m preconditioned Newell AUC (${ls.pre60Auc}) did not improve over instant (${ls.instAuc})`);
+    }
+    if (ls.pre60Auc !== null && ls.pre90Auc !== null && ls.pre90Auc < ls.instAuc) {
+      failed.push(`90m preconditioned Newell AUC (${ls.pre90Auc}) regressed below instant (${ls.instAuc})`);
+    }
   }
   if (liveFailed) failed.push('Live cross-check failed');
 

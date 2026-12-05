@@ -314,7 +314,7 @@ html { font-size: ${rootPx}px !important; }
               ? (en ? 'No burst signal from upstream satellites for the next ~52 min.' : '未來約 52 分鐘暫無極光爆發訊號，目前維持平靜。')
               : (en ? 'Incoming solar wind is strong; aurora may brighten in ~40 min.' : '上游衛星測得強極光能量，約 40 分鐘內可能變亮，建議留意天空。'))}</div>
         <div class="sw-meter">${swMeterHtml}</div>
-        <button class="sw-toggle-btn" type="button"><span>${swExpanded
+        <button id="swToggleBtn" class="sw-toggle-btn" type="button"><span>${swExpanded
           ? (en ? 'Hide 2h energy chart' : '收起 2 小時能量曲線')
           : (en ? 'View 2h energy chart' : '查看 2 小時能量曲線')}</span><svg class="sw-chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 6.2L8 10l3.8-3.8"/></svg></button>
         ${swExpanded ? `<div class="sw-curve-panel">
@@ -509,6 +509,12 @@ html { font-size: ${rootPx}px !important; }
         const toolsR = document.querySelector('.hdr-tools').getBoundingClientRect();
         if (navRect.top > 24 || locR.right > navRect.left - 4 || navRect.right > toolsR.left - 4) {
           issues.push('PHONE_LANDSCAPE_TOP_NAV_CLASH: locR=' + locR.right.toFixed(1) + ' nav=[' + navRect.left.toFixed(1) + ',' + navRect.right.toFixed(1) + '] toolsL=' + toolsR.left.toFixed(1));
+        }
+      }
+      const requiredSelectors = ['#solarWindCard', '#swToggleBtn', '#outlookCard', '.sky-stage', '.sky-hero', '.hdr', '.bottom-nav'];
+      for (const reqSel of requiredSelectors) {
+        if (!document.querySelector(reqSel)) {
+          issues.push('MOCK_SELECTOR_MISSING: ' + reqSel);
         }
       }
       const swCardEl = document.getElementById('solarWindCard');

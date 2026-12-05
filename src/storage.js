@@ -236,7 +236,7 @@ export function hydrateOfflineState(cached, pos, nowMs = Date.now()) {
     ? computeSolarElevation(refDate, cachedPos.lat, cachedPos.lon)
     : (cached.sunAltNow ?? -15);
   const liveMlt = shifted
-    ? computeMLT(refDate, cachedPos.lon)
+    ? computeMLT(refDate, cachedPos.lat, cachedPos.lon)
     : (cached.mlt ?? null);
   const cachedMoon = shifted
     ? getMoonState(refDate, cachedPos.lat, cachedPos.lon)
@@ -276,7 +276,7 @@ export function hydrateOfflineState(cached, pos, nowMs = Date.now()) {
         cloudNow: activeHereHrs[1].block,
         sunAlt: computeSolarElevation(new Date(nowMs + 3600000), cachedPos.lat, cachedPos.lon),
         kp: cachedScored.hours[1]?.kp ?? cached.kp ?? 0,
-        mlt: computeMLT(new Date(nowMs + 3600000), cachedPos.lon),
+        mlt: computeMLT(new Date(nowMs + 3600000), cachedPos.lat, cachedPos.lon),
         effMoonPct: cachedMoon.effMoonPct,
         precipMm: activeHereHrs[1].precip ?? 0
       })

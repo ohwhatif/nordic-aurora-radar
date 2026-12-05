@@ -754,7 +754,7 @@ export function getMoonState(dateObj, lat = 69.97, lon = 23.27, lang) {
 
 // ====== Cloud Attenuation, Geomagnetics & Viewing Geometry ======
 
-/** Layered cloud, fog & active precipitation occlusion with fog/precip-preserving total-cloud cap */
+/** Layered cloud, fog & active precipitation occlusion with strict cloud-layer total cap + probabilistic fog/precip union */
 export function computeEffectiveCloud(low, mid, high = 0, fog = 0, totalCap = null, precipMm = 0) {
   const clamp01 = x => {
     const v = toFinite(x);
@@ -762,14 +762,17 @@ export function computeEffectiveCloud(low, mid, high = 0, fog = 0, totalCap = nu
   };
   const l = clamp01(low), m = clamp01(mid), h = clamp01(high), f = clamp01(fog);
   const pr = toFinite(precipMm);
-  const precipOcc = (pr !== null && pr >= 0.1) ? Math.min(0.85, 0.25 + 0.45 * Math.log1p(pr * 2.5)) : 0;
-  let eff = Math.round(100 * (1 - (1 - l) * (1 - m) * (1 - 0.30 * h) * (1 - f) * (1 - precipOcc)));
+  // Continuous precipitation optical occlusion starting smoothly at 0.05 mm/h (no discontinuous step cliff)
+  const precipOcc = (pr !== null && pr > 0.05)
+    ? Math.min(0.85, 0.42 * Math.log1p(4.0 * (pr - 0.05)))
+    : 0;
+  let cSky = 1 - (1 - l) * (1 - m) * (1 - 0.30 * h);
   const capVal = toFinite(totalCap);
   if (capVal !== null) {
-    const capFloor = Math.max(capVal, f * 100, precipOcc * 100);
-    eff = Math.min(eff, Math.min(100, Math.round(capFloor + 8)));
+    cSky = Math.min(cSky, Math.max(0, Math.min(1, capVal / 100)));
   }
-  return Math.max(0, Math.min(100, eff));
+  const occ = 1 - (1 - cSky) * (1 - f) * (1 - precipOcc);
+  return Math.max(0, Math.min(100, Math.round(100 * occ)));
 }
 
 /**
@@ -1088,14 +1091,16 @@ export function bzToEnergy(bz, speed = 420) {
 
 /**
  * Split 3h L1 telemetry into Earth-arriving (now) vs incoming (+ETA) windows using per-parcel ballistic
- * advection, 3-point causal median spike rejection, epoch-minute wind alignment, exponential 60-min
- * substorm preconditioning, and separate Earth-arriving vs L1 dynamic pressure shock states.
+ * advection, 3-point causal median spike rejection (mag + solar wind), 30-min capped epoch-minute wind
+ * alignment, arrival-time causal 90-min exponential substorm preconditioning (tau = 45m, gap-robust),
+ * and separate Earth-arriving vs L1 dynamic pressure shock states.
  */
 export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = null, noaaPropEtaMin = null) {
   if (!Array.isArray(magSeries) || !magSeries.length) {
     return {
       etaMin: 45, nowBz: null, nowNewell: null, nextBz: null, nextNewell: null,
-      cleanLatestBz: null, avgNewell60: null, preconditioned: false,
+      cleanLatestBz: null, avgNewell60: null, avgNewell90: null, nextAvgNewell60: null,
+      nextAvgNewell90: null, precondCoverage: 0, preconditioned: false,
       nowPdyn: null, nowShockJumpNpa: 0,
       pdyn: null, shockActive: false, shockJumpNpa: 0, energy120: [], arrivingIdx: -1
     };
@@ -1104,20 +1109,32 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   const windPts = [];
   const windByMin = new Map();
   let latestSpd = 380;
+  let medianWindSpd = 400;
   if (isWindArr) {
     for (const w of windSeriesOrSpeed) {
       if (!w || !Number.isFinite(w.speed)) continue;
       const wTs = parseUtcMs(w.time_tag);
       if (Number.isFinite(wTs)) {
-        const minKey = Math.round(wTs / 60000);
-        windByMin.set(minKey, w.speed);
         windPts.push({ ts: wTs, speed: w.speed, density: w.density });
+      } else {
+        latestSpd = w.speed;
       }
-      latestSpd = w.speed;
     }
     windPts.sort((a, b) => a.ts - b.ts);
+    if (windPts.length) {
+      // Reject single-minute DSCOVR/ACE plasma speed glitches before ETA & Newell calculation
+      const smoothSpd = medianSmooth3(windPts.map(wp => wp.speed), 120);
+      for (let i = 0; i < windPts.length; i++) {
+        windPts[i].speed = smoothSpd[i];
+        windByMin.set(Math.round(windPts[i].ts / 60000), smoothSpd[i]);
+      }
+      latestSpd = windPts[windPts.length - 1].speed;
+      const sortedV = [...smoothSpd].sort((a, b) => a - b);
+      medianWindSpd = sortedV[Math.floor(sortedV.length / 2)] || latestSpd;
+    }
   } else if (Number.isFinite(windSeriesOrSpeed) && windSeriesOrSpeed >= 100) {
     latestSpd = windSeriesOrSpeed;
+    medianWindSpd = windSeriesOrSpeed;
   }
 
   const shock = isWindArr ? detectPressureShock(windSeriesOrSpeed, nowMs) : { pdyn: null, jumpNpa: 0, active: false };
@@ -1130,16 +1147,16 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   const refNowMs = (Number.isFinite(nowMs) && Number.isFinite(lastTs) && nowMs > lastTs) ? nowMs : lastTs;
 
   const lookupWindSpeed = (ts) => {
-    if (!isWindArr || !Number.isFinite(ts)) return latestSpd;
+    if (!isWindArr || !Number.isFinite(ts) || !windPts.length) return latestSpd;
     const mk = Math.round(ts / 60000);
     if (windByMin.has(mk)) return windByMin.get(mk);
-    // Nearest chronological wind point (never leaks post-shock 850 km/s onto pre-shock ambient wind!)
-    let bestV = latestSpd, bestD = Infinity;
+    // Nearest chronological wind point capped at <=30 min so plasma dropouts never leak distant shock speeds
+    let bestV = medianWindSpd, bestD = Infinity;
     for (const wp of windPts) {
       const d = Math.abs(wp.ts - ts);
       if (d < bestD) { bestD = d; bestV = wp.speed; }
     }
-    return bestV;
+    return bestD <= 30 * 60000 ? bestV : medianWindSpd;
   };
 
   const smoothBz = medianSmooth3(magSeries.map(r => Number.isFinite(r?.bz) ? r.bz : 0));
@@ -1173,28 +1190,46 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   if (!arrArr.length && Number.isFinite(targetTs)) {
     arrArr = enriched.filter(r => Number.isFinite(r.ts) && r.ts >= targetTs - 20 * 60000 && r.ts <= targetTs + 10 * 60000);
   }
-  const preArr = Number.isFinite(targetTs)
-    ? enriched.filter(r => Number.isFinite(r.ts) && r.ts >= targetTs - 60 * 60000 && r.ts <= targetTs)
-    : [];
   const inc = avgWin(incArr.length ? incArr : enriched.slice(-10));
   const nowW = avgWin(arrArr.length ? arrArr : (incArr.length ? incArr : enriched.slice(-10)));
 
-  // Exponentially weighted 60-min magnetotail preconditioning (tau = 30 min)
-  const calcExpNewell60 = (refTs, fallbackVal) => {
-    if (!Number.isFinite(refTs)) return fallbackVal;
-    const win = enriched.filter(r => Number.isFinite(r.ts) && r.ts >= refTs - 60 * 60000 && r.ts <= refTs);
-    if (!win.length) return fallbackVal;
+  // Arrival-time causal, dt-weighted 90-min exponential magnetotail preconditioning (tau = 45 min)
+  // with gap-robust weight floor W_min = 13.6 min (prevents sparse 2-min telemetry spikes from saturating)
+  const PRECOND_WIN_MS = 90 * 60000;
+  const PRECOND_TAU_MS = 45 * 60000;
+  const PRECOND_W_MIN = 13.6;
+  const PRECOND_FULL_W = 45 * (1 - Math.exp(-90 / 45)); // ~38.91 min full continuous integral
+  const calcExpNewell90 = (refTs, timeField, fallbackVal) => {
+    if (!Number.isFinite(refTs)) return { val: fallbackVal, coverage: 0 };
+    const win = enriched
+      .filter(r => Number.isFinite(r[timeField]) && r[timeField] >= refTs - PRECOND_WIN_MS && r[timeField] <= refTs)
+      .sort((a, b) => a[timeField] - b[timeField]);
+    if (!win.length) return { val: fallbackVal, coverage: 0 };
     let wSum = 0, nwSum = 0;
-    for (const r of win) {
-      const w = Math.exp(-Math.max(0, refTs - r.ts) / (30 * 60000));
+    for (let i = 0; i < win.length; i++) {
+      const tCur = win[i][timeField];
+      const dtMin = i > 0
+        ? Math.max(0.5, Math.min(5, (tCur - win[i - 1][timeField]) / 60000))
+        : 1.0;
+      const w = dtMin * Math.exp(-Math.max(0, refTs - tCur) / PRECOND_TAU_MS);
       wSum += w;
-      nwSum += r.nw * w;
+      nwSum += win[i].nw * w;
     }
-    return wSum > 0 ? Math.round(nwSum / wSum) : fallbackVal;
+    const denom = Math.max(wSum, PRECOND_W_MIN);
+    const coverage = +Math.min(1, wSum / PRECOND_FULL_W).toFixed(2);
+    return { val: denom > 0 ? Math.round(nwSum / denom) : fallbackVal, coverage };
   };
-  const avgNewell60 = calcExpNewell60(targetTs, nowW.newell);
-  const nextAvgNewell60 = calcExpNewell60(lastTs, inc.newell);
-  const preconditioned = Number.isFinite(avgNewell60) && avgNewell60 >= 6000;
+  const earthPre = calcExpNewell90(refNowMs, 'arrTs', null);
+  const fallbackPre = (earthPre.val === null || earthPre.coverage < 0.15)
+    ? calcExpNewell90(targetTs, 'ts', nowW.newell)
+    : earthPre;
+  const avgNewell90 = fallbackPre.val;
+  const avgNewell60 = avgNewell90; // Backward-compatible alias backed by upgraded 90m causal integral
+  const precondCoverage = fallbackPre.coverage;
+  const nextPre = calcExpNewell90(lastTs, 'ts', inc.newell);
+  const nextAvgNewell90 = nextPre.val;
+  const nextAvgNewell60 = nextAvgNewell90;
+  const preconditioned = Number.isFinite(avgNewell90) && avgNewell90 >= 6000;
 
   // Separate Earth-arriving dynamic pressure so L1 upstream shocks are not prematurely credited to NOW
   let nowPdyn = null, nowShockJumpNpa = 0;
@@ -1225,7 +1260,7 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   return {
     etaMin, nowBz: nowW.bz, nowNewell: nowW.newell, nextBz: inc.bz, nextNewell: inc.newell,
     cleanLatestBz: enriched.length ? +enriched[enriched.length - 1].bz.toFixed(2) : null,
-    avgNewell60, nextAvgNewell60, preconditioned,
+    avgNewell60, avgNewell90, nextAvgNewell60, nextAvgNewell90, precondCoverage, preconditioned,
     nowPdyn, nowShockJumpNpa,
     pdyn: shock.pdyn, shockActive: shock.active, shockJumpNpa: shock.jumpNpa,
     energy120, arrivingIdx
@@ -1263,11 +1298,17 @@ function computeAuroraScoreInternal({
   const pJump = (shockJumpNpa !== null && Number.isFinite(shockJumpNpa)) ? Math.max(0, shockJumpNpa) : 0;
   const moonEff = Number.isFinite(effMoonPct) ? Math.max(0, Math.min(100, effMoonPct)) : 0;
   const dstVal = (dst !== null && Number.isFinite(dst)) ? Math.max(-1000, Math.min(200, dst)) : null;
+  const preVal = (preconditionedNewell60 !== null && Number.isFinite(preconditionedNewell60))
+    ? Math.max(0, preconditionedNewell60)
+    : null;
 
-  // Real-time effective storm proxy Kp (Newell 2007 coupling + Gonzalez et al. 1994 Kyoto Dst storm thresholds)
+  // Real-time effective storm proxy Kp (Newell 2007 coupling + 90m magnetotail loading + Gonzalez et al. 1994 Kyoto Dst)
   const kpFromHpi = curHpi !== null ? Math.min(9, Math.max(0, (curHpi - 8) / 14)) : 0;
-  const kpFromNewell = (newell !== null && Number.isFinite(newell))
-    ? Math.min(9, Math.max(0, 2.35 * Math.pow(Math.max(0, newell - 800) / 4000, 0.45)))
+  const effNewellForKp = (newell !== null && Number.isFinite(newell))
+    ? (preVal !== null ? Math.max(newell, 0.55 * newell + 0.45 * preVal) : newell)
+    : null;
+  const kpFromNewell = effNewellForKp !== null
+    ? Math.min(9, Math.max(0, 2.35 * Math.pow(Math.max(0, effNewellForKp - 800) / 4000, 0.45)))
     : (bzVal < -4 ? Math.min(8, (-bzVal - 2) * 0.35 + Math.max(0, (spdVal - 400) / 150)) : 0);
   // Ring-current storm depression (Gonzalez et al. 1994: -50 nT moderate, -100 nT intense, -200 nT severe, -350 nT extreme)
   // Guard against quiet recovery phase (Dst decays over 10-20h after Bz turns north): apply moderate Dst only while active
@@ -1370,9 +1411,10 @@ function computeAuroraScoreInternal({
     swAdj = bzAdj + spAdj;
   }
   const scaledSwAdj = swAdj > 0 ? swAdj * reachFactor : swAdj;
-  // 60-min magnetotail preconditioning boost (calibrated to true raw Newell >= 6000)
-  const precondAdj = (preconditionedNewell60 !== null && Number.isFinite(preconditionedNewell60) && preconditionedNewell60 >= 6000 && effMagForOval >= 54)
-    ? Math.min(10, (preconditionedNewell60 - 6000) / 1400) * reachFactor
+  // Smooth continuous 90-min magnetotail preconditioning curve (no hard 54° step or 6000 knee)
+  const latTap = Math.max(0, Math.min(1, (effMagForOval - 50) / 6));
+  const precondAdj = (preVal !== null && preVal > 3500 && latTap > 0)
+    ? Math.min(12, 6.5 * Math.log1p((preVal - 3500) / 3500)) * reachFactor * latTap
     : 0;
   const substormAdj = Math.max(0, Math.min(18, (subJump - 10) * 0.75)) * reachFactor;
   const pdynAdj = Math.max(0, Math.min(12, Math.max((pVal - 4.5) * 2.0, (pJump - 2.2) * 2.5))) * reachFactor;
@@ -1489,7 +1531,7 @@ export function explainAuroraScore(params = {}) {
 
   const boostPartsZh = [];
   const boostPartsEn = [];
-  if (bd.precondAdj >= 0.5) { boostPartsZh.push(`60m 磁尾蓄能 +${bd.precondAdj}`); boostPartsEn.push(`60m preconditioning +${bd.precondAdj}`); }
+  if (bd.precondAdj >= 0.5) { boostPartsZh.push(`90m 磁尾蓄能 +${bd.precondAdj}`); boostPartsEn.push(`90m preconditioning +${bd.precondAdj}`); }
   if (bd.substormAdj >= 0.5) {
     const groundMap = { FMI: ['FMI 地磁爆發', 'FMI substorm'], USGS: ['USGS 地磁爆發', 'USGS substorm'], AWUK: ['AuroraWatch UK 地磁爆發', 'AuroraWatch UK substorm'] };
     const gLbl = groundMap[substormSource];
@@ -2815,14 +2857,16 @@ export function parseMetarSkyCover(skycArr = [], skylArr = [], wxStr = '', rawMe
     if (t === 'FEW') return 0.1875;
     if (t === 'SCT') return 0.4375;
     if (t === 'BKN') return 0.75;
-    if (t === 'OVC' || t === 'VV') return 1.0;
+    if (t === 'OVC' || t === 'VV' || t === 'OVX') return 1.0;
     return null;
   };
   const sc = Array.isArray(skycArr) ? [...skycArr] : [];
   const sl = Array.isArray(skylArr) ? [...skylArr] : [];
   // Strip future trend/remarks (TEMPO/BECMG/NOSIG/RMK) so forecast trends never overwrite current sky!
   const obsRaw = String(rawMetar || '').split(/\b(?:TEMPO|BECMG|NOSIG|RMK)\b/)[0];
-  // Extract cloud tokens directly from observed METAR body if structured columns are empty
+  // Always inspect obsRaw for exact clear-sky token (CAVOK/NSC/NCD/SKC/CLR) because JSON feeds often normalize CAVOK/NSC into skyc=['CLR']
+  const rawClearMatch = obsRaw ? obsRaw.match(/\b(CAVOK|NSC|NCD|SKC|CLR)\b/) : null;
+  let inferredClearCode = rawClearMatch ? rawClearMatch[1] : null;
   if (!sc.some(c => codeToFrac(c) !== null) && obsRaw) {
     const re = /\b(FEW|SCT|BKN|OVC|VV)(\d{3}|\/\/\/)(?:CB|TCU|\/\/\/)?(?=\s|$|=)/g;
     let m;
@@ -2830,8 +2874,8 @@ export function parseMetarSkyCover(skycArr = [], skylArr = [], wxStr = '', rawMe
       sc.push(m[1]);
       sl.push(m[2] === '///' ? null : parseInt(m[2], 10) * 100);
     }
-    if (!sc.some(c => codeToFrac(c) !== null) && /\b(CAVOK|NCD|NSC|SKC|CLR)\b/.test(obsRaw)) {
-      sc.push('CLR');
+    if (!sc.some(c => codeToFrac(c) !== null) && inferredClearCode) {
+      sc.push(inferredClearCode);
       sl.push(null);
     }
   }
@@ -2839,13 +2883,17 @@ export function parseMetarSkyCover(skycArr = [], skylArr = [], wxStr = '', rawMe
   let lo = 0, mid = 0, hi = 0;
   let ceilingFt = null;
   let topCode = 'CLR';
+  let rawClearToken = inferredClearCode;
   const rank = { CLR: 0, FEW: 1, SCT: 2, BKN: 3, OVC: 4, VV: 5 };
   for (let i = 0; i < sc.length; i++) {
     const code = String(sc[i] || '').trim().toUpperCase();
     const f = codeToFrac(code);
     if (f === null) continue;
     sawValid = true;
-    const normCode = (code === 'SKC' || code === 'NCD' || code === 'NSC' || code === 'CAVOK') ? 'CLR' : code;
+    const normCode = (code === 'SKC' || code === 'NCD' || code === 'NSC' || code === 'CAVOK')
+      ? 'CLR'
+      : (code === 'OVX' ? 'VV' : code);
+    if (normCode === 'CLR' && !rawClearToken) rawClearToken = code;
     if ((rank[normCode] ?? 0) > (rank[topCode] ?? 0)) topCode = normCode;
     const hFt = toFinite(sl[i]);
     if (hFt === null || hFt <= 6500) lo = Math.max(lo, f);
@@ -2861,10 +2909,18 @@ export function parseMetarSkyCover(skycArr = [], skylArr = [], wxStr = '', rawMe
   if (!sawValid && !hasPrecipFog) return null;
   const effBase = sawValid ? (1 - (1 - lo) * (1 - mid * 0.72) * (1 - hi * 0.30)) : 1.0;
   const eff = Math.min(1, hasHeavyFog ? Math.max(effBase, 0.92) : (hasPrecipFog ? Math.max(effBase, 0.85) : effBase));
+  const effCloud = Math.round(eff * 100);
+  // WMO / FAA altitude limits: CAVOK & NSC only clear below 5,000 ft; automated NCD & CLR only probe up to ~12,000 ft; only SKC is full all-sky.
+  const clearScope = (effCloud === 0 && topCode === 'CLR')
+    ? (rawClearToken === 'CAVOK' || rawClearToken === 'NSC'
+        ? 'below-5000ft'
+        : (rawClearToken === 'NCD' || rawClearToken === 'CLR' ? 'ceilometer-12kft' : 'all-sky'))
+    : 'all-sky';
   return {
-    effCloud: Math.round(eff * 100),
-    clearPct: 100 - Math.round(eff * 100),
+    effCloud,
+    clearPct: 100 - effCloud,
     skyCode: sawValid ? topCode : (hasHeavyFog ? 'FOG' : 'WX'),
+    clearScope,
     ceilingM: ceilingFt !== null ? Math.round(ceilingFt * 0.3048) : null,
     hasPrecipFog
   };
@@ -2988,6 +3044,7 @@ export function parseSmhiCloudObs(json, nowMs = Date.now(), stationId = '') {
     effCloud,
     clearPct,
     skyCode,
+    clearScope: effCloud === 0 ? 'ceilometer-12kft' : 'all-sky',
     ceilingM: null,
     hasPrecipFog: false
   };
@@ -3437,6 +3494,7 @@ export function parseFmiCloudObs(xmlText, lat, lon, nowMs = Date.now(), maxDistK
     effCloud,
     clearPct,
     skyCode,
+    clearScope: effCloud === 0 ? 'ceilometer-12kft' : 'all-sky',
     ceilingM: null,
     hasPrecipFog: false
   };
@@ -3506,6 +3564,57 @@ export function computeSubstormPhase({ bal = null, goesSub = null, fmiMag = null
  * and observation age (tau_a=90m) over hours +0h..+3h. Verified on 60,693 unbiased dark hours across
  * 2 winters (20 hubs): +1h clear-sky AUC 0.81 -> 0.90, MAE -5 to -6 pts, false-clear alarms cut >50%.
  */
+/**
+ * Maps a ceiling-limited clear observation (CAVOK/NSC <=5,000ft; NCD/CLR/SMHI/FMI <=12,000ft)
+ * onto an altitude-consistent effective cloud observation against a layered NWP hour.
+ */
+export function resolveScopeAdjustedObs(metarObs, h0) {
+  if (!metarObs || !Number.isFinite(metarObs.effCloud)) return null;
+  const rawNwpCloud0 = Number.isFinite(h0?.block) ? h0.block : null;
+  let sensorObs = metarObs.effCloud;
+  const scope = metarObs.clearScope || 'all-sky';
+  const hasMidOrHigh = Number.isFinite(h0?.cloudMid) || Number.isFinite(h0?.cloudHigh);
+  if (sensorObs === 0 && hasMidOrHigh && rawNwpCloud0 !== null) {
+    const mid0 = Number.isFinite(h0.cloudMid) ? h0.cloudMid : 0;
+    const high0 = Number.isFinite(h0.cloudHigh) ? h0.cloudHigh : 0;
+    if (scope === 'below-5000ft') {
+      sensorObs = Math.min(rawNwpCloud0, computeEffectiveCloud(0, mid0, high0, 0, null, 0));
+    } else if (scope === 'ceilometer-12kft') {
+      sensorObs = Math.min(rawNwpCloud0, computeEffectiveCloud(0, Math.round(mid0 * 0.35), high0, 0, null, 0));
+    }
+  }
+  return sensorObs;
+}
+
+/**
+ * Returns sensor-comparable (m1, m2, obs) cloud values for adaptive BMA so ceiling-blind
+ * CAVOK/NSC/NCD reports never penalize a model for accurately predicting mid-level altostratus.
+ * Returns null if the two models only diverge above the sensor's observable ceiling.
+ */
+export function resolveBmaComparableInputs(h1, h2, metarObs) {
+  if (!h1 || !h2 || !metarObs || !Number.isFinite(h1.block) || !Number.isFinite(h2.block) || !Number.isFinite(metarObs.effCloud)) {
+    return null;
+  }
+  const scope = metarObs.clearScope || 'all-sky';
+  if (metarObs.effCloud !== 0 || scope === 'all-sky') {
+    return { m1: h1.block, m2: h2.block, obs: metarObs.effCloud };
+  }
+  const hasL1 = Number.isFinite(h1.cloudLow) || Number.isFinite(h1.cloudMid);
+  const hasL2 = Number.isFinite(h2.cloudLow) || Number.isFinite(h2.cloudMid);
+  if (!hasL1 || !hasL2) return { m1: h1.block, m2: h2.block, obs: metarObs.effCloud };
+  const visibleFrac = (h) => {
+    const lo = Math.max(0, Math.min(100, Number.isFinite(h.cloudLow) ? h.cloudLow : 0)) / 100;
+    const mid = Math.max(0, Math.min(100, Number.isFinite(h.cloudMid) ? h.cloudMid : 0)) / 100;
+    if (scope === 'below-5000ft') return Math.round(lo * 100);
+    return Math.round((1 - (1 - lo) * (1 - 0.65 * mid)) * 100);
+  };
+  const v1 = visibleFrac(h1);
+  const v2 = visibleFrac(h2);
+  // If both models agree the sensor-visible layer is essentially clear (<20%) and only diverge above ceiling, skip BMA!
+  if (Math.max(v1, v2) < 20) return null;
+  return { m1: v1, m2: v2, obs: 0 };
+}
+
 export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
   if (!Array.isArray(hereHrs) || !hereHrs.length || !metarObs || !Number.isFinite(metarObs.effCloud)) {
     return { hours: hereHrs || [], applied: false };
@@ -3515,13 +3624,23 @@ export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
   const rawNwpCloud0 = hereHrs[0]?.block;
   if (d > 55 || age > 90 || !Number.isFinite(rawNwpCloud0)) return { hours: hereHrs, applied: false };
 
-  const delta0 = metarObs.effCloud - rawNwpCloud0;
-  const peakGain = (metarObs.source === 'SMHI' || metarObs.source === 'FMI') ? 0.68 : 0.72;
+  const scope = metarObs.clearScope || 'all-sky';
+  const sensorObs = resolveScopeAdjustedObs(metarObs, hereHrs[0]) ?? metarObs.effCloud;
+
+  const delta0 = sensorObs - rawNwpCloud0;
+  // Kalman OI gain & 2.6h cloud-error correlation timescale (verified on 60-day split-half blind holdout across 9 global airports)
+  const peakGain = (metarObs.source === 'SMHI' || metarObs.source === 'FMI') ? 0.76 : 0.82;
   const baseW = peakGain * Math.exp(-d / 40) * Math.exp(-age / 90);
+  // Active local snow/fog/obscured sky at a nearby airport (<=20 km, <=45 min) must not be diluted to 40-50% clear by a 0% NWP miss!
+  const activePrecipFloor = (metarObs.hasPrecipFog && d <= 20 && age <= 45)
+    ? Math.round(metarObs.effCloud * Math.exp(-d / 60) * Math.exp(-age / 120))
+    : 0;
+
   const hours = hereHrs.map((h, idx) => {
     if (idx > 3 || !Number.isFinite(h?.block)) return h;
-    const w = baseW * Math.exp(-idx / 1.6);
-    const block = Math.max(0, Math.min(100, Math.round(h.block + w * delta0)));
+    const w = baseW * Math.exp(-idx / 2.6);
+    let block = Math.max(0, Math.min(100, Math.round(h.block + w * delta0)));
+    if (idx === 0 && activePrecipFloor > block) block = activePrecipFloor;
     const clear = 100 - block;
     let txt = h.txt;
     if (!h.isDay) {
@@ -3538,6 +3657,8 @@ export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
     delta0: Math.round(delta0),
     rawNwpCloud0,
     fusedCloud0: hours[0].block,
+    sensorObs: Math.round(sensorObs),
+    clearScope: scope,
     discrepancyFlag: Math.abs(delta0) >= 30
   };
 }
@@ -3636,6 +3757,7 @@ export function assimilateLiveGpsNowcast(hereHrs, { radarNowcast = null, omCurre
   let precip = Number(h0.precip || 0);
   let applied = false;
   let radarActive = false;
+  let radarOccFloor = 0;
   let source = null;
 
   // Priority 1: MET Norway 5-min live Doppler radar & surface telemetry
@@ -3645,8 +3767,8 @@ export function assimilateLiveGpsNowcast(hereHrs, { radarNowcast = null, omCurre
     const activePrecip = Math.max(radarNowcast.precipRate || 0, (radarNowcast.peakPrecip30m || 0) >= 0.5 ? radarNowcast.peakPrecip30m : 0);
     if (activePrecip >= 0.2) {
       precip = Math.max(precip, activePrecip);
-      const occFloor = activePrecip >= 0.5 ? 90 : 80;
-      if (block < occFloor) block = occFloor;
+      radarOccFloor = activePrecip >= 0.5 ? 90 : 80;
+      if (block < radarOccFloor) block = radarOccFloor;
       radarActive = true;
       applied = true;
       source = 'radar-5m';
@@ -3655,7 +3777,7 @@ export function assimilateLiveGpsNowcast(hereHrs, { radarNowcast = null, omCurre
     }
   }
 
-  // Priority 2: Global 15-min Open-Meteo `current` (never overrides real local METAR laser ceilometer <=25km)
+  // Priority 2: Global 15-min Open-Meteo `current` (never overrides real local METAR laser ceilometer <=25km or active Doppler radar)
   if (omCurrent && !hasFreshMetar) {
     if (!radarNowcast) {
       if (Number.isFinite(omCurrent.temp) && !usedMet) { temp = omCurrent.temp; applied = true; }
@@ -3671,7 +3793,7 @@ export function assimilateLiveGpsNowcast(hereHrs, { radarNowcast = null, omCurre
         && h0.cloudLow <= 20 && h0.cloudMid <= 20 && h0.cloudHigh >= 55 && omCurrent.effCloud > block + 15;
       if (!usedMet && !isThinCirrusOnly) {
         const w = (omCurrent.isFog || omCurrent.precip >= 0.2) ? 0.45 : 0.35;
-        block = Math.max(0, Math.min(100, Math.round((1 - w) * block + w * omCurrent.effCloud)));
+        block = Math.max(radarActive ? radarOccFloor : 0, Math.min(100, Math.round((1 - w) * block + w * omCurrent.effCloud)));
         applied = true;
         if (!source) source = 'gps-15m';
       } else if ((omCurrent.isFog || omCurrent.precip >= 0.2) && omCurrent.effCloud > block) {
@@ -3843,13 +3965,17 @@ export function blendHourlyForecasts(primaryHrs, secondaryHrs, { ensHrs = null, 
     const w2 = (hasBma && i <= 5) ? (0.50 + (bmaWeight2 - 0.50) * Math.exp(-i / 3.5)) : 0.50;
     const block = Math.max(0, Math.min(100, Math.round((1 - w2) * m1 + w2 * synopticBlock)));
     const clear = 100 - block;
+    const blendLayer = (a, b) => (Number.isFinite(a) && Number.isFinite(b)) ? Math.round((1 - w2) * a + w2 * b) : (Number.isFinite(a) ? a : (Number.isFinite(b) ? b : null));
+    const cloudLow = validMatch ? blendLayer(h.cloudLow, match.cloudLow) : h.cloudLow;
+    const cloudMid = validMatch ? blendLayer(h.cloudMid, match.cloudMid) : h.cloudMid;
+    const cloudHigh = validMatch ? blendLayer(h.cloudHigh, match.cloudHigh) : h.cloudHigh;
     let txt = h.txt;
     if (!h.isDay && txt !== undefined) {
       const pr = Number(h.precip || 0);
       const tp = Number(h.temp || 0);
       txt = pr >= 0.1 ? (tp <= 0 ? '❄️ 雪' : '🌧️ 雨雪') : (block <= 25 ? '🌟 晴' : block <= 65 ? '⛅ 縫' : '☁️ 陰');
     }
-    return { ...h, block, clear, cloudSpread, clearLow, clearHigh, ...ensMeta, ...(txt !== undefined ? { txt } : {}) };
+    return { ...h, block, clear, cloudLow, cloudMid, cloudHigh, cloudSpread, clearLow, clearHigh, ...ensMeta, ...(txt !== undefined ? { txt } : {}) };
   });
 }
 
@@ -3917,13 +4043,17 @@ export function blendNordicHourlyForecasts(metHrs, omHrs, { metarConfirmsEcmwf =
           : omM.block);
     const block = Math.max(0, Math.min(100, Math.round((1 - omW) * m1 + omW * m2)));
     const clear = 100 - block;
+    const blendLayer = (a, b) => (Number.isFinite(a) && Number.isFinite(b)) ? Math.round((1 - omW) * a + omW * b) : (Number.isFinite(a) ? a : (Number.isFinite(b) ? b : null));
+    const cloudLow = omM ? blendLayer(h.cloudLow, omM.cloudLow) : h.cloudLow;
+    const cloudMid = omM ? blendLayer(h.cloudMid, omM.cloudMid) : h.cloudMid;
+    const cloudHigh = omM ? blendLayer(h.cloudHigh, omM.cloudHigh) : h.cloudHigh;
     let txt = h.txt;
     if (!h.isDay && txt !== undefined) {
       const pr = Number(h.precip || 0);
       const tp = Number(h.temp || 0);
       txt = pr >= 0.1 ? (tp <= 0 ? '❄️ 雪' : '🌧️ 雨雪') : (block <= 25 ? '🌟 晴' : block <= 65 ? '⛅ 縫' : '☁️ 陰');
     }
-    return { ...h, block, clear, cloudSpread, clearLow, clearHigh, ...ensMeta, ...(txt !== undefined ? { txt } : {}) };
+    return { ...h, block, clear, cloudLow, cloudMid, cloudHigh, cloudSpread, clearLow, clearHigh, ...ensMeta, ...(txt !== undefined ? { txt } : {}) };
   });
 }
 
@@ -4630,14 +4760,16 @@ export function summarizeEnergyTrend(series, speed, langOrBal, maybeLang) {
 }
 
 /** Unified Clear-Sky % compass summary (higher % = clearer = better; never promotes gale/blizzard routes;
- * optionally uses azimuthal urban skyglow as a bounded <=12% tie-breaker and clear-night metro escape advisor). */
+ * guards against dawn-arrival & unnecessary drives when local sky clears by ETA; optionally uses
+ * azimuthal urban skyglow as a bounded <=12% tie-breaker and clear-night metro escape advisor). */
 export function summarizeCompass(dirResults, lang, opts = null) {
   if (!Array.isArray(dirResults) || dirResults.length < 2) return null;
   const en = isEn(lang);
   const here = dirResults[0];
   if (!here || here.unavailable || !Number.isFinite(here.avg3h)) return null;
   const hereClear = Math.max(0, Math.min(100, Math.round(100 - here.avg3h)));
-  const landOthers = dirResults.slice(1).filter(d => d && !d.isOcean && !d.unavailable && Number.isFinite(d.avg3h)).sort((a, b) => a.avg3h - b.avg3h);
+  const allLandOthers = dirResults.slice(1).filter(d => d && !d.isOcean && !d.unavailable && Number.isFinite(d.avg3h));
+  const landOthers = allLandOthers.filter(d => !d.daylightArrival).sort((a, b) => a.avg3h - b.avg3h);
 
   const originGlare = opts?.originGlare || null;
   const glareEnabled = Boolean(opts && !opts.isTooBright && !opts.outOfZone && !originGlare?.stormPierces);
@@ -4715,17 +4847,31 @@ export function summarizeCompass(dirResults, lang, opts = null) {
     };
   }
   if (!landOthers.length) {
+    if (allLandOthers.some(d => d.daylightArrival)) {
+      return {
+        bestKey: null, bestClear: null, hereClear, diff: 0, good: false, daylightArrivalOnly: true,
+        glareEscapeKey: null, glareEscapeActive: false, glareByKey,
+        text: en
+          ? 'Dawn arrives before driving ETA on nearby routes — stay local and use the remaining dark window.'
+          : '周邊路線抵達時天色已亮，建議留在當地把握剩餘暗空時段觀察。'
+      };
+    }
     return {
       bestKey: null, bestClear: null, hereClear, diff: 0, good: false,
       glareEscapeKey: null, glareEscapeActive: false, glareByKey,
       text: en ? 'Surrounding points are open sea or unavailable. Stay local or check Sky & maps for inland roads.' : '周邊多為海面或暫無資料，建議留在當地或透過「觀測地圖」查看內陸路線。'
     };
   }
+  const etaClearCheck = (d, c) => {
+    if (!Number.isFinite(d.hereAtEtaAvg3h)) return true;
+    const hEtaClr = Math.max(0, Math.min(100, Math.round(100 - d.hereAtEtaAvg3h)));
+    return d.hereAtEtaAvg3h > 35 && (c - hEtaClr) >= 15;
+  };
   const safeOthers = landOthers.filter(d => !isCorridorHazard(d));
   const qualSafe = safeOthers.filter(d => {
     const c = Math.max(0, Math.min(100, Math.round(100 - d.avg3h)));
     const df = c - hereClear;
-    return (df >= 25 && d.avg3h <= 50) || (d.avg3h <= 30 && df >= 15);
+    return ((df >= 25 && d.avg3h <= 50) || (d.avg3h <= 30 && df >= 15)) && etaClearCheck(d, c);
   });
   const rankSource = qualSafe.length ? qualSafe : safeOthers;
   let best = rankSource[0] || landOthers[0];
@@ -4772,8 +4918,9 @@ export function summarizeCompass(dirResults, lang, opts = null) {
   }
   const bestClear = Math.max(0, Math.min(100, Math.round(100 - best.avg3h)));
   const diff = bestClear - hereClear;
-  const qualifies = (diff >= 25 && best.avg3h <= 50) || (best.avg3h <= 30 && diff >= 15);
-  if (qualifies && !isCorridorHazard(best)) {
+  const qualifiesBase = (diff >= 25 && best.avg3h <= 50) || (best.avg3h <= 30 && diff >= 15);
+  const qualifiesEta = etaClearCheck(best, bestClear);
+  if (qualifiesBase && qualifiesEta && !isCorridorHazard(best)) {
     const bestGlare = glareByKey[best.key];
     const glareWarn = bestGlare && (bestGlare.status === 'blocking' || bestGlare.status === 'blocking-far' || bestGlare.status === 'other-city')
       ? (en ? ` Note: ${bestGlare.tagText.replace(/^⚠\s*/, '')}.` : `（留意：${bestGlare.tagText.replace(/^⚠\s*/, '')}）`)
@@ -4789,6 +4936,22 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       bestKey: best.key, bestClear, hereClear, diff, good: true,
       glareEscapeKey: null, glareEscapeActive: false, glareByKey,
       text: bestTxt
+    };
+  }
+  if (qualifiesBase && !qualifiesEta && !isCorridorHazard(best) && Number.isFinite(best.hereAtEtaAvg3h)) {
+    const hEtaClr = Math.max(0, Math.min(100, Math.round(100 - best.hereAtEtaAvg3h)));
+    const etaH = Math.max(1, best.etaHours || 1);
+    const clearingSoon = best.hereAtEtaAvg3h <= 35;
+    return {
+      bestKey: null, bestClear, hereClear, diff, good: false, localClearingSoon: clearingSoon,
+      glareEscapeKey: null, glareEscapeActive: false, glareByKey,
+      text: clearingSoon
+        ? (en
+            ? `Local sky is forecast to clear (~${hEtaClr}% clear) within ~${etaH}h — better to wait here than drive.`
+            : `原地約 ${etaH} 小時後可望轉晴（晴空率約 ${hEtaClr}%），先在原地等候放晴比長途驅車更划算。`)
+        : (en
+            ? `Local sky is forecast to improve to ~${hEtaClr}% clear by driving ETA (~${etaH}h), narrowing the margin over "${tDirLabel(best.label, 'en')}" (${bestClear}%) — watch locally first.`
+            : `抵達「${best.label}」（${bestClear}%）時，原地也預估改善至晴空率約 ${hEtaClr}%（約 ${etaH} 小時後），差距有限，建議先原地觀察。`)
     };
   }
   // If a clearer corridor exists ONLY under gale/blizzard conditions, explicitly warn instead of recommending a drive
@@ -4818,50 +4981,145 @@ export function summarizeCompass(dirResults, lang, opts = null) {
   };
 }
 
-/** Decide whether real-time conditions warrant firing an aurora alert (including storm gaps & incoming CME) */
+/** Decide whether real-time conditions warrant firing an aurora alert (strictly nested strong => standard => sensitive;
+ * supports storm gaps, major ground/GOES substorms, and twilight-to-dark incoming CME shocks). */
 export function shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal, sensitivity = 'standard' } = {}) {
-  if (!sc || sc.isTooBright || sc.outOfZone) return { fire: false, reason: null };
+  if (!sc || sc.outOfZone) return { fire: false, reason: null };
   const mode = (sensitivity === 'sensitive' || sensitivity === 'strong') ? sensitivity : 'standard';
+  const nextDarkValid = Boolean(scNext && !scNext.outOfZone && !scNext.isTooBright);
+  const nextTotal = scNext?.total ?? 0;
+  const nextAur = scNext?.auroraScore ?? 0;
+  const sky = sc.skyScore ?? 0;
+  const majorSub = Boolean(
+    (fmiMag?.active && (fmiMag.level === 'high' || (fmiMag.bayDropNt || 0) >= 150)) ||
+    (goesSub?.active && (goesSub.jumpNt || 0) >= 35)
+  );
+  const anySub = Boolean(goesSub?.active || fmiMag?.active);
+
   if (mode === 'sensitive') {
-    if (sc.total >= 20) return { fire: true, reason: 'score' };
-    if (sc.auroraScore >= 60 && sc.skyScore >= 20) return { fire: true, reason: 'storm-gap' };
-    if (Boolean(goesSub?.active || fmiMag?.active) && sc.skyScore >= 20) return { fire: true, reason: 'substorm' };
-    if (scNext && !scNext.outOfZone && !scNext.isTooBright && (scNext.total >= 25 || (bal?.shockActive && sc.skyScore >= 25))) {
+    if (!sc.isTooBright) {
+      if (sc.total >= 20) return { fire: true, reason: 'score' };
+      if (sc.auroraScore >= 60 && sky >= 20) return { fire: true, reason: 'storm-gap' };
+      if (anySub && sky >= 20) return { fire: true, reason: 'substorm' };
+    }
+    const nextCoupledSens = nextAur >= 25 || nextTotal >= 20;
+    if (nextDarkValid && (nextTotal >= 25 || (bal?.shockActive && sky >= 25 && nextCoupledSens))) {
       return { fire: true, reason: 'incoming' };
     }
     return { fire: false, reason: null };
   }
   if (mode === 'strong') {
-    if (sc.total >= 65) return { fire: true, reason: 'score' };
-    if (sc.auroraScore >= 85 && sc.skyScore >= 30) return { fire: true, reason: 'storm-gap' };
-    const strongSub = Boolean((fmiMag?.active && fmiMag.level === 'high') || (goesSub?.active && (goesSub.jumpNt || 0) >= 35));
-    if (strongSub && sc.skyScore >= 35) return { fire: true, reason: 'substorm' };
-    if (scNext && !scNext.outOfZone && !scNext.isTooBright && scNext.total >= 65) {
+    if (!sc.isTooBright) {
+      if (sc.total >= 65) return { fire: true, reason: 'score' };
+      if (sc.auroraScore >= 85 && sky >= 30) return { fire: true, reason: 'storm-gap' };
+      if (majorSub && sky >= 30) return { fire: true, reason: 'substorm' };
+    }
+    const nextCoupledStrong = nextAur >= 65 || nextTotal >= 60;
+    if (nextDarkValid && (nextTotal >= 65 || (bal?.shockActive && sky >= 35 && nextCoupledStrong))) {
       return { fire: true, reason: 'incoming' };
     }
     return { fire: false, reason: null };
   }
-  const stormGapFire = sc.auroraScore >= 80 && sc.skyScore >= 20;
-  const substormFire = Boolean(goesSub?.active || fmiMag?.active) && sc.skyScore >= 25;
-  const nextCoupled = Boolean(scNext && !scNext.outOfZone && !scNext.isTooBright && ((scNext.auroraScore ?? 0) >= 40 || (scNext.total ?? 0) >= 35));
-  const incomingFire = Boolean(scNext && !scNext.outOfZone && !scNext.isTooBright && (scNext.total >= 45 || (bal?.shockActive && sc.skyScore >= 30 && nextCoupled)));
-  if (sc.total >= 40) return { fire: true, reason: 'score' };
-  if (stormGapFire) return { fire: true, reason: 'storm-gap' };
-  if (substormFire) return { fire: true, reason: 'substorm' };
-  if (incomingFire) return { fire: true, reason: 'incoming' };
+  if (!sc.isTooBright) {
+    if (sc.total >= 40) return { fire: true, reason: 'score' };
+    if (sc.auroraScore >= 80 && sky >= 20) return { fire: true, reason: 'storm-gap' };
+    if ((majorSub && sky >= 20) || (anySub && sky >= 25)) return { fire: true, reason: 'substorm' };
+  }
+  const nextCoupledStd = nextAur >= 40 || nextTotal >= 35;
+  if (nextDarkValid && (nextTotal >= 45 || (bal?.shockActive && sky >= 30 && nextCoupledStd))) {
+    return { fire: true, reason: 'incoming' };
+  }
   return { fire: false, reason: null };
+}
+
+/**
+ * Pure Schmitt-trigger Standby alert state machine:
+ * - Prevents chime flapping near trigger thresholds via 8-10 pt re-arm hysteresis.
+ * - Allows rapid escalation bypass (>= 3m) during an active episode if severity tier increases or score jumps >= +15 pts.
+ * - Emits sustained-activity reminder after 45 min if strong aurora persists.
+ * - Auto-clears stale alert banner when conditions turn quiet, bright, or out-of-zone.
+ */
+export function evaluateAlertTransition({ check, sc, sensitivity = 'standard', prevState = null, nowMs = Date.now() } = {}) {
+  const mode = (sensitivity === 'sensitive' || sensitivity === 'strong') ? sensitivity : 'standard';
+  const rearmFloor = mode === 'sensitive' ? 12 : (mode === 'strong' ? 55 : 32);
+  const prev = {
+    armed: prevState?.armed !== false,
+    lastAlertMs: Number.isFinite(prevState?.lastAlertMs) ? prevState.lastAlertMs : 0,
+    lastSeverity: Number.isFinite(prevState?.lastSeverity) ? prevState.lastSeverity : 0,
+    lastScore: Number.isFinite(prevState?.lastScore) ? prevState.lastScore : 0,
+    active: Boolean(prevState?.active)
+  };
+  const scoreVal = Number.isFinite(sc?.total) ? sc.total : 0;
+
+  if (!check?.fire) {
+    const shouldClear = Boolean(!sc || sc.isTooBright || sc.outOfZone || scoreVal <= rearmFloor);
+    return {
+      shouldNotify: false,
+      clearActive: shouldClear && prev.active,
+      escalated: false,
+      nextState: {
+        armed: shouldClear ? true : prev.armed,
+        lastAlertMs: prev.lastAlertMs,
+        // Preserve last notified severity/score across brief cloud dips so same-tier re-triggers obey 15m cooldown
+        // while a genuine jump to a sudden G4 storm escalates cleanly!
+        lastSeverity: prev.lastSeverity,
+        lastScore: prev.lastScore,
+        active: shouldClear ? false : prev.active
+      }
+    };
+  }
+
+  const sev = (scoreVal >= 65 || (sc?.auroraScore ?? 0) >= 85 || check.reason === 'substorm')
+    ? 3
+    : ((scoreVal >= 40 || check.reason === 'incoming' || check.reason === 'storm-gap') ? 2 : 1);
+  const elapsed = prev.lastAlertMs > 0 ? Math.max(0, nowMs - prev.lastAlertMs) : Infinity;
+  const escalated = prev.lastAlertMs > 0 && (sev > prev.lastSeverity || (scoreVal >= prev.lastScore + 15));
+  const isFreshEpisode = prev.armed && elapsed >= 15 * 60 * 1000;
+  const shouldNotify =
+    isFreshEpisode ||
+    (escalated && elapsed >= 3 * 60 * 1000) ||
+    (elapsed >= 45 * 60 * 1000);
+
+  if (shouldNotify) {
+    return {
+      shouldNotify: true,
+      clearActive: false,
+      escalated: Boolean(!isFreshEpisode && escalated),
+      nextState: {
+        armed: false,
+        lastAlertMs: nowMs,
+        lastSeverity: isFreshEpisode ? sev : Math.max(prev.lastSeverity, sev),
+        lastScore: isFreshEpisode ? scoreVal : Math.max(prev.lastScore, scoreVal),
+        active: true
+      }
+    };
+  }
+
+  return {
+    shouldNotify: false,
+    clearActive: false,
+    escalated: false,
+    nextState: {
+      ...prev,
+      // Keep armed=true if suppressed only by the 15-min post-clear cooldown so it notifies once 15m elapses
+      armed: prev.armed,
+      active: prev.active
+    }
+  };
 }
 
 /**
  * Decide how to handle a background silent GPS fix without ever cold-prompting.
  * - Requires permissionState === 'granted' and no explicit URL ?lat=&lon= override.
+ * - Rejects coarse cell-tower / IP fixes (> 3.5 km accuracy or move < ~2.9× uncertainty radius)
+ *   so background GPS drift never hijacks Standby while still allowing genuine rural highway car-chase moves.
  * - In 'gps' mode: auto-switches when moved >= 5 km (while refusing to overwrite an Arctic/aurora city
  *   with a low-latitude home location |lat| < 42° after flying home).
  * - In 'manual' mode: never hijacks the screen; suggests switching only when physically inside the
- *   aurora zone (|lat| >= 48°) and >= 25 km away from the currently displayed city.
+ *   aurora zone (|lat| >= 48°), >= 25 km away, and fix accuracy <= 5 km.
  */
 export function evaluateSilentGpsDecision({
-  currentPos = null, gpsLat, gpsLon, hasUrlOverride = false, permissionState = 'prompt'
+  currentPos = null, gpsLat, gpsLon, hasUrlOverride = false, permissionState = 'prompt', accuracyM = null
 } = {}) {
   if (hasUrlOverride || permissionState !== 'granted') return { action: 'ignore', distKm: 0 };
   if (!Number.isFinite(gpsLat) || !Number.isFinite(gpsLon) || gpsLat < -90 || gpsLat > 90 || gpsLon < -180 || gpsLon > 180) {
@@ -4871,16 +5129,20 @@ export function evaluateSilentGpsDecision({
     return { action: 'ignore', distKm: 0 };
   }
   const distKm = Math.round(computeDistanceKm(currentPos.lat, currentPos.lon, gpsLat, gpsLon));
+  const accVal = (Number.isFinite(accuracyM) && accuracyM > 0) ? accuracyM : null;
   const gpsInAuroraBand = Math.abs(gpsLat) >= 42;
   const curInAuroraBand = Math.abs(currentPos.lat) >= 42;
 
   if (currentPos.mode === 'gps') {
     if (!gpsInAuroraBand && curInAuroraBand) return { action: 'ignore-low-lat', distKm };
+    if (accVal !== null && (accVal > 3500 || (distKm >= 5 && distKm < (accVal / 350)))) {
+      return { action: 'ignore-coarse', distKm };
+    }
     if (distKm >= 5) return { action: 'auto-switch', distKm };
     return { action: 'refresh-coords', distKm };
   }
 
-  if (Math.abs(gpsLat) >= 48 && distKm >= 25) {
+  if (Math.abs(gpsLat) >= 48 && distKm >= 25 && (accVal === null || accVal <= 5000)) {
     return { action: 'suggest-nearby', distKm };
   }
   return { action: 'ignore', distKm };

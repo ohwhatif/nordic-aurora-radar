@@ -109,32 +109,57 @@ function drawRoundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function wrapLines(ctx, text, maxWidth, maxLines = 2) {
+export function wrapLines(ctx, text, maxWidth, maxLines = 2) {
   const s = String(text || '').trim();
+  const limit = Math.max(1, Math.floor(maxLines));
   if (!s) return [];
   const hasSpaces = /\s/.test(s);
   const tokens = hasSpaces ? s.split(/\s+/) : [...s];
   const sep = hasSpaces ? ' ' : '';
   const lines = [];
   let cur = '';
-  for (const tok of tokens) {
+  let truncated = false;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
     const next = cur ? `${cur}${sep}${tok}` : tok;
-    if (ctx.measureText(next).width <= maxWidth || !cur) {
+    if (ctx.measureText(next).width <= maxWidth) {
       cur = next;
+      continue;
+    }
+    if (lines.length < limit - 1) {
+      if (cur) {
+        lines.push(cur);
+        cur = tok;
+      } else {
+        // Single token wider than maxWidth on a non-final line: keep it as its own line
+        lines.push(tok);
+        cur = '';
+      }
     } else {
-      lines.push(cur);
-      cur = tok;
-      if (lines.length === maxLines - 1) break;
+      // On the final allowed line: pack as much as fits and mark overflow for clean ellipsis
+      cur = next;
+      truncated = true;
+      break;
     }
   }
-  if (cur && lines.length < maxLines) lines.push(cur);
-  // Trim trailing overflow if text exceeded maxLines
-  if (lines.length === maxLines) {
-    let last = lines[maxLines - 1];
-    while (last.length > 2 && ctx.measureText(last).width > maxWidth) {
-      last = `${last.slice(0, -2)}…`;
+  if (cur && lines.length < limit) lines.push(cur);
+
+  // Trim any single oversized line or overflowed final line with a clean ellipsis
+  for (let idx = 0; idx < lines.length; idx++) {
+    let line = lines[idx];
+    const isFinalOverflow = (idx === limit - 1) && truncated;
+    if (ctx.measureText(line).width > maxWidth || isFinalOverflow) {
+      let base = line.replace(/…+$/, '').trimEnd();
+      if (isFinalOverflow && ctx.measureText(`${base}…`).width <= maxWidth) {
+        lines[idx] = `${base}…`;
+        continue;
+      }
+      while (base.length > 1 && ctx.measureText(`${base}…`).width > maxWidth) {
+        base = base.slice(0, -1).trimEnd();
+      }
+      lines[idx] = `${base}…`;
     }
-    lines[maxLines - 1] = last;
   }
   return lines;
 }

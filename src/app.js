@@ -36,7 +36,7 @@ const {
   computeDarkWindow, getMoonState, computeViewingGeometry,
   computeMLT, explainAuroraScore, summarize3NightOutlook, evaluateVerdict,
   isCorridorHazard, isAuroraWorthViewing, synthesizeTonightAction, summarizeEnergyTrend, summarizeCompass,
-  shouldTriggerAuroraAlert, evaluateSilentGpsDecision, utcTagToLocalHM, estimateUrbanSkyglow,
+  shouldTriggerAuroraAlert, evaluateAlertTransition, evaluateSilentGpsDecision, utcTagToLocalHM, estimateUrbanSkyglow,
   lookupCorridorHorizon
 } = Engine;
 
@@ -84,6 +84,7 @@ const state = {
   lastHeroVm: null,
   wakeLockFailed: false,
   activeAlert: null,
+  alertTransition: null,
   redModeEnabled: false,
   lastAlertMs: 0,
   wakeLockObj: null,
@@ -118,6 +119,7 @@ const state = {
   selectedBzIdx: -1,
   tempUnit: 'C',
   displayedScore: null,
+  gpsGrantedSession: false,
   scoreAnimFrame: 0,
   bannerState: { offline: false, stormSevere: false, stormMinorTag: '', lineTip: false, gpsSuggest: false }
 };
@@ -529,6 +531,8 @@ async function stopMonitorAndStandby() {
   state.alertEnabled = false;
   state.wakeLockFailed = false;
   state.activeAlert = null;
+  state.alertTransition = null;
+  state.lastAlertMs = 0;
   if (wasHudOpen) {
     const hud = $('standbyHud');
     state.standbyOpen = false;
@@ -625,8 +629,25 @@ function maybeTriggerAlert(sc, goesSub, scNext, bal, pos = state.pos, fmiMag = n
   if (!state.alertEnabled) return;
   const sensitivity = state.alertPrefs?.sensitivity || 'standard';
   const check = shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal, sensitivity });
-  if (!check.fire || Date.now() - state.lastAlertMs < 15 * 60 * 1000) return;
-  state.lastAlertMs = Date.now();
+  const nowMs = Date.now();
+  const prevState = state.alertTransition || {
+    armed: true,
+    lastAlertMs: state.lastAlertMs || 0,
+    lastSeverity: 0,
+    lastScore: 0,
+    active: Boolean(state.activeAlert)
+  };
+  const tr = evaluateAlertTransition({ check, sc, sensitivity, prevState, nowMs });
+  state.alertTransition = tr.nextState;
+  if (tr.clearActive) {
+    state.activeAlert = null;
+    renderMonitorBar();
+    renderStandbyHud(false);
+    syncBannerBudget();
+    return;
+  }
+  if (!tr.shouldNotify) return;
+  state.lastAlertMs = nowMs;
   if (!state.alertPrefs?.muted) playAuroraChime();
   haptic([250, 120, 250, 120, 350]);
   const en = isEn();
@@ -2520,6 +2541,11 @@ function applyGpsPosition(lat, lon, accuracy, { closeSheet = true, autoFollow = 
   const myLocSeq = ++state.locationSeq;
   state.camUserPicked = false;
   state.urlHasExplicitPos = false;
+  if (!autoFollow) {
+    state.activeAlert = null;
+    state.alertTransition = null;
+    state.lastAlertMs = 0;
+  }
   clearGpsSuggestion();
   document.querySelectorAll('#presetChips .chip').forEach(c => c.classList.remove('on'));
   const matched = matchKnownCity(lat, lon);
@@ -2536,9 +2562,12 @@ function applyGpsPosition(lat, lon, accuracy, { closeSheet = true, autoFollow = 
   if (closeSheet) togglePicker(true);
   if (!autoFollow) haptic(10);
   const en = isEn();
-  toast(autoFollow
-    ? (en ? `Location updated: ${getPosDisplayName()}` : `已自動更新目前位置：${getPosDisplayName()}`)
-    : (en ? `Located: ${getPosDisplayName()}` : `已定位：${getPosDisplayName()}`), 'success');
+  if (!(autoFollow && state.standbyOpen)) {
+    toast(autoFollow
+      ? (en ? `Location updated: ${getPosDisplayName()}` : `已自動更新目前位置：${getPosDisplayName()}`)
+      : (en ? `Located: ${getPosDisplayName()}` : `已定位：${getPosDisplayName()}`), 'success');
+  }
+  if (state.standbyOpen) renderStandbyHud(false);
   refreshAll(true);
 
   if (!matched) {
@@ -2548,6 +2577,7 @@ function applyGpsPosition(lat, lon, accuracy, { closeSheet = true, autoFollow = 
         state.pos.name = zhName || enName || fallback;
         state.pos.nameEn = enName || (hasCjkChars(zhName) ? fallback : zhName) || fallback;
         renderLocationHeader();
+        if (state.standbyOpen) renderStandbyHud(false);
         syncBrowserUrl();
         savePos(state.pos);
       }
@@ -2557,15 +2587,21 @@ function applyGpsPosition(lat, lon, accuracy, { closeSheet = true, autoFollow = 
 
 async function checkSilentGpsUpdate(force = false) {
   if (state.urlHasExplicitPos) return;
-  if (typeof navigator === 'undefined' || !navigator.geolocation || !navigator.permissions?.query) return;
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return;
   const nowMs = Date.now();
   if (!force && state.lastGpsCheckMs && (nowMs - state.lastGpsCheckMs < SILENT_GPS_INTERVAL_MS)) return;
   state.lastGpsCheckMs = nowMs;
   let permState = 'prompt';
-  try {
-    const status = await navigator.permissions.query({ name: 'geolocation' });
-    permState = status?.state || 'prompt';
-  } catch { return; }
+  if (navigator.permissions?.query) {
+    try {
+      const status = await navigator.permissions.query({ name: 'geolocation' });
+      permState = status?.state || 'prompt';
+    } catch {}
+  }
+  // iOS Safari / Standalone PWA often reports 'prompt' (or lacks Permissions API) even after user tapped GPS in this session.
+  // Allow silent car-chase relocation when user already granted GPS in this session and remains in live GPS mode.
+  if (permState === 'granted') state.gpsGrantedSession = true;
+  else if (state.gpsGrantedSession && state.pos.mode === 'gps' && permState !== 'denied') permState = 'granted';
   if (permState !== 'granted') return;
 
   const snapLocSeq = state.locationSeq;
@@ -2575,7 +2611,8 @@ async function checkSilentGpsUpdate(force = false) {
       const { latitude: lat, longitude: lon, accuracy } = pos.coords;
       const decision = evaluateSilentGpsDecision({
         currentPos: state.pos, gpsLat: lat, gpsLon: lon,
-        hasUrlOverride: state.urlHasExplicitPos, permissionState: permState
+        hasUrlOverride: state.urlHasExplicitPos, permissionState: permState,
+        accuracyM: accuracy
       });
       if (decision.action === 'auto-switch') {
         applyGpsPosition(lat, lon, accuracy, { closeSheet: false, autoFollow: true });
@@ -2611,7 +2648,7 @@ async function checkSilentGpsUpdate(force = false) {
       }
     },
     () => {},
-    { enableHighAccuracy: false, timeout: 8000, maximumAge: 180000 }
+    { enableHighAccuracy: state.pos.mode === 'gps', timeout: 8000, maximumAge: 180000 }
   );
 }
 
@@ -2619,6 +2656,9 @@ function pickPreset(nameZh, nameEn, lat, lon, btn) {
   state.locationSeq++;
   state.camUserPicked = false;
   state.urlHasExplicitPos = false;
+  state.activeAlert = null;
+  state.alertTransition = null;
+  state.lastAlertMs = 0;
   clearGpsSuggestion();
   document.querySelectorAll('#presetChips .chip').forEach(c => c.classList.remove('on'));
   btn?.classList.add('on');
@@ -2648,6 +2688,7 @@ function useGPS() {
     (pos) => {
       stopSpin();
       if (myLocSeq !== state.locationSeq) return;
+      state.gpsGrantedSession = true;
       const { latitude: lat, longitude: lon, accuracy } = pos.coords;
       applyGpsPosition(lat, lon, accuracy, { closeSheet: true, autoFollow: false });
     },
@@ -2672,6 +2713,9 @@ function applyPickedCity(found) {
   clearSearchResults();
   state.camUserPicked = false;
   state.urlHasExplicitPos = false;
+  state.activeAlert = null;
+  state.alertTransition = null;
+  state.lastAlertMs = 0;
   clearGpsSuggestion();
   document.querySelectorAll('#presetChips .chip').forEach(c => c.classList.remove('on'));
   state.pos = {
@@ -3795,6 +3839,7 @@ function bindEvents() {
     else if (act === 'hud') openStandbyHud(e.target);
     else if (act === 'ack') {
       state.activeAlert = null;
+      if (state.alertTransition) state.alertTransition = { ...state.alertTransition, active: false };
       renderMonitorBar();
       renderStandbyHud(false);
       haptic(6);
@@ -3810,6 +3855,7 @@ function bindEvents() {
   $('sbSyncBtn')?.addEventListener('click', () => { haptic(8); refreshAll(true, { forceNoaa: true }); });
   $('sbAckBtn')?.addEventListener('click', () => {
     state.activeAlert = null;
+    if (state.alertTransition) state.alertTransition = { ...state.alertTransition, active: false };
     renderMonitorBar();
     renderStandbyHud(false);
     haptic(6);
@@ -4006,7 +4052,12 @@ refreshAll(false);
 checkSilentGpsUpdate(false);
 
 setInterval(updateClockAndPhoto, 30000);
-setInterval(() => { if (!document.hidden || state.alertEnabled) refreshAll(false); }, AUTO_REFRESH_MS);
+setInterval(() => {
+  if (!document.hidden || state.alertEnabled) {
+    refreshAll(false);
+    if (state.pos.mode === 'gps') checkSilentGpsUpdate(false);
+  }
+}, AUTO_REFRESH_MS);
 document.addEventListener('visibilitychange', () => {
   syncAnimBatteryGuard();
   if (!document.hidden) {

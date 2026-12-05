@@ -1,0 +1,320 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  _resetCachesForTest,
+  fetchNoaaBundle,
+  fetchWeatherBundle,
+  computeLiveSnapshot,
+  geocodeCityCandidates,
+  reverseGeocodeBilingual
+} from '../src/data-client.js';
+import * as api from '../src/aurora-engine.js';
+
+function jsonRes(body, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    async json() { return body; },
+    async text() { return typeof body === 'string' ? body : JSON.stringify(body); }
+  };
+}
+
+function textRes(body, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    async text() { return body; },
+    async json() { return JSON.parse(body); }
+  };
+}
+
+async function withMockFetch(mockFn, bodyFn) {
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => mockFn(String(url), init);
+  try {
+    return await bodyFn();
+  } finally {
+    globalThis.fetch = orig;
+  }
+}
+
+function makeHealthyNoaaRoutes(nowMs) {
+  const iso = (minAgo) => new Date(nowMs - minAgo * 60000).toISOString().slice(0, 19);
+  const mag = Array.from({ length: 120 }, (_, i) => ({
+    time_tag: iso(120 - i), active: true, bz_gsm: i > 80 ? -9.5 : -2.0, by_gsm: 2.0, bt: 10.0
+  }));
+  const wind = Array.from({ length: 120 }, (_, i) => ({
+    time_tag: iso(120 - i), active: true, proton_speed: 560, proton_density: i > 105 ? 11.5 : 4.0
+  }));
+  const kp1m = [{ time_tag: iso(2), estimated_kp: 4.33 }];
+  const ov = { coordinates: [[19, 70, 58], [18, 70, 52], [20, 70, 61]] };
+  const hpi = [
+    '# Hemispheric Power',
+    `${iso(15).replace('T', '_')}   ${iso(10).replace('T', '_')}   68   42`
+  ].join('\n');
+  const goes = Array.from({ length: 40 }, (_, i) => ({
+    time_tag: iso(40 - i), Hp: i > 32 ? 128 : 102
+  }));
+  const kpfc = [
+    ['time_tag', 'kp', 'observed', 'noaa_scale'],
+    [iso(-60).replace('T', ' '), '4.67', 'predicted', 'null'],
+    [iso(-180).replace('T', ' '), '5.00', 'predicted', 'G1']
+  ];
+  const scales = {
+    '0': { DateStamp: '2026-11-24', G: { Scale: '1', Text: 'minor' } },
+    '1': { DateStamp: '2026-11-24', G: { Scale: '1', Text: 'minor' } },
+    '2': { DateStamp: '2026-11-25', G: { Scale: '2', Text: 'moderate' } },
+    '3': { DateStamp: '2026-11-26', G: { Scale: '0', Text: 'none' } }
+  };
+  const geo1h = [{ model_prediction_time: iso(-30) + 'Z', k: 4.67 }];
+  const alerts = [{ issue_datetime: iso(20).replace('T', ' '), message: 'WARNING: Geomagnetic K-index of 5 expected' }];
+  const dst = [['time_tag', 'dst'], [iso(15).replace('T', ' '), '-62']];
+  const prop = [{ time_tag: iso(5), propagated_time_tag: iso(-35), speed: 560, bz: -9.5 }];
+  const fmi = Array.from({ length: 20 }, (_, i) => `${iso(20 - i)}Z  11500  ${i > 14 ? 11340 : 11500}`).join('\n');
+  const usgs = {
+    times: Array.from({ length: 20 }, (_, i) => new Date(nowMs - (20 - i) * 60000).toISOString()),
+    values: [{ id: 'H', values: Array.from({ length: 20 }, (_, i) => (i > 14 ? 12000 : 12180)) }]
+  };
+  const uk = '<current_activity><state name="amber" value="120" color="#ff9900"/><updated>2026-11-24T22:00:00Z</updated></current_activity>';
+
+  return (url) => {
+    if (url.includes('rtsw_mag_1m')) return jsonRes(mag);
+    if (url.includes('rtsw_wind_1m')) return jsonRes(wind);
+    if (url.includes('planetary_k_index_1m')) return jsonRes(kp1m);
+    if (url.includes('ovation_aurora_latest')) return jsonRes(ov);
+    if (url.includes('aurora-nowcast-hemi-power')) return textRes(hpi);
+    if (url.includes('goes/primary')) return jsonRes(goes);
+    if (url.includes('goes/secondary')) return jsonRes(goes);
+    if (url.includes('noaa-planetary-k-index-forecast')) return jsonRes(kpfc);
+    if (url.includes('noaa-scales')) return jsonRes(scales);
+    if (url.includes('geospace_pred_est_kp_1_hour')) return jsonRes(geo1h);
+    if (url.includes('products/alerts')) return jsonRes(alerts);
+    if (url.includes('kyoto-dst')) return jsonRes(dst);
+    if (url.includes('propagated-solar-wind')) return jsonRes(prop);
+    if (url.includes('fmi.fi') || url.includes('space.fmi.fi')) return textRes(fmi);
+    if (url.includes('geomag.usgs.gov')) return jsonRes(usgs);
+    if (url.includes('aurorawatch')) return textRes(uk);
+    return jsonRes({}, 404);
+  };
+}
+
+function makeMetSeries(nowMs, { low = 0, mid = 90, high = 0, total = 90, fog = 0, precip = 0, temp = -3, wind = 4 } = {}) {
+  const timeseries = Array.from({ length: 30 }, (_, i) => ({
+    time: new Date(nowMs + i * 3600000).toISOString(),
+    data: {
+      instant: {
+        details: {
+          air_temperature: temp,
+          wind_speed: wind,
+          cloud_area_fraction: total,
+          cloud_area_fraction_low: low,
+          cloud_area_fraction_medium: mid,
+          cloud_area_fraction_high: high,
+          fog_area_fraction: fog
+        }
+      },
+      next_1_hours: { details: { precipitation_amount: precip } }
+    }
+  }));
+  return { properties: { timeseries } };
+}
+
+function makeOmPoint(nowMs, { low = 0, mid = 5, high = 0, total = 5, precip = 0, temp = -3, wind = 4, tz = 'Europe/Oslo', currentCloud = 0, currentPrecip = 0 } = {}) {
+  const time = Array.from({ length: 30 }, (_, i) => Math.floor((nowMs + i * 3600000) / 1000));
+  const fill = (v) => Array.from({ length: 30 }, () => v);
+  return {
+    timezone: tz,
+    utc_offset_seconds: 3600,
+    current: {
+      time: Math.floor(nowMs / 1000),
+      cloud_cover: currentCloud,
+      precipitation: currentPrecip,
+      temperature_2m: temp,
+      wind_speed_10m: wind
+    },
+    hourly: {
+      time,
+      temperature_2m: fill(temp),
+      wind_speed_10m: fill(wind),
+      cloud_cover: fill(total),
+      cloud_cover_low: fill(low),
+      cloud_cover_mid: fill(mid),
+      cloud_cover_high: fill(high),
+      precipitation: fill(precip),
+      dew_point_2m: fill(temp - 4),
+      relative_humidity_2m: fill(72),
+      cloud_cover_ecmwf_ifs: fill(total),
+      cloud_cover_low_ecmwf_ifs: fill(low),
+      cloud_cover_mid_ecmwf_ifs: fill(mid),
+      cloud_cover_high_ecmwf_ifs: fill(high),
+      precipitation_ecmwf_ifs: fill(precip),
+      temperature_2m_ecmwf_ifs: fill(temp),
+      wind_speed_10m_ecmwf_ifs: fill(wind)
+    }
+  };
+}
+
+test('data-client 1: fetchNoaaBundle handles full healthy 14-feed response, partial outages, and total failure cleanly', async () => {
+  _resetCachesForTest();
+  const nowMs = Date.now();
+  const pos = { lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo' };
+  const route = makeHealthyNoaaRoutes(nowMs);
+
+  await withMockFetch(route, async () => {
+    const full = await fetchNoaaBundle({ pos, now: new Date(nowMs), force: true });
+    assert.equal(full.noaaOk, true);
+    assert.ok(full.magSeries.length >= 100);
+    assert.ok(full.windSeries.length >= 100);
+    assert.equal(full.kp, 4.33);
+    assert.ok(Number.isFinite(full.ovation) && full.ovation >= 50);
+    assert.equal(full.hpiGw, 68);
+    assert.equal(full.kyotoDst?.dst, -62);
+    assert.ok(full.geo1h && full.geo1h.maxNext60Kp >= 4.5);
+  });
+
+  // Partial outage: mag, secondary GOES, Kyoto Dst, OVATION fail -> must degrade without crashing
+  _resetCachesForTest();
+  await withMockFetch((url) => {
+    if (url.includes('rtsw_mag_1m') || url.includes('goes/secondary') || url.includes('kyoto-dst') || url.includes('ovation')) {
+      throw new Error('Simulated upstream timeout');
+    }
+    return route(url);
+  }, async () => {
+    const partial = await fetchNoaaBundle({ pos, now: new Date(nowMs), force: true });
+    assert.equal(partial.noaaOk, true);
+    assert.equal(partial.magSeries.length, 0);
+    assert.equal(partial.kyotoDst, null);
+    assert.equal(partial.ovation, null);
+    assert.equal(partial.kp, 4.33);
+  });
+
+  // Total outage: every feed rejects -> returns safe shell with noaaOk: false
+  _resetCachesForTest();
+  await withMockFetch(() => { throw new Error('Offline'); }, async () => {
+    const dead = await fetchNoaaBundle({ pos, now: new Date(nowMs), force: true });
+    assert.equal(dead.noaaOk, false);
+    assert.equal(dead.kp, null);
+    assert.deepEqual(dead.magSeries, []);
+  });
+});
+
+test('data-client 2: fetchWeatherBundle enforces CAVOK BMA/OI ceiling-blindness guard, MET LRU cache & Doppler radar floor', async () => {
+  _resetCachesForTest();
+  const nowMs = Date.now();
+  const pos = { lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', mode: 'gps' };
+  const dMet = new Date(nowMs - 8 * 60000);
+  const ddhhmm = `${String(dMet.getUTCDate()).padStart(2, '0')}${String(dMet.getUTCHours()).padStart(2, '0')}${String(dMet.getUTCMinutes()).padStart(2, '0')}Z`;
+  let metCalls = 0;
+  let radarPrecip = 0; // First pass: NO Doppler precip so CAVOK altostratus preservation is proven directly!
+
+  const mockFetch = (s) => {
+    if (s.includes('api.met.no/weatherapi/locationforecast')) {
+      metCalls++;
+      // MEPS detects 90% mid-level altostratus above 5,000 ft (low=0, mid=90)
+      return jsonRes(makeMetSeries(nowMs, { low: 0, mid: 90, high: 0, total: 90 }));
+    }
+    if (s.includes('api.met.no/weatherapi/tafmetar/1.0/metar.txt')) {
+      // Live MET Norway airport METAR reports CAVOK (blind above 5,000 ft!)
+      return textRes(`ENTC ${ddhhmm} 18006KT CAVOK M03/M06 Q1012=\n`);
+    }
+    if (s.includes('api.met.no/weatherapi/nowcast')) {
+      return jsonRes({
+        properties: {
+          meta: {
+            radar_coverage: 'ok',
+            updated_at: new Date(nowMs - 3 * 60000).toISOString()
+          },
+          timeseries: [{
+            time: new Date(nowMs - 3 * 60000).toISOString(),
+            data: {
+              instant: { details: { precipitation_rate: radarPrecip, air_temperature: -4, wind_speed: 5 } }
+            }
+          }]
+        }
+      });
+    }
+    if (s.includes('api.open-meteo.com') || s.includes('ensemble-api.open-meteo.com')) {
+      const count = (s.match(/latitude=([^&]+)/)?.[1] || '').split(',').length;
+      const item = makeOmPoint(nowMs, { low: 0, mid: 5, high: 0, total: 5, currentCloud: 0, currentPrecip: 0 });
+      return jsonRes(count > 1 ? Array.from({ length: count }, () => item) : item);
+    }
+    return jsonRes({}, 404);
+  };
+
+  await withMockFetch(mockFetch, async () => {
+    // Pass 1: Pure CAVOK ceiling-blindness test (no Doppler radar precip masking)
+    const w1 = await fetchWeatherBundle({ pos, now: new Date(nowMs) });
+    assert.equal(w1.metOk, true);
+    assert.equal(w1.usedMet, true);
+    assert.equal(w1.metarObs?.clearScope, 'below-5000ft', 'Live ENTC CAVOK METAR must parse with clearScope=below-5000ft');
+    assert.equal(w1.metarFusion?.applied, true, 'METAR OI must execute on live ENTC METAR');
+    // CAVOK BMA parity guard: BMA must abstain (null) or stay <=0.55 rather than overweighting clear ECMWF!
+    assert.ok(w1.bmaWeight2 === null || w1.bmaWeight2 <= 0.55, `CAVOK must not force high ECMWF weight, got bmaWeight2=${w1.bmaWeight2}`);
+    // Mid-level altostratus (above 5,000 ft) must be preserved instead of wiped to 0% false-clear!
+    assert.ok(w1.hereHrs[0].block >= 40, `CAVOK must preserve mid-level altostratus above 5,000 ft, got ${w1.hereHrs[0].block}%`);
+    assert.ok(w1.dirResults.length >= 2);
+
+    // MET Norway LRU cache hit on immediate repeat call -> zero extra MET fetches
+    const callsAfterFirst = metCalls;
+    await fetchWeatherBundle({ pos, now: new Date(nowMs + 60000) });
+    assert.equal(metCalls, callsAfterFirst, `Expected MET cache hit without extra network calls (${metCalls} vs ${callsAfterFirst})`);
+  });
+
+  // Pass 2: Active 5-min Doppler snow squall (0.8 mm/h) floor preserved even when omCurrent reports 0% clear
+  _resetCachesForTest();
+  radarPrecip = 0.8;
+  await withMockFetch(mockFetch, async () => {
+    const w2 = await fetchWeatherBundle({ pos, now: new Date(nowMs) });
+    assert.equal(w2.nowcastObs?.radarActive, true);
+    assert.ok(w2.hereHrs[0].block >= 65, `Active Doppler snow squall must maintain occlusion floor >=65%, got ${w2.hereHrs[0].block}%`);
+  });
+});
+
+test('data-client 3: computeLiveSnapshot handles empty hereHrs gracefully without throwing', () => {
+  const pos = { lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo' };
+  const now = new Date('2026-11-24T22:00:00Z');
+  const snap = computeLiveSnapshot({
+    pos,
+    now,
+    moon: api.getMoonState(now, pos.lat, pos.lon),
+    noaa: {
+      magSeries: [], windSeries: [], kp: 3.5, ovation: 35, hpiGw: 42,
+      goesSub: null, fmiMag: null, kpForecast: [], noaaScales: null,
+      noaaAlert: null, kyotoDst: null, geo1h: null, noaaOk: true, noaaLagMin: 2
+    },
+    wx: {
+      hereHrs: [], dirResults: [], multiDayPts: [],
+      usedMet: false, weatherSourceLabel: 'Open-Meteo',
+      cloudConsensus: null, metarObs: null, nowcastObs: null
+    }
+  });
+  assert.ok(snap && snap.renderState?.sc && Number.isFinite(snap.renderState.sc.total));
+  assert.equal(snap.renderState.sc.skyScore, 0, 'Empty hereHrs should fail-safe to 100% cloud (skyScore 0)');
+  assert.ok(Number.isFinite(snap.renderState.mltNow));
+  assert.ok(Number.isFinite(snap.renderState.sunAltNow));
+});
+
+test('data-client 4: geocodeCityCandidates & reverseGeocodeBilingual parse mocked payloads safely', async () => {
+  await withMockFetch((url) => {
+    if (url.includes('geocoding-api.open-meteo.com')) {
+      return jsonRes({
+        results: [{ name: 'Tromsø', country: 'Norway', admin1: 'Troms', latitude: 69.6492, longitude: 18.9553, timezone: 'Europe/Oslo' }]
+      });
+    }
+    if (url.includes('reverse-geocode-client')) {
+      const isZh = url.includes('zh-Hant');
+      return jsonRes({
+        locality: isZh ? '特羅姆瑟' : 'Tromsø',
+        countryName: isZh ? '挪威' : 'Norway'
+      });
+    }
+    return jsonRes({});
+  }, async () => {
+    const cands = await geocodeCityCandidates('Tromsø', 5);
+    assert.ok(Array.isArray(cands) && cands.length >= 1);
+    assert.equal(cands[0].tz, 'Europe/Oslo');
+
+    const rev = await reverseGeocodeBilingual(69.6492, 18.9553);
+    assert.ok((rev.zhName || '').includes('Tromsø') || (rev.zhName || '').includes('特羅姆瑟') || (rev.enName || '').includes('Tromsø'));
+  });
+});

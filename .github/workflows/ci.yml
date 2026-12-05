@@ -27,11 +27,11 @@ jobs:
           node-version: '22'
       - name: Syntax check all ES modules, SW, scripts & test scripts
         run: for f in src/*.js sw.js scripts/*.mjs tests/*.mjs; do node --check "$f"; done
-      - name: Run automated physics, chaos, nowcast, storage, glossary, responsive & security unit tests
-        run: node --test tests/aurora.test.mjs
+      - name: Run automated physics, data-client, storage, charts/share-card, standby/GPS, responsive & security unit tests (0 skipped)
+        run: node --test tests/aurora.test.mjs tests/data-client.test.mjs tests/storage.test.mjs tests/charts-sharecard.test.mjs tests/standby-gps.test.mjs
       - name: Run systematic 19-invariant number-to-copy & cross-card semantic contract suite
         run: node tests/copy-contract.mjs
-      - name: Run quantitative calibration (72 storms) & NASA JPL DE441 (22 checkpoints) benchmark
+      - name: Run quantitative calibration (72 storms), 5,000-trial physics fuzzer & NASA JPL DE441 (22 checkpoints) benchmark
         run: node tests/benchmark.mjs
       - name: Run 27-case real-iPhone (Portrait + Safe-Area Landscape), iPad Mini/Air, Desktop (1024/1280 ZH+EN), multi-font & red-mode UI QA gate
         run: node tests/ui-qa.mjs
@@ -57,8 +57,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run live NOAA + MET Norway + Open-Meteo end-to-end smoke test
-        run: LIVE_TEST=1 node --test tests/aurora.test.mjs
+      - name: Run live NOAA + MET Norway + Open-Meteo + METAR + GFZ end-to-end smoke test
+        run: LIVE_TEST=1 node --test tests/live-smoke.test.mjs
       - name: Run live multi-source cross-validation benchmark
         run: LIVE_TEST=1 node tests/benchmark.mjs
       - name: Run independent public-data out-of-sample audit (NASA OMNI2, GFZ Hp30, NOAA Prop, 9 Airport METARs)
