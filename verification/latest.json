@@ -1,36 +1,45 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-05T20:27:30.378Z",
+  "generatedAt": "2026-12-06T07:28:39.350Z",
   "windowDays": 30,
   "cloudAudit": {
     "mode": "prospective-lead",
-    "samples": 170,
-    "prospectiveSamples": 170,
-    "pendingProspective": 36,
+    "samples": 197,
+    "prospectiveSamples": 197,
+    "pendingProspective": 45,
     "airportsCheckedNow": 9,
-    "layeredMaePct": 26.4,
-    "rawTotalMaePct": 30.3,
-    "persistenceMaePct": 28.9,
-    "falseClearRatePct": 16.7,
+    "layeredMaePct": 26,
+    "rawTotalMaePct": 29.7,
+    "persistenceMaePct": 27.3,
+    "falseClearRatePct": 15,
     "uniqueFalseClearEvents": 5,
     "byLead": [
       {
+        "leadH": 1,
+        "samples": 9,
+        "layeredMaePct": 29.1,
+        "rawTotalMaePct": 29.1,
+        "oiMaePct": 20.3,
+        "persistenceMaePct": 10.2,
+        "biasPct": 23.1
+      },
+      {
         "leadH": 3,
-        "samples": 59,
-        "layeredMaePct": 27.5,
-        "rawTotalMaePct": 31.1,
-        "oiMaePct": null,
-        "persistenceMaePct": 19.7,
-        "biasPct": 10.9
+        "samples": 68,
+        "layeredMaePct": 27.9,
+        "rawTotalMaePct": 31.6,
+        "oiMaePct": 26.7,
+        "persistenceMaePct": 18.8,
+        "biasPct": 13
       },
       {
         "leadH": 6,
-        "samples": 55,
-        "layeredMaePct": 25.5,
-        "rawTotalMaePct": 31.6,
+        "samples": 64,
+        "layeredMaePct": 23.5,
+        "rawTotalMaePct": 29.1,
         "oiMaePct": null,
-        "persistenceMaePct": 32.4,
-        "biasPct": 13.8
+        "persistenceMaePct": 32,
+        "biasPct": 12.3
       },
       {
         "leadH": 12,
@@ -45,15 +54,15 @@
     "byClearScope": [
       {
         "scope": "all-sky",
-        "samples": 166,
-        "layeredMaePct": 24.6,
-        "rawTotalMaePct": 28.6
+        "samples": 191,
+        "layeredMaePct": 24.2,
+        "rawTotalMaePct": 28
       },
       {
         "scope": "ceilometer-12kft",
-        "samples": 2,
-        "layeredMaePct": 98.5,
-        "rawTotalMaePct": 100
+        "samples": 4,
+        "layeredMaePct": 73.8,
+        "rawTotalMaePct": 75.3
       },
       {
         "scope": "below-5000ft",
@@ -66,104 +75,104 @@
       {
         "icao": "ENTC",
         "name": "Tromsø",
-        "samples": 26,
-        "layeredMaePct": 31.7,
-        "rawTotalMaePct": 34.1,
-        "biasPct": 28.8,
+        "samples": 29,
+        "layeredMaePct": 29.6,
+        "rawTotalMaePct": 31.9,
+        "biasPct": 27.1,
         "falseClearCount": 0,
         "clearPredCount": 5
       },
       {
         "icao": "ENAT",
         "name": "Alta",
-        "samples": 18,
-        "layeredMaePct": 48.9,
-        "rawTotalMaePct": 49.7,
-        "biasPct": 26.5,
+        "samples": 21,
+        "layeredMaePct": 50,
+        "rawTotalMaePct": 50.8,
+        "biasPct": 29,
         "falseClearCount": 1,
         "clearPredCount": 3
       },
       {
         "icao": "ESNQ",
         "name": "Kiruna",
-        "samples": 18,
-        "layeredMaePct": 23.1,
-        "rawTotalMaePct": 19.8,
-        "biasPct": 4.4,
+        "samples": 21,
+        "layeredMaePct": 23.4,
+        "rawTotalMaePct": 22.2,
+        "biasPct": 7.4,
         "falseClearCount": 1,
-        "clearPredCount": 5
+        "clearPredCount": 6
       },
       {
         "icao": "EFRO",
         "name": "Rovaniemi",
-        "samples": 18,
-        "layeredMaePct": 9.6,
-        "rawTotalMaePct": 8.9,
-        "biasPct": 5.9,
+        "samples": 21,
+        "layeredMaePct": 8.2,
+        "rawTotalMaePct": 7.7,
+        "biasPct": 5,
         "falseClearCount": 0,
         "clearPredCount": 3
       },
       {
         "icao": "BIRK",
         "name": "Reykjavik",
-        "samples": 18,
-        "layeredMaePct": 21.2,
-        "rawTotalMaePct": 30.4,
-        "biasPct": 10,
+        "samples": 21,
+        "layeredMaePct": 23.2,
+        "rawTotalMaePct": 31.1,
+        "biasPct": 13.6,
         "falseClearCount": 0,
         "clearPredCount": 4
       },
       {
         "icao": "PAFA",
         "name": "Fairbanks",
-        "samples": 18,
-        "layeredMaePct": 16.8,
-        "rawTotalMaePct": 23.1,
-        "biasPct": 0.4,
+        "samples": 21,
+        "layeredMaePct": 19.2,
+        "rawTotalMaePct": 25.1,
+        "biasPct": 5.1,
         "falseClearCount": 0,
         "clearPredCount": 5
       },
       {
         "icao": "CYZF",
         "name": "Yellowknife",
-        "samples": 18,
-        "layeredMaePct": 17.8,
-        "rawTotalMaePct": 16.8,
-        "biasPct": -3.4,
+        "samples": 21,
+        "layeredMaePct": 16.4,
+        "rawTotalMaePct": 16,
+        "biasPct": -3.6,
         "falseClearCount": 1,
-        "clearPredCount": 1
+        "clearPredCount": 4
       },
       {
         "icao": "NZQN",
         "name": "Queenstown",
-        "samples": 18,
-        "layeredMaePct": 30.1,
-        "rawTotalMaePct": 31.1,
-        "biasPct": 5.4,
+        "samples": 21,
+        "layeredMaePct": 29.3,
+        "rawTotalMaePct": 30.2,
+        "biasPct": 7.6,
         "falseClearCount": 2,
         "clearPredCount": 3
       },
       {
         "icao": "YMHB",
         "name": "Hobart",
-        "samples": 18,
-        "layeredMaePct": 35.8,
-        "rawTotalMaePct": 57.2,
-        "biasPct": 19.6,
+        "samples": 21,
+        "layeredMaePct": 33.1,
+        "rawTotalMaePct": 51.8,
+        "biasPct": 15.9,
         "falseClearCount": 1,
         "clearPredCount": 7
       }
     ]
   },
   "geomagAudit": {
-    "gfzHp30Bins30d": 1439,
-    "activeEvents30d": 51,
+    "gfzHp30Bins30d": 1440,
+    "activeEvents30d": 53,
     "stormEvents30d": 8,
-    "l1MatchedBins": 437,
-    "l1ActiveEvents": 15,
-    "l1RocAuc": 0.89,
-    "l1PrecondRocAuc": 0.922,
-    "l1Precond90RocAuc": 0.931,
+    "l1MatchedBins": 460,
+    "l1ActiveEvents": 17,
+    "l1RocAuc": 0.893,
+    "l1PrecondRocAuc": 0.924,
+    "l1Precond90RocAuc": 0.934,
     "smallSampleGuard": false
   },
   "sources": [
