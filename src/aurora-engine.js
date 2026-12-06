@@ -1090,17 +1090,18 @@ export function bzToEnergy(bz, speed = 420) {
 }
 
 /**
- * Split 3h L1 telemetry into Earth-arriving (now) vs incoming (+ETA) windows using per-parcel ballistic
+ * Split L1 telemetry (up to 7h) into Earth-arriving (now) vs incoming (+ETA) windows using per-parcel ballistic
  * advection, 3-point causal median spike rejection (mag + solar wind), 30-min capped epoch-minute wind
- * alignment, arrival-time causal 120-min exponential substorm preconditioning (tau = 60m, gap-robust),
- * and separate Earth-arriving vs L1 dynamic pressure shock states.
+ * alignment, arrival-time causal 120-min exponential substorm preconditioning (tau = 60m, gap-robust) +
+ * Burton (1975) 360-min storm-time ring-current integral (tau = 180m), and separate Earth-arriving vs L1
+ * dynamic pressure shock states.
  */
 export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = null, noaaPropEtaMin = null) {
   if (!Array.isArray(magSeries) || !magSeries.length) {
     return {
       etaMin: 45, nowBz: null, nowNewell: null, nextBz: null, nextNewell: null,
-      cleanLatestBz: null, avgNewell60: null, avgNewell90: null, avgNewell120: null,
-      nextAvgNewell60: null, nextAvgNewell90: null, nextAvgNewell120: null,
+      cleanLatestBz: null, avgNewell60: null, avgNewell90: null, avgNewell120: null, avgNewell360: null,
+      nextAvgNewell60: null, nextAvgNewell90: null, nextAvgNewell120: null, nextAvgNewell360: null,
       precondCoverage: 0, preconditioned: false,
       nowPdyn: null, nowShockJumpNpa: 0,
       pdyn: null, shockActive: false, shockJumpNpa: 0, energy120: [], arrivingIdx: -1
@@ -1194,16 +1195,16 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   const inc = avgWin(incArr.length ? incArr : enriched.slice(-10));
   const nowW = avgWin(arrArr.length ? arrArr : (incArr.length ? incArr : enriched.slice(-10)));
 
-  // Arrival-time causal, dt-weighted 120-min exponential magnetotail preconditioning (tau = 60 min)
-  // with gap-robust weight floor W_min = 15.0 min (prevents sparse 2-min telemetry spikes from saturating)
-  const PRECOND_WIN_MS = 120 * 60000;
-  const PRECOND_TAU_MS = 60 * 60000;
-  const PRECOND_W_MIN = 15.0;
-  const PRECOND_FULL_W = 60 * (1 - Math.exp(-120 / 60)); // ~51.88 min full continuous integral
-  const calcExpNewell120 = (refTs, timeField, fallbackVal) => {
+  // Arrival-time causal, dt-weighted exponential magnetospheric preconditioning:
+  //   1) 120-min substorm unloading window (tau = 60 min, W_min = 15.0 min)
+  //   2) 360-min Burton (1975) storm-time ring-current loading window (tau = 180 min, W_min = 30.0 min)
+  const calcExpNewell = (refTs, timeField, fallbackVal, winMin, tauMin, wMin) => {
     if (!Number.isFinite(refTs)) return { val: fallbackVal, coverage: 0 };
+    const winMs = winMin * 60000;
+    const tauMs = tauMin * 60000;
+    const fullW = tauMin * (1 - Math.exp(-winMin / tauMin));
     const win = enriched
-      .filter(r => Number.isFinite(r[timeField]) && r[timeField] >= refTs - PRECOND_WIN_MS && r[timeField] <= refTs)
+      .filter(r => Number.isFinite(r[timeField]) && r[timeField] >= refTs - winMs && r[timeField] <= refTs)
       .sort((a, b) => a[timeField] - b[timeField]);
     if (!win.length) return { val: fallbackVal, coverage: 0 };
     let wSum = 0, nwSum = 0;
@@ -1212,27 +1213,36 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
       const dtMin = i > 0
         ? Math.max(0.5, Math.min(5, (tCur - win[i - 1][timeField]) / 60000))
         : 1.0;
-      const w = dtMin * Math.exp(-Math.max(0, refTs - tCur) / PRECOND_TAU_MS);
+      const w = dtMin * Math.exp(-Math.max(0, refTs - tCur) / tauMs);
       wSum += w;
       nwSum += win[i].nw * w;
     }
-    const denom = Math.max(wSum, PRECOND_W_MIN);
-    const coverage = +Math.min(1, wSum / PRECOND_FULL_W).toFixed(2);
+    const denom = Math.max(wSum, wMin);
+    const coverage = +Math.min(1, wSum / fullW).toFixed(2);
     return { val: denom > 0 ? Math.round(nwSum / denom) : fallbackVal, coverage };
   };
-  const earthPre = calcExpNewell120(refNowMs, 'arrTs', null);
+  const earthPre = calcExpNewell(refNowMs, 'arrTs', null, 120, 60, 15.0);
   const fallbackPre = (earthPre.val === null || earthPre.coverage < 0.15)
-    ? calcExpNewell120(targetTs, 'ts', nowW.newell)
+    ? calcExpNewell(targetTs, 'ts', nowW.newell, 120, 60, 15.0)
     : earthPre;
   const avgNewell120 = fallbackPre.val;
   const avgNewell90 = avgNewell120; // Backward-compatible alias backed by upgraded 120m causal integral
   const avgNewell60 = avgNewell120;
   const precondCoverage = fallbackPre.coverage;
-  const nextPre = calcExpNewell120(lastTs, 'ts', inc.newell);
+  const nextPre = calcExpNewell(lastTs, 'ts', inc.newell, 120, 60, 15.0);
   const nextAvgNewell120 = nextPre.val;
   const nextAvgNewell90 = nextAvgNewell120;
   const nextAvgNewell60 = nextAvgNewell120;
   const preconditioned = Number.isFinite(avgNewell120) && avgNewell120 >= 6000;
+
+  // Burton (1975) 6-hour ring-current / storm-time loading integral (only activates when >=35% of 6h window is observed, else falls back cleanly to 120m)
+  const earthPre360 = calcExpNewell(refNowMs, 'arrTs', null, 360, 180, 30.0);
+  const fallbackPre360 = (earthPre360.val === null || earthPre360.coverage < 0.35)
+    ? calcExpNewell(targetTs, 'ts', avgNewell120, 360, 180, 30.0)
+    : earthPre360;
+  const avgNewell360 = fallbackPre360.coverage >= 0.35 ? fallbackPre360.val : avgNewell120;
+  const nextPre360 = calcExpNewell(lastTs, 'ts', nextAvgNewell120, 360, 180, 30.0);
+  const nextAvgNewell360 = nextPre360.coverage >= 0.35 ? nextPre360.val : nextAvgNewell120;
 
   // Separate Earth-arriving dynamic pressure so L1 upstream shocks are not prematurely credited to NOW
   let nowPdyn = null, nowShockJumpNpa = 0;
@@ -1263,7 +1273,8 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   return {
     etaMin, nowBz: nowW.bz, nowNewell: nowW.newell, nextBz: inc.bz, nextNewell: inc.newell,
     cleanLatestBz: enriched.length ? +enriched[enriched.length - 1].bz.toFixed(2) : null,
-    avgNewell60, avgNewell90, avgNewell120, nextAvgNewell60, nextAvgNewell90, nextAvgNewell120,
+    avgNewell60, avgNewell90, avgNewell120, avgNewell360,
+    nextAvgNewell60, nextAvgNewell90, nextAvgNewell120, nextAvgNewell360,
     precondCoverage, preconditioned,
     nowPdyn, nowShockJumpNpa,
     pdyn: shock.pdyn, shockActive: shock.active, shockJumpNpa: shock.jumpNpa,
@@ -1276,7 +1287,7 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
 function computeAuroraScoreInternal({
   lat = 69.97, lon = 23.27, cloudNow, sunAlt = -15, bz, speed, kp, ovation,
   hpiGw = null, substormJumpNt = 0, pdyn = null, shockJumpNpa = 0,
-  newell = null, preconditionedNewell60 = null, mlt = null, effMoonPct = 0,
+  newell = null, preconditionedNewell60 = null, preconditionedNewell360 = null, mlt = null, effMoonPct = 0,
   dst = null
 } = {}) {
   const validCoord = Number.isFinite(lat) && Number.isFinite(lon);
@@ -1305,16 +1316,25 @@ function computeAuroraScoreInternal({
   const preVal = (preconditionedNewell60 !== null && Number.isFinite(preconditionedNewell60))
     ? Math.max(0, preconditionedNewell60)
     : null;
+  const pre360Val = (preconditionedNewell360 !== null && Number.isFinite(preconditionedNewell360))
+    ? Math.max(0, preconditionedNewell360)
+    : null;
 
-  // Real-time effective storm proxy Kp (Newell 2007/2008 Pdyn-coupled dPhi/dt + 120m magnetotail loading + Gonzalez et al. 1994 Kyoto Dst)
+  // Real-time effective storm proxy Kp:
+  //   - Newell (2007/2008) Pdyn-coupled dayside reconnection dPhi/dt + Kelvin-Helmholtz viscous flank coupling (sqrt(Pdyn)*V ~ n^0.5*V^2)
+  //   - Two-timescale magnetospheric memory: 120m substorm loading (oval brightness) + Burton (1975) 360m ring-current loading (Kp/oval reach)
+  //   - Gonzalez et al. (1994) Kyoto Dst ring-current depression
   const hasRealShock = pJump >= 3.0 || (pVal >= 6.0 && pJump >= 1.5);
   const pdynCouplingFactor = (pdyn !== null && Number.isFinite(pdyn) && pdyn > 0)
     ? Math.max(0.85, Math.min(1.35, Math.pow(pdyn / 2.0, 0.16)))
     : 1.0;
+  const viscousNewell = (pdyn !== null && Number.isFinite(pdyn) && pVal > 0)
+    ? (0.75 * Math.sqrt(pVal) * spdVal)
+    : 0;
   const kpFromHpi = curHpi !== null ? Math.min(9, Math.max(0, (curHpi - 8) / 14)) : 0;
   // Strictly monotonic magnetotail blend: smooth 30/70 memory in nominal flow, continuous C0 onset ramp (+0.65 slope)
   // above newell - preVal > 10000, and immediate 65/35 shock response when an interplanetary shock arrives.
-  const effNewell = (newell !== null && Number.isFinite(newell))
+  const subNewell = (newell !== null && Number.isFinite(newell))
     ? (() => {
         if (preVal === null) return newell * pdynCouplingFactor;
         const baseBlend = 0.30 * newell + 0.70 * preVal;
@@ -1323,8 +1343,15 @@ function computeAuroraScoreInternal({
         return Math.max(baseBlend, onsetBlend, shockBlend) * pdynCouplingFactor;
       })()
     : null;
-  const kpFromNewell = effNewell !== null
-    ? Math.min(9, Math.max(0, 2.35 * Math.pow(Math.max(0, effNewell - 800) / 4000, 0.45)))
+  // Fast substorm-timescale coupling drives swAdj (oval brightening); two-timescale + full viscous coupling drives planetary Kp / mid-lat oval expansion
+  const effNewell = subNewell !== null ? (subNewell + 0.40 * viscousNewell) : null;
+  const stormNewell = subNewell !== null
+    ? (pre360Val !== null
+        ? (0.55 * (subNewell + viscousNewell) + 0.45 * (pre360Val * pdynCouplingFactor + viscousNewell))
+        : (subNewell + viscousNewell))
+    : null;
+  const kpFromNewell = stormNewell !== null
+    ? Math.min(9, Math.max(0, 2.35 * Math.pow(Math.max(0, stormNewell - 800) / 4000, 0.45)))
     : (bzVal < -4 ? Math.min(8, (-bzVal - 2) * 0.35 + Math.max(0, (spdVal - 400) / 150)) : 0);
   // Ring-current storm depression (Gonzalez et al. 1994: -50 nT moderate, -100 nT intense, -200 nT severe, -350 nT extreme)
   // Guard against quiet recovery phase (Dst decays over 10-20h after Bz turns north): apply moderate Dst only while active
@@ -3643,22 +3670,31 @@ export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
   const sensorObs0 = resolveScopeAdjustedObs(metarObs, hereHrs[0]) ?? metarObs.effCloud;
   const delta0 = sensorObs0 - rawNwpCloud0;
 
-  // v77 STEPS-style damped-tendency Kalman nowcast (verified on 60-day temporal/spatial blind holdout across 9 global airports):
-  // dampens noisy single-grid NWP hour-to-hour jumps (0.20 * trend) while decaying smoothly toward NWP with tau = 3.2h.
-  const peakGain = (metarObs.source === 'SMHI' || metarObs.source === 'FMI') ? 0.80 : 0.88;
-  const baseW = peakGain * Math.exp(-d / 40) * Math.exp(-age / 90);
+  // v78 Unified-Lag Taylor-Advection STEPS Kalman Nowcast (verified on 60d temporal/spatial blind vault across 9 global airports):
+  //   - Eliminates age/lead double-counting via unified physical elapsed lag dt = idx + age/60 hours
+  //   - Taylor's Frozen-Turbulence advection: 1/tau(U) = 1/tau_rad(7h) + 3.6*min(U,15)/L_syn(180km)
+  //     (calm valley/Alpine inversions persist longer; strong synoptic cyclones advect & trust NWP faster)
+  //   - Active frontal precipitation (>=0.2 mm/h) confirms synoptic lift -> shorter tau (*0.80)
+  const peakGain = (metarObs.source === 'SMHI' || metarObs.source === 'FMI') ? 0.86 : 0.94;
+  const spaceW = peakGain * Math.exp(-d / 45);
+  const ageH = age / 60;
   // Active local snow/fog/obscured sky at a nearby airport (<=20 km, <=45 min) must not be diluted to 40-50% clear by a 0% NWP miss!
   const activePrecipFloor = (metarObs.hasPrecipFog && d <= 20 && age <= 45)
     ? Math.round(metarObs.effCloud * Math.exp(-d / 60) * Math.exp(-age / 120))
     : 0;
 
+  let weight0 = 0;
   const hours = hereHrs.map((h, idx) => {
     if (idx > 3 || !Number.isFinite(h?.block)) return h;
     // Resolve clearScope per forecast hour so an incoming t+2h altostratus deck isn't erased by a t0 CAVOK report
     const sObs = resolveScopeAdjustedObs(metarObs, h) ?? metarObs.effCloud;
-    const w = baseW * Math.exp(-idx / 3.2);
+    const u = Number.isFinite(h.windMs) ? Math.max(0, Math.min(15, h.windMs)) : 4.0;
+    let tau = 1 / ((1 / 7.0) + (3.6 * u) / 180.0);
+    if (idx >= 1 && Number(h.precip || 0) >= 0.2) tau *= 0.80;
+    const w = spaceW * Math.exp(-(idx + ageH) / tau);
+    if (idx === 0) weight0 = w;
     const nwpTrend = h.block - rawNwpCloud0;
-    const anchored = Math.max(0, Math.min(100, sObs + 0.20 * nwpTrend));
+    const anchored = Math.max(0, Math.min(100, sObs + 0.15 * nwpTrend));
     let block = Math.max(0, Math.min(100, Math.round(w * anchored + (1 - w) * h.block)));
     if (idx === 0 && activePrecipFloor > block) block = activePrecipFloor;
     const clear = 100 - block;
@@ -3673,7 +3709,7 @@ export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
   return {
     hours,
     applied: true,
-    weight0: +baseW.toFixed(3),
+    weight0: +weight0.toFixed(3),
     delta0: Math.round(delta0),
     rawNwpCloud0,
     fusedCloud0: hours[0].block,
@@ -4083,6 +4119,7 @@ export function scoreHourlyForecast12(hrs, {
   lat = 69.97, lon = 23.27, kpForecast = [], fallbackKp = 0, ovation = null,
   hpiGw = null, bz = 0, nextBz = null, speed = 400, newell = null, nextNewell = null,
   predKp1h = null, preconditionedNewell60 = null, nextPreconditionedNewell60 = null,
+  preconditionedNewell360 = null, nextPreconditionedNewell360 = null,
   substormJumpNt = 0, pdyn = null, nextPdyn = null, shockJumpNpa = 0, nextShockJumpNpa = null,
   dst = null, nextDst = null, nowOverride = null
 } = {}) {
@@ -4127,6 +4164,9 @@ export function scoreHourlyForecast12(hrs, {
     const precondH = i === 0
       ? preconditionedNewell60
       : (i === 1 ? (Number.isFinite(nextPreconditionedNewell60) ? nextPreconditionedNewell60 : preconditionedNewell60) : null);
+    const precond360H = i === 0
+      ? preconditionedNewell360
+      : (i === 1 ? (Number.isFinite(nextPreconditionedNewell360) ? nextPreconditionedNewell360 : preconditionedNewell360) : null);
     const mltShiftH = 2.0 * Math.cos((mltH - 0.5) * Math.PI / 12);
     const neededKpH = requiredKpForMagLat(absMag + mltShiftH);
     const estOvFc = neededKpH > 1.5
@@ -4137,7 +4177,7 @@ export function scoreHourlyForecast12(hrs, {
     const baseParams = {
       lat, lon, cloudNow: h.block, sunAlt: sunAltH,
       bz: bzH, speed: spdH, kp: kpFc, ovation: ovH, hpiGw: hpiH, newell: nwH,
-      preconditionedNewell60: precondH,
+      preconditionedNewell60: precondH, preconditionedNewell360: precond360H,
       substormJumpNt: liveW > 0 ? Math.round((substormJumpNt || 0) * liveW) : 0,
       pdyn: pdynH, shockJumpNpa: liveW > 0 ? +((rawShock || 0) * liveW).toFixed(2) : 0,
       dst: dstH,

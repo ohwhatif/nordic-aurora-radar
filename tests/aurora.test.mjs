@@ -4393,3 +4393,57 @@ test('79. v77 Double Breakthrough: 120m Preconditioning, Pdyn-Coupled Newell 4D 
   assert.ok(cavokF.applied && cavokF.hours[0].block <= 30 && cavokF.hours[2].block >= 68,
     `Per-hour clearScope must clear false t0 low stratus (<=30%) while preserving incoming t+2h altostratus (>=68%), got t0=${cavokF.hours[0].block}%, t+2h=${cavokF.hours[2].block}%`);
 });
+
+test('80. v78 First-Principles Geophysics: Newell Viscous Flank Coupling, Burton 6h Ring Current & Taylor Wind-Advection tau(U)', () => {
+  // (a) Burton (1975) 360m ring-current integral captures sustained 6h southward Bz even after recent 2h eases
+  const nowMs = Date.UTC(2026, 2, 15, 22, 0, 0);
+  const mag420 = Array.from({ length: 420 }, (_, i) => ({
+    time_tag: new Date(nowMs - (420 - i) * 60000).toISOString(),
+    bz: i < 260 ? -12.0 : -1.0, // Strong storm 3-6h ago, eased recently
+    by: 3.0
+  }));
+  const bal6h = api.computeBallisticCoupling(mag420, 560, nowMs);
+  assert.ok(Number.isFinite(bal6h.avgNewell360) && bal6h.avgNewell360 > bal6h.avgNewell120,
+    `6h Burton ring-current integral (${bal6h.avgNewell360}) must preserve earlier storm loading above 2h substorm window (${bal6h.avgNewell120})`);
+  assert.ok(Number.isFinite(bal6h.nextAvgNewell360), 'nextAvgNewell360 must be finite');
+
+  // (b) Newell (2008) Kelvin-Helmholtz viscous coupling (sqrt(Pdyn)*V): higher HSS speed raises score even at fixed Newell
+  const hssBase = {
+    lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: -1, kp: 0, ovation: null,
+    newell: 2200, preconditionedNewell60: 2200, preconditionedNewell360: 2200, pdyn: 3.0, mlt: 0
+  };
+  const scSlow = api.computeAuroraScore({ ...hssBase, speed: 350 });
+  const scHss = api.computeAuroraScore({ ...hssBase, speed: 750 });
+  assert.ok(scHss.effKp > scSlow.effKp && scHss.total > scSlow.total,
+    `Viscous HSS coupling must lift effKp & score from slow wind (${scSlow.effKp}/${scSlow.total}) to 750 km/s HSS (${scHss.effKp}/${scHss.total})`);
+
+  // (c) Mid-latitude storm expansion (Oslo & Hobart): sustained 6h ring-current loading unlocks sub-auroral visibility
+  const osloShort = api.computeAuroraScore({
+    lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20, bz: -5, speed: 550, kp: 0, ovation: null,
+    newell: 5000, preconditionedNewell60: 5000, preconditionedNewell360: 5000, pdyn: 3.5, mlt: 0
+  });
+  const osloStorm6h = api.computeAuroraScore({
+    lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20, bz: -5, speed: 550, kp: 0, ovation: null,
+    newell: 5000, preconditionedNewell60: 5000, preconditionedNewell360: 14000, pdyn: 3.5, mlt: 0
+  });
+  assert.ok(osloStorm6h.effKp > osloShort.effKp && osloStorm6h.total > osloShort.total,
+    `Sustained 6h Burton storm loading must expand oval reach for Oslo (${osloShort.total} -> ${osloStorm6h.total})`);
+
+  // (d) Taylor's Frozen-Turbulence advective decorrelation tau(U): calm inversion holds obs weight longer than gale-force wind
+  const clearObs = api.parseMetarSkyCover(['SKC'], [null], '', 'NZQN 040120Z 00000KT 9999 SKC 04/00 Q1018');
+  const calmHrs = Array.from({ length: 4 }, (_, i) => ({
+    block: 90, clear: 10, cloudLow: 90, cloudMid: 0, cloudHigh: 0, windMs: 1.0, precip: 0, temp: 2, isDay: false
+  }));
+  const windyHrs = calmHrs.map(h => ({ ...h, windMs: 12.0 }));
+  const precipHrs = calmHrs.map((h, i) => ({ ...h, windMs: 4.0, precip: i >= 1 ? 0.8 : 0 }));
+  const calmFus = api.assimilateMetarNowcast(calmHrs, { ...clearObs, ageMin: 10, source: 'IEM' }, 3);
+  const windyFus = api.assimilateMetarNowcast(windyHrs, { ...clearObs, ageMin: 10, source: 'IEM' }, 3);
+  const precipFus = api.assimilateMetarNowcast(precipHrs, { ...clearObs, ageMin: 10, source: 'IEM' }, 3);
+  assert.ok(calmFus.hours[2].block < windyFus.hours[2].block,
+    `Calm valley (U=1 m/s) must preserve local clear obs longer at +2h (${calmFus.hours[2].block}%) than gale-force advection (U=12 m/s, ${windyFus.hours[2].block}%)`);
+  const dryModHrs = calmHrs.map(h => ({ ...h, windMs: 4.0, precip: 0 }));
+  const dryModFus = api.assimilateMetarNowcast(dryModHrs, { ...clearObs, ageMin: 10, source: 'IEM' }, 3);
+  assert.ok(precipFus.hours[2].block > dryModFus.hours[2].block,
+    `Active frontal precipitation (>=0.2 mm/h) must trust incoming NWP cloud front faster at +2h (${precipFus.hours[2].block}% > ${dryModFus.hours[2].block}%)`);
+});
+

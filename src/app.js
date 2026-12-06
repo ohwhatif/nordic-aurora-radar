@@ -2057,6 +2057,7 @@ function renderFromState(st) {
     substormJumpNt: effSubstormJump, substormSource,
     pdyn: safeBal.nowPdyn, shockJumpNpa: safeBal.nowShockJumpNpa,
     newell: safeBal.nowNewell, preconditionedNewell60: safeBal.avgNewell60,
+    preconditionedNewell360: safeBal.avgNewell360 ?? null,
     dst: st.effectiveDst?.dstNow ?? kyotoDst?.dst ?? null,
     mlt: mltNow, effMoonPct: moon.effMoonPct,
     moonPct: moon.pct, moonAltDeg: moon.altDeg,

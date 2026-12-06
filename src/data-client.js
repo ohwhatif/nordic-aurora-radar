@@ -271,8 +271,8 @@ export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, fo
       }
 
       const prevRaw = (noaaRawCache && (nowMs - noaaRawCache.ts) <= 15 * 60 * 1000) ? noaaRawCache.raw : null;
-      const freshMag = mJ ? parseMagSeries(mJ, 180) : [];
-      const freshWind = wJ ? parseWindSeries(wJ, 180) : [];
+      const freshMag = mJ ? parseMagSeries(mJ, 420) : [];
+      const freshWind = wJ ? parseWindSeries(wJ, 420) : [];
       const freshKfc = kfcJ ? parseKpForecast(kfcJ) : [];
       raw = {
         magSeries: freshMag.length ? freshMag : (prevRaw?.magSeries || []),
@@ -858,6 +858,8 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
     newell: bal.nowNewell, nextNewell: bal.nextNewell,
     predKp1h, preconditionedNewell60: bal.avgNewell60,
     nextPreconditionedNewell60: bal.nextAvgNewell60 ?? bal.avgNewell60,
+    preconditionedNewell360: bal.avgNewell360 ?? null,
+    nextPreconditionedNewell360: bal.nextAvgNewell360 ?? bal.avgNewell360 ?? null,
     substormJumpNt: effSubstormJump,
     pdyn: bal.nowPdyn, nextPdyn: bal.pdyn,
     shockJumpNpa: bal.nowShockJumpNpa, nextShockJumpNpa: bal.shockJumpNpa,
@@ -877,6 +879,7 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
     hpiGw, substormJumpNt: effSubstormJump,
     pdyn: bal.nowPdyn, shockJumpNpa: bal.nowShockJumpNpa,
     newell: bal.nowNewell, preconditionedNewell60: bal.avgNewell60,
+    preconditionedNewell360: bal.avgNewell360 ?? null,
     dst: effectiveDst.dstNow,
     mlt: mltNow, effMoonPct: moonObj.effMoonPct
   });
@@ -914,6 +917,7 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
     hpiGw, substormJumpNt: Math.round(effSubstormJump * 0.5),
     pdyn: bal.pdyn, shockJumpNpa: bal.shockJumpNpa,
     newell: bal.nextNewell, preconditionedNewell60: bal.nextAvgNewell60 ?? bal.avgNewell60,
+    preconditionedNewell360: bal.nextAvgNewell360 ?? bal.avgNewell360 ?? null,
     dst: effectiveDst.dstNext,
     mlt: mltNext, effMoonPct: moonNext.effMoonPct
   });
