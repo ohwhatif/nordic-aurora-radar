@@ -138,14 +138,16 @@ function computeHourlyCloudPair(hObj, idx) {
   const low = Number(hObj.cloud_cover_low?.[idx]);
   const mid = Number(hObj.cloud_cover_mid?.[idx]);
   const high = Number(hObj.cloud_cover_high?.[idx]);
+  const precip = Math.max(0, Number(hObj.precipitation?.[idx]) || 0);
   const eff = api.computeEffectiveCloud(
     Number.isFinite(low) ? low : total,
     Number.isFinite(mid) ? mid : total * 0.5,
     Number.isFinite(high) ? high : 0,
     0,
-    total
+    total,
+    precip
   );
-  return { eff, total };
+  return { eff, total, precip };
 }
 
 function parseOpenMeteoDualForecast(omItem, dualModels) {
@@ -160,12 +162,12 @@ function parseOpenMeteoDualForecast(omItem, dualModels) {
     ? (dualModels[1] === 'icon_seamless' ? 'om_dual_icon' : 'om_dual_ecmwf')
     : 'om_single';
 
-  for (let i = 0; i < Math.min(48, times.length); i++) {
+  for (let i = 0; i < Math.min(60, times.length); i++) {
     const dtMs = Date.parse(times[i] + 'Z');
     if (!Number.isFinite(dtMs)) continue;
     const pA = computeHourlyCloudPair(hA, i);
     const pB = computeHourlyCloudPair(hB, i);
-    let eff = null, total = null, cLow = null, cMid = null, cHigh = null;
+    let eff = null, total = null, precip = 0, cLow = null, cMid = null, cHigh = null;
     const pickLayer = (k) => {
       const a = Number(hA?.[k]?.[i]);
       const b = Number(hB?.[k]?.[i]);
@@ -178,15 +180,18 @@ function parseOpenMeteoDualForecast(omItem, dualModels) {
     if (pA && pB) {
       eff = 0.5 * (pA.eff + pB.eff);
       total = 0.5 * (pA.total + pB.total);
+      precip = Math.max(pA.precip, pB.precip);
     } else if (pA || pB) {
       const p = pA || pB;
       eff = p.eff;
       total = p.total;
+      precip = p.precip;
     } else {
       const fallback = computeHourlyCloudPair(hourly, i);
       if (!fallback) continue;
       eff = fallback.eff;
       total = fallback.total;
+      precip = fallback.precip;
     }
     cLow = pickLayer('cloud_cover_low');
     cMid = pickLayer('cloud_cover_mid');
@@ -194,16 +199,22 @@ function parseOpenMeteoDualForecast(omItem, dualModels) {
     results.push({
       dtMs, effCloud: Math.round(eff), rawTotal: Math.round(total),
       cloudLow: cLow ?? Math.round(total), cloudMid: cMid ?? Math.round(total * 0.5), cloudHigh: cHigh ?? 0,
-      model: modelTag
+      precip, model: modelTag
     });
   }
   return results;
 }
 
-async function fetchRawNwpForecasts(airports) {
+async function fetchRawNwpForecasts(airports, nowMs) {
   const byIcao = new Map();
+  const pastByIcao = new Map();
+  const toPastNwp = (rows) => rows
+    .filter(r => Number.isFinite(r.dtMs) && r.dtMs <= nowMs + 15 * 60000 && r.dtMs >= nowMs - 6.5 * 3600000)
+    .map(r => ({ dtMs: r.dtMs, block: r.effCloud, cloudLow: r.cloudLow, cloudMid: r.cloudMid, cloudHigh: r.cloudHigh, precip: r.precip || 0 }));
+
   // 1. Nordic stations via MET Norway 2.5km MEPS
-  for (const ap of airports.filter(a => a.nordic)) {
+  const nordicList = airports.filter(a => a.nordic);
+  for (const ap of nordicList) {
     try {
       const j = await fetchJson(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${ap.lat.toFixed(4)}&lon=${ap.lon.toFixed(4)}`, 14000);
       const ts = j?.properties?.timeseries;
@@ -217,11 +228,12 @@ async function fetchRawNwpForecasts(airports) {
           const cLow = Number.isFinite(Number(d.cloud_area_fraction_low)) ? Number(d.cloud_area_fraction_low) : total;
           const cMid = Number.isFinite(Number(d.cloud_area_fraction_medium)) ? Number(d.cloud_area_fraction_medium) : total * 0.5;
           const cHigh = Number.isFinite(Number(d.cloud_area_fraction_high)) ? Number(d.cloud_area_fraction_high) : 0;
-          const eff = api.computeEffectiveCloud(cLow, cMid, cHigh, d.fog_area_fraction ?? 0, total);
+          const precip = Math.max(0, Number(row?.data?.next_1_hours?.details?.precipitation_amount) || 0);
+          const eff = api.computeEffectiveCloud(cLow, cMid, cHigh, d.fog_area_fraction ?? 0, total, precip);
           rows.push({
             dtMs, effCloud: Math.round(eff), rawTotal: Math.round(total),
             cloudLow: Math.round(cLow), cloudMid: Math.round(cMid), cloudHigh: Math.round(cHigh),
-            model: 'met_meps'
+            precip, model: 'met_meps'
           });
         }
         if (rows.length) byIcao.set(ap.icao, rows);
@@ -230,8 +242,26 @@ async function fetchRawNwpForecasts(airports) {
       console.warn(`[warn] MET Norway fetch failed for ${ap.icao}:`, e.message);
     }
   }
+  // Single batched Open-Meteo past_hours=6 for Nordic stations to compute causal 6h running bias (matching production data-client.js)
+  if (nordicList.length) {
+    try {
+      const lats = nordicList.map(a => a.lat.toFixed(4)).join(',');
+      const lons = nordicList.map(a => a.lon.toFixed(4)).join(',');
+      const raw = await fetchJson(
+        `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation&models=ecmwf_ifs025&past_hours=6&forecast_days=1&timezone=GMT`,
+        12000
+      );
+      const arr = Array.isArray(raw) ? raw : [raw];
+      for (let i = 0; i < nordicList.length && i < arr.length; i++) {
+        const pRows = toPastNwp(parseOpenMeteoDualForecast(arr[i], null));
+        if (pRows.length) pastByIcao.set(nordicList[i].icao, pRows);
+      }
+    } catch (e) {
+      console.warn('[warn] Nordic past_hours=6 Open-Meteo fetch failed:', e.message);
+    }
+  }
 
-  // 2. Non-Nordic stations batched by production dual-model group (Iceland ICON vs Global ECMWF)
+  // 2. Non-Nordic stations batched by production dual-model group (Iceland ICON vs Global ECMWF) with past_hours=6
   const omGroups = new Map();
   for (const ap of airports) {
     if (byIcao.has(ap.icao)) continue;
@@ -246,19 +276,23 @@ async function fetchRawNwpForecasts(airports) {
     const modelParam = dualModels ? `&models=${dualModels.join(',')}` : '';
     try {
       const raw = await fetchJson(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high${modelParam}&forecast_days=2&timezone=GMT`,
+        `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation${modelParam}&past_hours=6&forecast_days=2&timezone=GMT`,
         14000
       );
       const arr = Array.isArray(raw) ? raw : [raw];
       for (let i = 0; i < list.length && i < arr.length; i++) {
         const rows = parseOpenMeteoDualForecast(arr[i], dualModels);
-        if (rows.length) byIcao.set(list[i].icao, rows);
+        if (rows.length) {
+          byIcao.set(list[i].icao, rows);
+          const pRows = toPastNwp(rows);
+          if (pRows.length) pastByIcao.set(list[i].icao, pRows);
+        }
       }
     } catch (e) {
       console.warn(`[warn] Open-Meteo batch (${list.map(a => a.icao).join(',')}) failed:`, e.message);
     }
   }
-  return byIcao;
+  return { byIcao, pastByIcao };
 }
 
 /**
@@ -332,20 +366,39 @@ function summarizeByLead(pool) {
     const rows = pool.filter(r => r?.leadH === leadH && Number.isFinite(r.obsCloud) && Number.isFinite(r.effCloud));
     if (!rows.length) continue;
     let sEff = 0, sRaw = 0, sPers = 0, nPers = 0, sOi = 0, nOi = 0, sBias = 0;
+    let brierEff = 0, brierOi = 0, nSky = 0, nSkyOi = 0, oiFcNum = 0, oiFcDen = 0;
     for (const r of rows) {
       sEff += Math.abs(r.effCloud - r.obsCloud);
       sRaw += Math.abs((Number.isFinite(r.rawTotal) ? r.rawTotal : r.effCloud) - r.obsCloud);
       sBias += (r.effCloud - r.obsCloud);
       if (Number.isFinite(r.persistCloud)) { sPers += Math.abs(r.persistCloud - r.obsCloud); nPers++; }
-      if (Number.isFinite(r.oiCloud)) { sOi += Math.abs(r.oiCloud - r.obsCloud); nOi++; }
+      const hasOi = Number.isFinite(r.oiCloud);
+      if (hasOi) {
+        sOi += Math.abs(r.oiCloud - r.obsCloud);
+        nOi++;
+        if (r.oiCloud <= 35) { oiFcDen++; if (r.obsCloud >= 75) oiFcNum++; }
+      }
+      if ((r.obsClearScope || 'all-sky') === 'all-sky') {
+        const yClr = r.obsCloud <= 30 ? 1 : 0;
+        brierEff += (1 / (1 + Math.exp((r.effCloud - 30) / 15)) - yClr) ** 2;
+        nSky++;
+        if (hasOi) {
+          brierOi += (1 / (1 + Math.exp((r.oiCloud - 30) / 15)) - yClr) ** 2;
+          nSkyOi++;
+        }
+      }
     }
     out.push({
       leadH,
       samples: rows.length,
+      oiSamples: nOi,
       layeredMaePct: +(sEff / rows.length).toFixed(1),
       rawTotalMaePct: +(sRaw / rows.length).toFixed(1),
       oiMaePct: nOi >= 3 ? +(sOi / nOi).toFixed(1) : null,
       persistenceMaePct: nPers >= 3 ? +(sPers / nPers).toFixed(1) : null,
+      layeredBrierClr: nSky >= 3 ? +(brierEff / nSky).toFixed(4) : null,
+      oiBrierClr: nSkyOi >= 3 ? +(brierOi / nSkyOi).toFixed(4) : null,
+      oiFalseClearPct: oiFcDen >= 5 ? +((oiFcNum / oiFcDen) * 100).toFixed(1) : null,
       biasPct: +(sBias / rows.length).toFixed(1)
     });
   }
@@ -391,7 +444,7 @@ async function run() {
     const det = metarObservedDetail(m);
     if (!det) continue;
     if (!awHistByIcao.has(id)) awHistByIcao.set(id, []);
-    awHistByIcao.get(id).push({ dtMs: obsMs, cloud: det.cloud, clearScope: det.clearScope });
+    awHistByIcao.get(id).push({ dtMs: obsMs, cloud: det.cloud, clearScope: det.clearScope, rawObs: det.rawObs });
     const prev = metarByIcao.get(id);
     if (!prev || obsMs > prev.obsMs) {
       metarByIcao.set(id, { obsMs, cloud: det.cloud, clearScope: det.clearScope, rawObs: det.rawObs });
@@ -483,6 +536,8 @@ async function run() {
           effCloud: it.effCloud,
           rawTotal: it.rawTotal,
           ...(Number.isFinite(it.oiCloud) ? { oiCloud: it.oiCloud } : {}),
+          ...(Number.isFinite(it.runningBias6h) ? { runningBias6h: it.runningBias6h } : {}),
+          ...(it.engineVersion ? { engineVersion: it.engineVersion } : {}),
           persistCloud: it.persistCloud,
           ...(it.model ? { model: it.model } : {})
         });
@@ -497,7 +552,7 @@ async function run() {
     const obs = metarByIcao.get(ap.icao);
     return obs && Math.abs(nowMs - obs.obsMs) <= 90 * 60000;
   });
-  const nwpByIcao = await fetchRawNwpForecasts(eligibleAirports);
+  const { byIcao: nwpByIcao, pastByIcao: pastNwpByIcao } = await fetchRawNwpForecasts(eligibleAirports, nowMs);
   let airportsCheckedNow = 0;
   for (const ap of eligibleAirports) {
     const obs = metarByIcao.get(ap.icao);
@@ -523,17 +578,35 @@ async function run() {
       });
     }
 
-    // Causal Post-METAR-OI computed strictly at t0 using obs(t0) for assimilated +0h..+3h hours (never leaking unassimilated idx>=4!)
+    // Causal v79 Post-METAR-OI + Front-Gated 6h Running Bias computed strictly at t0 across +0h..+6h (+7/+8h handoff)
     const oiByDt = new Map();
+    let runningBias6h = null;
     if (obs.rawObs) {
+      const histRaw = (awHistByIcao.get(ap.icao) || [])
+        .filter(h => h.rawObs && h.dtMs <= nowMs + 10 * 60000 && h.dtMs >= nowMs - 6.5 * 3600000);
+      const byHr = new Map();
+      for (const h of histRaw) {
+        const hb = Math.round(h.dtMs / 3600000);
+        const hd = Math.abs(h.dtMs - hb * 3600000);
+        const prev = byHr.get(hb);
+        if (!prev || hd < prev.hd) byHr.set(hb, { obs: { ...h.rawObs, obsMs: h.dtMs }, hd });
+      }
+      const hist6h = [...byHr.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v.obs).slice(-6);
+      const pastNwp = pastNwpByIcao.get(ap.icao) || [];
+      runningBias6h = api.matchStationHistory6hToNwp(hist6h, pastNwp);
+
       const ageMin = Math.max(0, Math.round((nowMs - obs.obsMs) / 60000));
-      const baseSlice = fc.slice(f0Idx, f0Idx + 4).map(h => ({
+      const baseSlice = fc.slice(f0Idx, f0Idx + 9).map(h => ({
         dtMs: h.dtMs, block: h.effCloud, clear: 100 - h.effCloud,
-        cloudLow: h.cloudLow, cloudMid: h.cloudMid, cloudHigh: h.cloudHigh
+        cloudLow: h.cloudLow, cloudMid: h.cloudMid, cloudHigh: h.cloudHigh,
+        precip: h.precip || 0
       }));
-      const fus = api.assimilateMetarNowcast(baseSlice, { ...obs.rawObs, ageMin, source: 'METAR' }, 1);
+      const fus = api.assimilateMetarNowcast(baseSlice, {
+        ...obs.rawObs, ageMin, source: 'METAR',
+        ...(Number.isFinite(runningBias6h) ? { runningBias6h } : {})
+      }, 1);
       if (fus.applied && Array.isArray(fus.hours)) {
-        for (const fh of fus.hours.slice(0, 4)) oiByDt.set(fh.dtMs, fh.block);
+        for (const fh of fus.hours.slice(0, 9)) oiByDt.set(fh.dtMs, fh.block);
       }
     }
 
@@ -548,11 +621,13 @@ async function run() {
       const pKey = `${ap.icao}|${leadH}|${hit?.dtMs}`;
       if (hit && hd <= 45 * 60000 && !pendingKeys.has(pKey) && !gradedKeys.has(pKey)) {
         pendingKeys.add(pKey);
-        const oiCloud = (leadH <= 3 && oiByDt.has(hit.dtMs)) ? oiByDt.get(hit.dtMs) : null;
+        const oiCloud = (leadH <= 6 && oiByDt.has(hit.dtMs)) ? oiByDt.get(hit.dtMs) : null;
         stillPending.push({
           icao: ap.icao, leadH, issuedMs: nowMs, validMs: hit.dtMs,
           effCloud: hit.effCloud, rawTotal: hit.rawTotal, persistCloud: obs.cloud,
+          engineVersion: 'v79',
           ...(Number.isFinite(oiCloud) ? { oiCloud } : {}),
+          ...(Number.isFinite(runningBias6h) ? { runningBias6h } : {}),
           ...(hit.model ? { model: hit.model } : {})
         });
       }
@@ -560,9 +635,9 @@ async function run() {
   }
 
   // Trim all rolling ledgers to 30 days
-  ledger.cloudPending = stillPending.filter(x => x.validMs >= cutoff30d).slice(-500);
-  ledger.cloudGraded = ledger.cloudGraded.filter(x => x.validMs >= cutoff30d).slice(-1400);
-  ledger.cloudZeroLead = ledger.cloudZeroLead.filter(x => x.ts >= cutoff30d).slice(-600);
+  ledger.cloudPending = stillPending.filter(x => x.validMs >= cutoff30d).slice(-700);
+  ledger.cloudGraded = ledger.cloudGraded.filter(x => x.validMs >= cutoff30d).slice(-2400);
+  ledger.cloudZeroLead = ledger.cloudZeroLead.filter(x => x.ts >= cutoff30d).slice(-900);
 
   // Compute cloud stats (prefer prospective graded once >= 12 samples exist, otherwise report zero-lead + prospective counts honestly)
   const useProspective = ledger.cloudGraded.length >= 12;
@@ -593,6 +668,8 @@ async function run() {
   }
   const byStation = summarizeByStation(cloudPool);
   const byLead = useProspective ? summarizeByLead(cloudPool) : [];
+  const v79Pool = ledger.cloudGraded.filter(r => r?.engineVersion === 'v79');
+  const v79ByLead = v79Pool.length >= 3 ? summarizeByLead(v79Pool) : [];
   const byClearScope = summarizeByClearScope(cloudPool);
 
   // ---- TRACK B: 30-Day Independent GFZ Potsdam Hp30 + Pure-L1 Solar-Wind Audit ----
@@ -630,29 +707,48 @@ async function run() {
     const windByMin = new Map();
     for (const w of wind) {
       const mKey = Math.floor(Date.parse(w.time_tag + (w.time_tag.endsWith('Z') ? '' : 'Z')) / 60000);
-      if (Number.isFinite(mKey)) windByMin.set(mKey, w.speed);
+      if (Number.isFinite(mKey)) windByMin.set(mKey, { speed: w.speed, density: w.density });
     }
     const existingBins = new Set(ledger.l1Graded.map(x => x.bin30));
-    // Group L1 Newell coupling by arrival 30-min bin
+    // Group L1 Newell, speed, Pdyn, and Borovsky transverse magnetic turbulence sigmaB by arrival 30-min bin
     const arrivalBuckets = new Map();
     for (const pt of mag) {
       const ms = Date.parse(pt.time_tag + (pt.time_tag.endsWith('Z') ? '' : 'Z'));
       if (!Number.isFinite(ms)) continue;
-      const spd = windByMin.get(Math.floor(ms / 60000)) || 400;
+      const wRec = windByMin.get(Math.floor(ms / 60000));
+      const spd = wRec?.speed || 400;
+      const dens = Number.isFinite(wRec?.density) ? wRec.density : null;
+      const pdyn = dens !== null ? (1.6726e-6 * dens * spd * spd) : null;
       const etaMin = api.computeL1EtaMin(spd);
       const arrBin30 = Math.floor((ms + etaMin * 60000) / 1800000);
-      const newell = api.computeNewellCoupling(spd, pt.by || 0, pt.bz);
-      if (!arrivalBuckets.has(arrBin30)) arrivalBuckets.set(arrBin30, []);
-      arrivalBuckets.get(arrBin30).push(newell);
+      const by = pt.by || 0;
+      const newell = api.computeNewellCoupling(spd, by, pt.bz);
+      if (!arrivalBuckets.has(arrBin30)) arrivalBuckets.set(arrBin30, { nw: [], sp: [], pd: [], by: [], bz: [] });
+      const b = arrivalBuckets.get(arrBin30);
+      b.nw.push(newell);
+      b.sp.push(spd);
+      if (pdyn !== null && Number.isFinite(pdyn)) b.pd.push(pdyn);
+      b.by.push(by);
+      b.bz.push(pt.bz);
     }
-    for (const [bin30, vals] of arrivalBuckets.entries()) {
-      if (existingBins.has(bin30) || vals.length < 10 || !hpMap.has(bin30)) continue;
-      const avgNewell = vals.reduce((a, b) => a + b, 0) / vals.length;
+    for (const [bin30, b] of arrivalBuckets.entries()) {
+      if (existingBins.has(bin30) || b.nw.length < 10 || !hpMap.has(bin30)) continue;
+      const avgNewell = b.nw.reduce((a, v) => a + v, 0) / b.nw.length;
+      const avgSpeed = b.sp.reduce((a, v) => a + v, 0) / b.sp.length;
+      const avgPdyn = b.pd.length ? (b.pd.reduce((a, v) => a + v, 0) / b.pd.length) : null;
+      const meanBy = b.by.reduce((a, v) => a + v, 0) / b.by.length;
+      const meanBz = b.bz.reduce((a, v) => a + v, 0) / b.bz.length;
+      let sumSq = 0;
+      for (let i = 0; i < b.by.length; i++) sumSq += (b.by[i] - meanBy) ** 2 + (b.bz[i] - meanBz) ** 2;
+      const sigmaB = Math.min(25, Math.sqrt(sumSq / b.by.length));
       const hpVal = hpMap.get(bin30);
       ledger.l1Graded.push({
         bin30,
         ts: bin30 * 1800000,
         newell: +avgNewell.toFixed(0),
+        speed: +avgSpeed.toFixed(0),
+        ...(avgPdyn !== null ? { pdyn: +avgPdyn.toFixed(2) } : {}),
+        sigmaB: +sigmaB.toFixed(2),
         hp30: +hpVal.toFixed(2)
       });
     }
@@ -670,13 +766,46 @@ async function run() {
     });
     return ws > 0 ? ns / ws : x.newell;
   };
+  const calcExpIntegral = (x, nBins, tauBins) => {
+    let ws = 0, ns = 0;
+    for (let k = 0; k < nBins; k++) {
+      const rec = l1ByBin.get(x.bin30 - k);
+      if (rec && Number.isFinite(rec.newell)) {
+        const w = Math.exp(-k / tauBins);
+        ws += w;
+        ns += rec.newell * w;
+      }
+    }
+    return ws > 0 ? ns / ws : x.newell;
+  };
   const l1Pairs = ledger.l1Graded.map(x => ({ s: x.newell, y: x.hp30 >= 4.0 ? 1 : 0 }));
   const l1Precond60Pairs = ledger.l1Graded.map(x => ({ s: calcGapAwarePre(x, [0.55, 0.30, 0.15]), y: x.hp30 >= 4.0 ? 1 : 0 }));
   const l1Precond90Pairs = ledger.l1Graded.map(x => ({ s: calcGapAwarePre(x, [0.42, 0.27, 0.18, 0.13]), y: x.hp30 >= 4.0 ? 1 : 0 }));
+  const l1Precond120Pairs = ledger.l1Graded.map(x => ({ s: calcGapAwarePre(x, [0.35, 0.25, 0.18, 0.13, 0.09]), y: x.hp30 >= 4.0 ? 1 : 0 }));
+  const l1Precond360Pairs = ledger.l1Graded.map(x => ({ s: calcExpIntegral(x, 12, 6.0), y: x.hp30 >= 4.0 ? 1 : 0 }));
+  const l1Precond720Pairs = ledger.l1Graded.map(x => ({ s: calcExpIntegral(x, 24, 14.0), y: x.hp30 >= 4.0 ? 1 : 0 }));
+  const l1V79ScorePairs = ledger.l1Graded.map((x, idx) => {
+    const sc = api.computeAuroraScore({
+      lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: 0,
+      speed: Number.isFinite(x.speed) ? x.speed : 420,
+      kp: 0, ovation: null, newell: x.newell,
+      preconditionedNewell60: l1Precond120Pairs[idx].s,
+      preconditionedNewell360: l1Precond360Pairs[idx].s,
+      preconditionedNewell720: l1Precond720Pairs[idx].s,
+      sigmaB: Number.isFinite(x.sigmaB) ? x.sigmaB : 0,
+      pdyn: Number.isFinite(x.pdyn) ? x.pdyn : null,
+      mlt: 0
+    });
+    return { s: sc.total, y: x.hp30 >= 4.0 ? 1 : 0 };
+  });
   const l1PosCount = l1Pairs.reduce((a, p) => a + p.y, 0);
   const l1RocAuc = calcRocAuc(l1Pairs);
   const l1PrecondRocAuc = calcRocAuc(l1Precond60Pairs);
   const l1Precond90RocAuc = calcRocAuc(l1Precond90Pairs);
+  const l1Precond120RocAuc = calcRocAuc(l1Precond120Pairs);
+  const l1Precond360RocAuc = calcRocAuc(l1Precond360Pairs);
+  const l1Precond720RocAuc = calcRocAuc(l1Precond720Pairs);
+  const l1V79ScoreRocAuc = calcRocAuc(l1V79ScorePairs);
   const l1SmallSample = l1PosCount < 5 || l1Pairs.length < 24;
 
   // Validate before writing (atomic guardrail: never write corrupted / NaN JSON!)
@@ -688,7 +817,8 @@ async function run() {
   }
 
   const latest = {
-    version: 1,
+    version: 2,
+    engineVersion: 'v79',
     generatedAt: nowIso,
     windowDays: 30,
     cloudAudit: {
@@ -696,6 +826,8 @@ async function run() {
       samples: cloudPool.length,
       prospectiveSamples: ledger.cloudGraded.length,
       pendingProspective: ledger.cloudPending.length,
+      v79ProspectiveSamples: v79Pool.length,
+      v79PendingSamples: ledger.cloudPending.filter(x => x?.engineVersion === 'v79').length,
       airportsCheckedNow,
       layeredMaePct: layeredMae,
       rawTotalMaePct: rawTotalMae,
@@ -703,6 +835,7 @@ async function run() {
       falseClearRatePct: falseClearRate,
       uniqueFalseClearEvents,
       byLead,
+      ...(v79ByLead.length ? { v79ByLead } : {}),
       byClearScope,
       byStation
     },
@@ -715,6 +848,10 @@ async function run() {
       l1RocAuc: l1SmallSample ? null : l1RocAuc,
       l1PrecondRocAuc: l1SmallSample ? null : l1PrecondRocAuc,
       l1Precond90RocAuc: l1SmallSample ? null : l1Precond90RocAuc,
+      l1Precond120RocAuc: l1SmallSample ? null : l1Precond120RocAuc,
+      l1Precond360RocAuc: l1SmallSample ? null : l1Precond360RocAuc,
+      l1Precond720RocAuc: l1SmallSample ? null : l1Precond720RocAuc,
+      l1V79ScoreRocAuc: l1SmallSample ? null : l1V79ScoreRocAuc,
       smallSampleGuard: l1SmallSample
     },
     sources: [
@@ -722,8 +859,8 @@ async function run() {
       'GFZ Potsdam 30-min Hp30 Geomagnetic Index',
       'NOAA SWPC DSCOVR/ACE Real-Time L1 Solar Wind'
     ],
-    disclaimerZh: '僅驗證原始數值預報雲量與地磁擾動準度（對照當地氣象觀測站雷射測雲儀與 GFZ Hp30），非單點肉眼極光保證。',
-    disclaimerEn: 'Verifies raw NWP cloud forecasts and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 — not a local naked-eye visibility guarantee.'
+    disclaimerZh: '僅驗證數值預報與當地氣象觀測站同化雲量（含 v79 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照當地氣象觀測站雷射測雲儀與 GFZ Hp30），非單點肉眼極光保證。',
+    disclaimerEn: 'Verifies raw NWP & causal METAR-assimilated cloud forecasts (v79 6h bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 — not a local naked-eye visibility guarantee.'
   };
 
   const jsonStr = JSON.stringify(latest, null, 2);

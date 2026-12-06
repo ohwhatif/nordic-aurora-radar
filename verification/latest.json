@@ -1,178 +1,201 @@
 {
-  "version": 1,
-  "generatedAt": "2026-12-06T07:28:39.350Z",
+  "version": 2,
+  "engineVersion": "v79",
+  "generatedAt": "2026-12-06T09:32:56.833Z",
   "windowDays": 30,
   "cloudAudit": {
     "mode": "prospective-lead",
-    "samples": 197,
-    "prospectiveSamples": 197,
-    "pendingProspective": 45,
+    "samples": 215,
+    "prospectiveSamples": 215,
+    "pendingProspective": 63,
+    "v79ProspectiveSamples": 0,
+    "v79PendingSamples": 36,
     "airportsCheckedNow": 9,
-    "layeredMaePct": 26,
-    "rawTotalMaePct": 29.7,
+    "layeredMaePct": 25.2,
+    "rawTotalMaePct": 29,
     "persistenceMaePct": 27.3,
-    "falseClearRatePct": 15,
+    "falseClearRatePct": 13,
     "uniqueFalseClearEvents": 5,
     "byLead": [
       {
         "leadH": 1,
-        "samples": 9,
-        "layeredMaePct": 29.1,
-        "rawTotalMaePct": 29.1,
-        "oiMaePct": 20.3,
-        "persistenceMaePct": 10.2,
-        "biasPct": 23.1
+        "samples": 18,
+        "oiSamples": 18,
+        "layeredMaePct": 21.2,
+        "rawTotalMaePct": 24.4,
+        "oiMaePct": 14.8,
+        "persistenceMaePct": 8.4,
+        "layeredBrierClr": 0.0341,
+        "oiBrierClr": 0.0094,
+        "oiFalseClearPct": 0,
+        "biasPct": 16.6
       },
       {
         "leadH": 3,
         "samples": 68,
+        "oiSamples": 9,
         "layeredMaePct": 27.9,
         "rawTotalMaePct": 31.6,
         "oiMaePct": 26.7,
         "persistenceMaePct": 18.8,
+        "layeredBrierClr": 0.1889,
+        "oiBrierClr": 0.1001,
+        "oiFalseClearPct": null,
         "biasPct": 13
       },
       {
         "leadH": 6,
         "samples": 64,
+        "oiSamples": 0,
         "layeredMaePct": 23.5,
         "rawTotalMaePct": 29.1,
         "oiMaePct": null,
         "persistenceMaePct": 32,
+        "layeredBrierClr": 0.1498,
+        "oiBrierClr": null,
+        "oiFalseClearPct": null,
         "biasPct": 12.3
       },
       {
         "leadH": 12,
-        "samples": 56,
-        "layeredMaePct": 26,
-        "rawTotalMaePct": 28.2,
+        "samples": 65,
+        "oiSamples": 0,
+        "layeredMaePct": 25,
+        "rawTotalMaePct": 27.3,
         "oiMaePct": null,
-        "persistenceMaePct": 35,
-        "biasPct": 10.4
+        "persistenceMaePct": 36.8,
+        "layeredBrierClr": 0.1477,
+        "oiBrierClr": null,
+        "oiFalseClearPct": null,
+        "biasPct": 10.6
       }
     ],
     "byClearScope": [
       {
         "scope": "all-sky",
-        "samples": 191,
-        "layeredMaePct": 24.2,
-        "rawTotalMaePct": 28
+        "samples": 203,
+        "layeredMaePct": 23.7,
+        "rawTotalMaePct": 27.4
       },
       {
         "scope": "ceilometer-12kft",
-        "samples": 4,
-        "layeredMaePct": 73.8,
-        "rawTotalMaePct": 75.3
+        "samples": 8,
+        "layeredMaePct": 50.3,
+        "rawTotalMaePct": 58.8
       },
       {
         "scope": "below-5000ft",
-        "samples": 2,
-        "layeredMaePct": 100,
-        "rawTotalMaePct": 100
+        "samples": 4,
+        "layeredMaePct": 50.3,
+        "rawTotalMaePct": 50.3
       }
     ],
     "byStation": [
       {
         "icao": "ENTC",
         "name": "Tromsø",
-        "samples": 29,
-        "layeredMaePct": 29.6,
-        "rawTotalMaePct": 31.9,
-        "biasPct": 27.1,
+        "samples": 31,
+        "layeredMaePct": 29.3,
+        "rawTotalMaePct": 31.4,
+        "biasPct": 26.9,
         "falseClearCount": 0,
         "clearPredCount": 5
       },
       {
         "icao": "ENAT",
         "name": "Alta",
-        "samples": 21,
-        "layeredMaePct": 50,
-        "rawTotalMaePct": 50.8,
-        "biasPct": 29,
+        "samples": 23,
+        "layeredMaePct": 46.5,
+        "rawTotalMaePct": 47.7,
+        "biasPct": 27.3,
         "falseClearCount": 1,
         "clearPredCount": 3
       },
       {
         "icao": "ESNQ",
         "name": "Kiruna",
-        "samples": 21,
-        "layeredMaePct": 23.4,
-        "rawTotalMaePct": 22.2,
-        "biasPct": 7.4,
+        "samples": 23,
+        "layeredMaePct": 24.6,
+        "rawTotalMaePct": 24.1,
+        "biasPct": 10,
         "falseClearCount": 1,
-        "clearPredCount": 6
+        "clearPredCount": 7
       },
       {
         "icao": "EFRO",
         "name": "Rovaniemi",
-        "samples": 21,
-        "layeredMaePct": 8.2,
-        "rawTotalMaePct": 7.7,
-        "biasPct": 5,
+        "samples": 23,
+        "layeredMaePct": 7.5,
+        "rawTotalMaePct": 7,
+        "biasPct": 4.7,
         "falseClearCount": 0,
-        "clearPredCount": 3
+        "clearPredCount": 5
       },
       {
         "icao": "BIRK",
         "name": "Reykjavik",
-        "samples": 21,
-        "layeredMaePct": 23.2,
-        "rawTotalMaePct": 31.1,
-        "biasPct": 13.6,
+        "samples": 23,
+        "layeredMaePct": 21.2,
+        "rawTotalMaePct": 28.4,
+        "biasPct": 12.4,
         "falseClearCount": 0,
         "clearPredCount": 4
       },
       {
         "icao": "PAFA",
         "name": "Fairbanks",
-        "samples": 21,
-        "layeredMaePct": 19.2,
-        "rawTotalMaePct": 25.1,
-        "biasPct": 5.1,
+        "samples": 23,
+        "layeredMaePct": 17.9,
+        "rawTotalMaePct": 23.5,
+        "biasPct": 4.9,
         "falseClearCount": 0,
         "clearPredCount": 5
       },
       {
         "icao": "CYZF",
         "name": "Yellowknife",
-        "samples": 21,
-        "layeredMaePct": 16.4,
-        "rawTotalMaePct": 16,
-        "biasPct": -3.6,
+        "samples": 23,
+        "layeredMaePct": 17.7,
+        "rawTotalMaePct": 19.2,
+        "biasPct": -0.6,
         "falseClearCount": 1,
-        "clearPredCount": 4
+        "clearPredCount": 5
       },
       {
         "icao": "NZQN",
         "name": "Queenstown",
-        "samples": 21,
-        "layeredMaePct": 29.3,
-        "rawTotalMaePct": 30.2,
-        "biasPct": 7.6,
+        "samples": 23,
+        "layeredMaePct": 28.2,
+        "rawTotalMaePct": 31.1,
+        "biasPct": 8.4,
         "falseClearCount": 2,
-        "clearPredCount": 3
+        "clearPredCount": 5
       },
       {
         "icao": "YMHB",
         "name": "Hobart",
-        "samples": 21,
-        "layeredMaePct": 33.1,
-        "rawTotalMaePct": 51.8,
-        "biasPct": 15.9,
+        "samples": 23,
+        "layeredMaePct": 32.2,
+        "rawTotalMaePct": 47.4,
+        "biasPct": 12.6,
         "falseClearCount": 1,
         "clearPredCount": 7
       }
     ]
   },
   "geomagAudit": {
-    "gfzHp30Bins30d": 1440,
+    "gfzHp30Bins30d": 1439,
     "activeEvents30d": 53,
     "stormEvents30d": 8,
-    "l1MatchedBins": 460,
+    "l1MatchedBins": 464,
     "l1ActiveEvents": 17,
-    "l1RocAuc": 0.893,
-    "l1PrecondRocAuc": 0.924,
+    "l1RocAuc": 0.894,
+    "l1PrecondRocAuc": 0.925,
     "l1Precond90RocAuc": 0.934,
+    "l1Precond120RocAuc": 0.94,
+    "l1Precond360RocAuc": 0.914,
+    "l1Precond720RocAuc": 0.855,
+    "l1V79ScoreRocAuc": 0.93,
     "smallSampleGuard": false
   },
   "sources": [
@@ -180,6 +203,6 @@
     "GFZ Potsdam 30-min Hp30 Geomagnetic Index",
     "NOAA SWPC DSCOVR/ACE Real-Time L1 Solar Wind"
   ],
-  "disclaimerZh": "僅驗證原始數值預報雲量與地磁擾動準度（對照當地氣象觀測站雷射測雲儀與 GFZ Hp30），非單點肉眼極光保證。",
-  "disclaimerEn": "Verifies raw NWP cloud forecasts and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 — not a local naked-eye visibility guarantee."
+  "disclaimerZh": "僅驗證數值預報與當地氣象觀測站同化雲量（含 v79 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照當地氣象觀測站雷射測雲儀與 GFZ Hp30），非單點肉眼極光保證。",
+  "disclaimerEn": "Verifies raw NWP & causal METAR-assimilated cloud forecasts (v79 6h bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 — not a local naked-eye visibility guarantee."
 }
