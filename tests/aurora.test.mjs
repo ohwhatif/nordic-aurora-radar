@@ -4323,6 +4323,73 @@ test('78. v76 Live Location Car-Chase GPS, Ceilometer Ceiling-Blindness Guard (C
     'verification/index.html must mount live 9-station and lead-time breakdown tables');
 });
 
+test('79. v77 Double Breakthrough: 120m Preconditioning, Pdyn-Coupled Newell 4D Monotonicity & STEPS Damped-Tendency Nowcast', () => {
+  // (a) 120m magnetotail preconditioning window (tau=60m) with backward-compatible avgNewell60/avgNewell90 aliases
+  const nowMs = Date.UTC(2026, 2, 10, 22, 0, 0);
+  const mag120 = Array.from({ length: 140 }, (_, i) => ({
+    time_tag: new Date(nowMs - (140 - i) * 60000).toISOString(),
+    bz: i < 100 ? -8.5 : -2.0,
+    by: 3.0
+  }));
+  const bal = api.computeBallisticCoupling(mag120, 520, nowMs);
+  assert.ok(Number.isFinite(bal.avgNewell120) && bal.avgNewell120 >= 5500,
+    `120m causal preconditioning should retain sustained magnetotail loading, got ${bal.avgNewell120}`);
+  assert.equal(bal.avgNewell60, bal.avgNewell120, 'avgNewell60 alias must equal avgNewell120');
+  assert.equal(bal.avgNewell90, bal.avgNewell120, 'avgNewell90 alias must equal avgNewell120');
+  assert.ok(Number.isFinite(bal.nextAvgNewell120), 'nextAvgNewell120 must be finite');
 
+  // (b) Newell (2008) Pdyn-coupled effNewell: higher dynamic pressure boosts score even in 1.5–4.0 nPa regime
+  const baseParams = {
+    lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: -6, speed: 520, kp: 0,
+    ovation: null, newell: 8500, preconditionedNewell60: 7800, mlt: 0, effMoonPct: 0
+  };
+  const scLowPdyn = api.computeAuroraScore({ ...baseParams, pdyn: 1.0 });
+  const scNomPdyn = api.computeAuroraScore({ ...baseParams, pdyn: 2.0 });
+  const scHighPdyn = api.computeAuroraScore({ ...baseParams, pdyn: 4.0 });
+  assert.ok(scLowPdyn.total <= scNomPdyn.total && scNomPdyn.total < scHighPdyn.total,
+    `Pdyn coupling must increase score smoothly across moderate solar wind (1->2->4 nPa): ${scLowPdyn.total} -> ${scNomPdyn.total} -> ${scHighPdyn.total}`);
 
+  // (c) Strict monotonicity across the C0 onset boundary (newell - preVal crossing 10000)
+  const preVals = [0, 2000, 4500, 4999, 5000, 5001, 7000, 12000, 18000];
+  let prevScore = -1;
+  for (const pv of preVals) {
+    const s = api.computeAuroraScore({ ...baseParams, newell: 15000, preconditionedNewell60: pv, pdyn: 2.5 }).total;
+    assert.ok(s >= prevScore, `Score must be strictly non-decreasing in preVal across onset boundary (pre=${pv}: ${prevScore} -> ${s})`);
+    prevScore = s;
+  }
 
+  // (d) Sudden CME step-onset & interplanetary shock responsiveness (no 120m lag blindness)
+  const scOnset = api.computeAuroraScore({ ...baseParams, newell: 22000, preconditionedNewell60: 2000, pdyn: 3.0, shockJumpNpa: 0 });
+  const scShock = api.computeAuroraScore({ ...baseParams, newell: 22000, preconditionedNewell60: 2000, pdyn: 9.0, shockJumpNpa: 5.5 });
+  assert.ok(scOnset.effKp >= 3.8 && scOnset.total >= 60, `Sudden CME onset must respond immediately, got effKp=${scOnset.effKp}, total=${scOnset.total}`);
+  assert.ok(scShock.effKp >= 5.0 && scShock.total >= scOnset.total, `Shock arrival must boost effKp & score, got effKp=${scShock.effKp}, total=${scShock.total}`);
+
+  // (e) explainAuroraScore reports 120m preconditioning label
+  const expZh = api.explainAuroraScore({ ...baseParams, newell: 12000, preconditionedNewell60: 11000, lang: 'zh' });
+  const expEn = api.explainAuroraScore({ ...baseParams, newell: 12000, preconditionedNewell60: 11000, lang: 'en' });
+  assert.ok(expZh.bottleneck.detail.includes('120m 磁尾蓄能'), `Expected 120m ZH label, got: ${expZh.bottleneck.detail}`);
+  assert.ok(expEn.bottleneck.detail.includes('120m preconditioning'), `Expected 120m EN label, got: ${expEn.bottleneck.detail}`);
+
+  // (f) STEPS damped-tendency Kalman nowcast: dampens false NWP sudden-clearing jump at +1h/+2h while preserving incoming t+2h altostratus under CAVOK
+  const ovcObs = api.parseMetarSkyCover(['OVC'], [1200], '', 'ENTC 040120Z 18008KT OVC012 M03/M05 Q1010');
+  const suddenClearHrs = [
+    { block: 95, clear: 5, cloudLow: 95, cloudMid: 0, cloudHigh: 0, isDay: false, temp: -3, precip: 0 },
+    { block: 10, clear: 90, cloudLow: 10, cloudMid: 0, cloudHigh: 0, isDay: false, temp: -3, precip: 0 },
+    { block: 10, clear: 90, cloudLow: 10, cloudMid: 0, cloudHigh: 0, isDay: false, temp: -3, precip: 0 },
+    { block: 10, clear: 90, cloudLow: 10, cloudMid: 0, cloudHigh: 0, isDay: false, temp: -3, precip: 0 }
+  ];
+  const damped = api.assimilateMetarNowcast(suddenClearHrs, { ...ovcObs, ageMin: 5, source: 'IEM' }, 2);
+  assert.ok(damped.applied && damped.hours[1].block >= 50,
+    `STEPS damped-tendency nowcast must dampen noisy NWP sudden 95->10% clearing at +1h (>=50%), got ${damped.hours[1].block}%`);
+
+  const cavok = api.parseMetarSkyCover([], [], '', 'ENTC 040120Z 18008KT CAVOK M03/M06 Q1015');
+  const incomingMidHrs = [
+    { block: 80, clear: 20, cloudLow: 80, cloudMid: 0, cloudHigh: 0, isDay: false, temp: -3, precip: 0 },
+    { block: 35, clear: 65, cloudLow: 20, cloudMid: 30, cloudHigh: 0, isDay: false, temp: -3, precip: 0 },
+    { block: 74, clear: 26, cloudLow: 0, cloudMid: 95, cloudHigh: 80, isDay: false, temp: -3, precip: 0 },
+    { block: 80, clear: 20, cloudLow: 10, cloudMid: 95, cloudHigh: 80, isDay: false, temp: -3, precip: 0 }
+  ];
+  const cavokF = api.assimilateMetarNowcast(incomingMidHrs, { ...cavok, ageMin: 10, source: 'MET Norway' }, 4);
+  assert.ok(cavokF.applied && cavokF.hours[0].block <= 30 && cavokF.hours[2].block >= 68,
+    `Per-hour clearScope must clear false t0 low stratus (<=30%) while preserving incoming t+2h altostratus (>=68%), got t0=${cavokF.hours[0].block}%, t+2h=${cavokF.hours[2].block}%`);
+});

@@ -380,7 +380,7 @@ export function evaluateLedgerAndCeilometerAudit() {
     const cloudLayeredMae = cg.length ? +(cg.reduce((a, r) => a + Math.abs(r.effCloud - r.obsCloud), 0) / cg.length).toFixed(1) : null;
     const cloudRawMae = cg.length ? +(cg.reduce((a, r) => a + Math.abs(r.rawTotal - r.obsCloud), 0) / cg.length).toFixed(1) : null;
     const byBin = new Map(l1.map(x => [x.bin30, x]));
-    const instPos = [], instNeg = [], pre60Pos = [], pre60Neg = [], pre90Pos = [], pre90Neg = [];
+    const instPos = [], instNeg = [], pre60Pos = [], pre60Neg = [], pre90Pos = [], pre90Neg = [], pre120Pos = [], pre120Neg = [];
     for (const x of l1) {
       // Gap-aware exponential preconditioning (only uses real prior bins; never smears x.newell across dropouts)
       const calcGapAware = (weights) => {
@@ -393,15 +393,17 @@ export function evaluateLedgerAndCeilometerAudit() {
       };
       const pre60 = calcGapAware([0.55, 0.30, 0.15]);
       const pre90 = calcGapAware([0.42, 0.27, 0.18, 0.13]);
-      if (x.hp30 >= 4.0) { instPos.push(x.newell); pre60Pos.push(pre60); pre90Pos.push(pre90); }
-      else { instNeg.push(x.newell); pre60Neg.push(pre60); pre90Neg.push(pre90); }
+      const pre120 = calcGapAware([0.34, 0.24, 0.18, 0.13, 0.11]);
+      if (x.hp30 >= 4.0) { instPos.push(x.newell); pre60Pos.push(pre60); pre90Pos.push(pre90); pre120Pos.push(pre120); }
+      else { instNeg.push(x.newell); pre60Neg.push(pre60); pre90Neg.push(pre90); pre120Neg.push(pre120); }
     }
     const instAuc = (instPos.length >= 5 && instNeg.length >= 5) ? +calcRocAuc(instPos, instNeg).toFixed(4) : null;
     const pre60Auc = (pre60Pos.length >= 5 && pre60Neg.length >= 5) ? +calcRocAuc(pre60Pos, pre60Neg).toFixed(4) : null;
     const pre90Auc = (pre90Pos.length >= 5 && pre90Neg.length >= 5) ? +calcRocAuc(pre90Pos, pre90Neg).toFixed(4) : null;
+    const pre120Auc = (pre120Pos.length >= 5 && pre120Neg.length >= 5) ? +calcRocAuc(pre120Pos, pre120Neg).toFixed(4) : null;
     ledgerSummary = {
       cloudN: cg.length, cloudLayeredMae, cloudRawMae,
-      l1N: l1.length, l1Active: instPos.length, instAuc, pre60Auc, pre90Auc
+      l1N: l1.length, l1Active: instPos.length, instAuc, pre60Auc, pre90Auc, pre120Auc
     };
   }
   return { traps, ledgerSummary };
@@ -578,7 +580,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (realAudit.ledgerSummary) {
     const ls = realAudit.ledgerSummary;
     console.log(`  Live Ledger Cloud (n=${ls.cloudN})      : Layered MAE=${ls.cloudLayeredMae}% vs Raw Total=${ls.cloudRawMae}% (gain=${(ls.cloudRawMae - ls.cloudLayeredMae).toFixed(1)} pts)`);
-    console.log(`  Live Ledger L1 (n=${ls.l1N}, act=${ls.l1Active}) : Instant AUC=${ls.instAuc} -> Pre60 AUC=${ls.pre60Auc} -> Pre90 AUC=${ls.pre90Auc}`);
+    console.log(`  Live Ledger L1 (n=${ls.l1N}, act=${ls.l1Active}) : Instant AUC=${ls.instAuc} -> Pre60 AUC=${ls.pre60Auc} -> Pre90 AUC=${ls.pre90Auc} -> Pre120 AUC=${ls.pre120Auc}`);
   }
 
   const fuzz = evaluatePhysicsMonteCarloFuzzer(5000);
@@ -645,6 +647,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     }
     if (ls.pre60Auc !== null && ls.pre90Auc !== null && ls.pre90Auc < ls.instAuc) {
       failed.push(`90m preconditioned Newell AUC (${ls.pre90Auc}) regressed below instant (${ls.instAuc})`);
+    }
+    if (ls.pre120Auc !== null && ls.instAuc !== null && ls.pre120Auc < ls.instAuc) {
+      failed.push(`120m preconditioned Newell AUC (${ls.pre120Auc}) regressed below instant (${ls.instAuc})`);
     }
   }
   if (liveFailed) failed.push('Live cross-check failed');

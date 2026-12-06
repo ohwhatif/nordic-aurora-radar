@@ -33,6 +33,8 @@ jobs:
         run: node tests/copy-contract.mjs
       - name: Run quantitative calibration (72 storms), 5,000-trial physics fuzzer & NASA JPL DE441 (22 checkpoints) benchmark
         run: node tests/benchmark.mjs
+      - name: Run Anti-Overfit Data Lab Gate D (4D monotonicity, CME shock responsiveness & live ledger non-regression)
+        run: node tests/anti-overfit-protocol.mjs --offline
       - name: Run 27-case real-iPhone (Portrait + Safe-Area Landscape), iPad Mini/Air, Desktop (1024/1280 ZH+EN), multi-font & red-mode UI QA gate
         run: node tests/ui-qa.mjs
       - name: Run 27-scenario real-app E2E suite (global regions + Desktop/iPad/iPhone Landscape, Offline Fjord, Non-Cam Tab 3, Inert Modals & OLED HUD)
@@ -63,3 +65,5 @@ jobs:
         run: LIVE_TEST=1 node tests/benchmark.mjs
       - name: Run independent public-data out-of-sample audit (NASA OMNI2, GFZ Hp30, NOAA Prop, 9 Airport METARs)
         run: node tests/realworld-validation.mjs
+      - name: Run Anti-Overfit Data Lab 4-gate temporal & spatial blind-holdout audit (OMNI2 2024/2025 + 9 Airports × 60d)
+        run: node tests/anti-overfit-protocol.mjs

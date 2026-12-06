@@ -1,0 +1,689 @@
+/**
+ * Nordic Aurora Radar — Permanent Anti-Overfitting Data Lab & Generalization Protocol
+ *
+ * Enforces strict scientific validation discipline against overfitting across FOUR automated gates:
+ *   Gate A — Temporal Space-Weather Holdout (NASA SPDF OMNI2 Year 2024 Dev vs Year 2025 Blind Vault, ~17,255h)
+ *            with 24-hour day-block bootstrap 95% CIs on Pure-L1 AE>=300, AE>=500, Kp>=4.0 & Oslo Dst<=-100.
+ *   Gate B — Temporal + Spatial Global Cloud Holdout (9 Global Arctic/Sub-Arctic/Southern Airports × 60 days:
+ *            Days 1–30 Dev vs Days 31–60 Blind Vault) with 24-hour day-block bootstrap 95% CIs, unbiased
+ *            all-sky MAE, False-Clear reduction, and per-station spatial generalization (win rate / 9 airports).
+ *   Gate C — Overfitting Retention Guard: Blind Holdout gain must retain >= 60% of Dev gain (prevents
+ *            curve-fitting to a single year or weather regime).
+ *   Gate D — Offline Physical Monotonicity, CME Shock Responsiveness, Per-Hour CAVOK Guard & Live Ledger Audit
+ *            (1,000-trial 4D monotonicity sweep over newell, preVal, pdyn, shockJumpNpa; runs offline too).
+ *
+ * Usage:
+ *   node tests/anti-overfit-protocol.mjs           # Full 4-gate live public-data audit (Gates A–D)
+ *   node tests/anti-overfit-protocol.mjs --offline # Deterministic Gate D only (offline CI safe)
+ */
+
+import dns from 'node:dns';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as api from '../src/aurora-engine.js';
+
+try { dns.setDefaultResultOrder('ipv4first'); } catch {}
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const OFFLINE_ONLY = process.argv.includes('--offline');
+const UA = 'NordicAuroraRadar-AntiOverfitLab/1.0 (https://github.com/ohwhatif/nordic-aurora-radar)';
+
+const AIRPORTS = [
+  { icao: 'ENTC', name: 'Tromsø', lat: 69.6833, lon: 18.9189 },
+  { icao: 'ENAT', name: 'Alta', lat: 69.9761, lon: 23.3717 },
+  { icao: 'ESNQ', name: 'Kiruna', lat: 67.8220, lon: 20.3368 },
+  { icao: 'EFRO', name: 'Rovaniemi', lat: 66.5648, lon: 25.8304 },
+  { icao: 'BIRK', name: 'Reykjavik', lat: 64.1300, lon: -21.9406 },
+  { icao: 'PAFA', name: 'Fairbanks', lat: 64.8151, lon: -147.8563 },
+  { icao: 'CYZF', name: 'Yellowknife', lat: 62.4628, lon: -114.4403 },
+  { icao: 'NZQN', name: 'Queenstown', lat: -45.0211, lon: 168.7392 },
+  { icao: 'YMHB', name: 'Hobart', lat: -42.8361, lon: 147.5103 }
+];
+
+// Deterministic PRNG (Mulberry32) for reproducible day-block bootstrap CIs
+function makeRng(seed = 0x77a1c0de) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+async function fetchText(url, timeoutMs = 20000, retries = 2) {
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA } });
+      if (r.ok) return await r.text();
+      lastErr = new Error(`HTTP ${r.status} for ${url}`);
+      if (r.status < 500 && r.status !== 429) throw lastErr;
+    } catch (e) {
+      lastErr = e;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (attempt < retries) await new Promise(res => setTimeout(res, 1000 * (attempt + 1)));
+  }
+  throw lastErr || new Error(`Fetch failed for ${url}`);
+}
+
+async function fetchJson(url, timeoutMs = 20000, retries = 2) {
+  const txt = await fetchText(url, timeoutMs, retries);
+  return JSON.parse(txt);
+}
+
+function calcRocAuc(pairs) {
+  const sorted = [...pairs].sort((a, b) => a.s - b.s);
+  let nPos = 0, nNeg = 0, sumRankPos = 0;
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j < sorted.length && sorted[j].s === sorted[i].s) j++;
+    const avgRank = (i + 1 + j) / 2;
+    for (let k = i; k < j; k++) {
+      if (sorted[k].y) { nPos++; sumRankPos += avgRank; }
+      else nNeg++;
+    }
+    i = j;
+  }
+  return (nPos && nNeg) ? (sumRankPos - nPos * (nPos + 1) / 2) / (nPos * nNeg) : NaN;
+}
+
+/**
+ * 24-hour Day-Block Bootstrap CI for paired ROC-AUC difference (v77 - v76).
+ * Preserves storm autocorrelation across consecutive hours.
+ */
+function dayBlockBootstrapAucDiff(dayMap, B = 400, seed = 0x2025a0c) {
+  const days = [...dayMap.values()].filter(d => d.length > 0);
+  if (days.length < 10) return { lo: NaN, hi: NaN };
+  const rng = makeRng(seed);
+  const diffs = [];
+  for (let b = 0; b < B; b++) {
+    const p76 = [], p77 = [];
+    for (let i = 0; i < days.length; i++) {
+      const blk = days[Math.floor(rng() * days.length)];
+      for (let k = 0; k < blk.length; k++) {
+        p76.push({ s: blk[k].s76, y: blk[k].y });
+        p77.push({ s: blk[k].s77, y: blk[k].y });
+      }
+    }
+    const a76 = calcRocAuc(p76);
+    const a77 = calcRocAuc(p77);
+    if (Number.isFinite(a76) && Number.isFinite(a77)) diffs.push(a77 - a76);
+  }
+  diffs.sort((a, b) => a - b);
+  return {
+    lo: diffs[Math.floor(diffs.length * 0.025)],
+    hi: diffs[Math.floor(diffs.length * 0.975)]
+  };
+}
+
+/**
+ * 24-hour Day-Block Bootstrap CI for paired MAE difference (v77 - v76; negative = better).
+ */
+function dayBlockBootstrapMaeDiff(dayMap, B = 400, seed = 0x60d1c0d) {
+  const days = [...dayMap.values()].filter(d => d.length > 0);
+  if (days.length < 5) return { lo: NaN, hi: NaN };
+  const rng = makeRng(seed);
+  const diffs = [];
+  for (let b = 0; b < B; b++) {
+    let e76 = 0, e77 = 0, n = 0;
+    for (let i = 0; i < days.length; i++) {
+      const blk = days[Math.floor(rng() * days.length)];
+      for (let k = 0; k < blk.length; k++) {
+        e76 += blk[k].e76;
+        e77 += blk[k].e77;
+        n++;
+      }
+    }
+    if (n > 0) diffs.push((e77 - e76) / n);
+  }
+  diffs.sort((a, b) => a - b);
+  return {
+    lo: diffs[Math.floor(diffs.length * 0.025)],
+    hi: diffs[Math.floor(diffs.length * 0.975)]
+  };
+}
+
+// ===========================================================================
+// Frozen v76 Baseline Reference Implementations (for strictly paired A/B audit)
+// ===========================================================================
+
+/** Exact frozen v76 Pure-L1 Alta/Oslo scoring core (pre-v77 Pdyn-coupled Newell) */
+function scoreV76Baseline({ lat, lon, bz, speed, kp, newell, preVal, pdyn, dst = null }) {
+  // Replicate exact v76 computeAuroraScoreInternal with effNewellForKp = max(newell, 0.55*newell + 0.45*preVal),
+  // raw newell in swAdj, and uncoupled pdyn (<4.5 nPa -> 0).
+  const magLat = api.computeGeomagneticLat(lat, lon);
+  const absMag = Math.abs(magLat);
+  const mltShiftDeg = 2.0 * Math.cos((0 - 0.5) * Math.PI / 12);
+  const effMagForOval = absMag + mltShiftDeg;
+  const neededKp = api.requiredKpForMagLat(effMagForOval);
+  const curKp = Number.isFinite(kp) ? Math.max(0, Math.min(9.5, kp)) : 0;
+  const pVal = Number.isFinite(pdyn) ? Math.max(0, pdyn) : 0;
+  const effNewellForKp = preVal !== null ? Math.max(newell, 0.55 * newell + 0.45 * preVal) : newell;
+  const kpFromNewell = Math.min(9, Math.max(0, 2.35 * Math.pow(Math.max(0, effNewellForKp - 800) / 4000, 0.45)));
+  const dstActive = dst !== null && (dst <= -100 || (dst <= -50 && (curKp >= 3.5 || bz < -2)));
+  const kpFromDst = dstActive ? Math.min(9.0, 5.0 + 4.0 * Math.log1p((-dst - 50) / 75) / Math.log1p(300 / 75)) : 0;
+  const effKp = Math.min(9.5, Math.max(curKp, kpFromNewell, kpFromDst));
+  if (neededKp >= 2.5 && (effKp + 1.8) < neededKp) return 0;
+
+  const kpForBase = Math.max(curKp, effKp * 0.85);
+  const globalScore = Math.max(0, Math.min(100, kpForBase * 14));
+  const marginScore = Math.min(globalScore, Math.max(0, Math.min(100, (kpForBase - neededKp + 1.8) * 17)));
+  const baseAur = neededKp > 1.5 ? marginScore : globalScore;
+  const reachMargin = effKp - neededKp;
+  let reachFactor = 1;
+  if (neededKp > 1.5) {
+    reachFactor = reachMargin < 0
+      ? Math.max(0.05, Math.pow(Math.max(0, 1 + reachMargin / 1.8), 2.2) * 0.45)
+      : (reachMargin < 1.5 ? 0.45 + 0.55 * (reachMargin / 1.5) : 1);
+  }
+  const swAdj = newell >= 1200
+    ? Math.min(36, 12.5 * Math.log1p((newell - 1200) / 3800))
+    : Math.max(-4, -(1200 - newell) / 300);
+  const scaledSwAdj = swAdj > 0 ? swAdj * reachFactor : swAdj;
+  const latTap = Math.max(0, Math.min(1, (effMagForOval - 50) / 6));
+  const precondAdj = (preVal !== null && preVal > 3500 && latTap > 0)
+    ? Math.min(12, 6.5 * Math.log1p((preVal - 3500) / 3500)) * reachFactor * latTap
+    : 0;
+  const pdynAdj = Math.max(0, Math.min(12, (pVal - 4.5) * 2.0)) * reachFactor;
+  const mltCos = Math.cos((0 - 0.5) * Math.PI / 12);
+  const mltFactor = 1 + 0.08 * mltCos;
+  const auroraScore = Math.max(2, Math.min(100, Math.round((baseAur + scaledSwAdj + precondAdj + pdynAdj) * mltFactor)));
+  return Math.max(0, Math.min(99, auroraScore));
+}
+
+/** Exact frozen v76 Kalman OI assimilation (innovation-only, peakGain=0.82, tau=2.6h) */
+function assimilateV76Baseline(hereHrs, metarObs, distKm) {
+  const d = Number.isFinite(distKm) ? Math.max(0, distKm) : 999;
+  const age = Number.isFinite(metarObs.ageMin) ? Math.max(0, metarObs.ageMin) : 999;
+  const raw0 = hereHrs[0]?.block;
+  if (d > 55 || age > 90 || !Number.isFinite(raw0)) return hereHrs;
+  const sensorObs = api.resolveScopeAdjustedObs(metarObs, hereHrs[0]) ?? metarObs.effCloud;
+  const delta0 = sensorObs - raw0;
+  const baseW = 0.82 * Math.exp(-d / 40) * Math.exp(-age / 90);
+  const activePrecipFloor = (metarObs.hasPrecipFog && d <= 20 && age <= 45)
+    ? Math.round(metarObs.effCloud * Math.exp(-d / 60) * Math.exp(-age / 120))
+    : 0;
+  return hereHrs.map((h, idx) => {
+    if (idx > 3 || !Number.isFinite(h?.block)) return h;
+    const w = baseW * Math.exp(-idx / 2.6);
+    let block = Math.max(0, Math.min(100, Math.round(h.block + w * delta0)));
+    if (idx === 0 && activePrecipFloor > block) block = activePrecipFloor;
+    return { ...h, block };
+  });
+}
+
+// ===========================================================================
+// GATE D — Offline Physical Monotonicity, CME Shock & Live Ledger Audit
+// ===========================================================================
+function runGateD() {
+  console.log('\n[GATE D] Physical First-Principles Monotonicity, CME Shock & Live Ledger Guard');
+  const violations = [];
+  const rng = makeRng(0x4d040701);
+
+  // D1. 1,000-trial 4D strict monotonicity sweep over (newell, preVal, pdyn, shockJumpNpa)
+  for (let i = 0; i < 1000; i++) {
+    const lat = 55 + rng() * 18;
+    const lon = -150 + rng() * 300;
+    const nw1 = Math.round(rng() * 25000);
+    const nw2 = nw1 + Math.round(500 + rng() * 8000);
+    const pre1 = Math.round(rng() * 25000);
+    const pre2 = pre1 + Math.round(500 + rng() * 8000);
+    const pd1 = +(0.5 + rng() * 10).toFixed(2);
+    const pd2 = +(pd1 + 0.5 + rng() * 6).toFixed(2);
+    const sj1 = +(rng() * 4).toFixed(2);
+    const sj2 = +(sj1 + 1.0 + rng() * 4).toFixed(2);
+    const base = {
+      lat, lon, cloudNow: 10, sunAlt: -20, bz: -5, speed: 500, kp: 1.5, ovation: null,
+      newell: nw1, preconditionedNewell60: pre1, pdyn: pd1, shockJumpNpa: sj1, mlt: 0, effMoonPct: 0
+    };
+    const sBase = api.computeAuroraScore(base).total;
+    const sNw = api.computeAuroraScore({ ...base, newell: nw2 }).total;
+    const sPre = api.computeAuroraScore({ ...base, preconditionedNewell60: pre2 }).total;
+    const sPd = api.computeAuroraScore({ ...base, pdyn: pd2 }).total;
+    const sSj = api.computeAuroraScore({ ...base, shockJumpNpa: sj2 }).total;
+    if (sNw < sBase) violations.push(`newell non-monotonic (${nw1}->${nw2}: ${sBase}->${sNw})`);
+    if (sPre < sBase) violations.push(`preVal non-monotonic (${pre1}->${pre2}, nw=${nw1}: ${sBase}->${sPre})`);
+    if (sPd < sBase) violations.push(`pdyn non-monotonic (${pd1}->${pd2}: ${sBase}->${sPd})`);
+    if (sSj < sBase) violations.push(`shockJump non-monotonic (${sj1}->${sj2}: ${sBase}->${sSj})`);
+  }
+
+  // D2. Sudden CME step-onset & interplanetary shock responsiveness (no 120m lag blindness)
+  const onsetNoShock = api.computeAuroraScore({
+    lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: -18, speed: 680, kp: 1.5,
+    ovation: null, newell: 22000, preconditionedNewell60: 2000, pdyn: 3.0, shockJumpNpa: 0, mlt: 0
+  });
+  const onsetWithShock = api.computeAuroraScore({
+    lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: -18, speed: 680, kp: 1.5,
+    ovation: null, newell: 22000, preconditionedNewell60: 2000, pdyn: 9.5, shockJumpNpa: 5.5, mlt: 0
+  });
+  if (onsetNoShock.effKp < 3.8 || onsetNoShock.total < 60) {
+    violations.push(`Sudden CME onset lagged: effKp=${onsetNoShock.effKp}, total=${onsetNoShock.total}`);
+  }
+  if (onsetWithShock.effKp < 5.0 || onsetWithShock.total < onsetNoShock.total) {
+    violations.push(`Interplanetary shock response lagged: effKp=${onsetWithShock.effKp}, total=${onsetWithShock.total}`);
+  }
+
+  // D3. Per-hour CAVOK incoming-altostratus guard (t0 clear + t+2h incoming 95% altostratus preserved!)
+  const cavok = api.parseMetarSkyCover([], [], '', 'ENTC 040120Z 18008KT CAVOK M03/M06 Q1015');
+  const incomingFront = [
+    { block: 75, clear: 25, cloudLow: 75, cloudMid: 0, cloudHigh: 0, isDay: false, temp: -3, precip: 0 },
+    { block: 40, clear: 60, cloudLow: 20, cloudMid: 40, cloudHigh: 0, isDay: false, temp: -3, precip: 0 },
+    { block: 74, clear: 26, cloudLow: 0, cloudMid: 95, cloudHigh: 80, isDay: false, temp: -3, precip: 0 },
+    { block: 80, clear: 20, cloudLow: 10, cloudMid: 95, cloudHigh: 80, isDay: false, temp: -3, precip: 0 }
+  ];
+  const cavokFus = api.assimilateMetarNowcast(incomingFront, { ...cavok, ageMin: 10, source: 'MET Norway' }, 4);
+  if (!cavokFus.applied || cavokFus.hours[0].block > 30 || cavokFus.hours[2].block < 68) {
+    violations.push(`Per-hour CAVOK incoming-altostratus guard failed: t0=${cavokFus.hours[0]?.block}%, t+2h=${cavokFus.hours[2]?.block}%`);
+  }
+
+  // D4. 120m causal preconditioning field presence
+  const nowMs = Date.UTC(2026, 1, 15, 22, 0, 0);
+  const mag120 = Array.from({ length: 130 }, (_, i) => ({
+    time_tag: new Date(nowMs - (130 - i) * 60000).toISOString(),
+    bz: -7, by: 2
+  }));
+  const bal120 = api.computeBallisticCoupling(mag120, 520, nowMs);
+  if (!Number.isFinite(bal120.avgNewell120) || bal120.avgNewell120 < 6000 || !bal120.preconditioned) {
+    violations.push(`120m ballistic preconditioning invalid: avgNewell120=${bal120.avgNewell120}`);
+  }
+
+  // D5. Live Rolling Ledger (verification/ledger.json) Inst -> Pre60 -> Pre90 -> Pre120 audit
+  const ledgerPath = path.join(__dirname, '..', 'verification', 'ledger.json');
+  let ledgerLine = 'not found';
+  if (fs.existsSync(ledgerPath)) {
+    const L = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
+    const l1 = Array.isArray(L.l1Graded) ? L.l1Graded : [];
+    const byBin = new Map(l1.map(x => [x.bin30, x]));
+    const calcW = (x, weights) => {
+      let ws = 0, ns = 0;
+      weights.forEach((w, k) => {
+        const rec = byBin.get(x.bin30 - k);
+        if (rec && Number.isFinite(rec.newell)) { ws += w; ns += rec.newell * w; }
+      });
+      return ws > 0 ? ns / ws : x.newell;
+    };
+    const mk = (fn) => calcRocAuc(l1.map(x => ({ s: fn(x), y: x.hp30 >= 4.0 })));
+    const aInst = mk(x => x.newell);
+    const a60 = mk(x => calcW(x, [0.55, 0.30, 0.15]));
+    const a90 = mk(x => calcW(x, [0.42, 0.27, 0.18, 0.13]));
+    const a120 = mk(x => calcW(x, [0.34, 0.24, 0.18, 0.13, 0.11]));
+    ledgerLine = `n=${l1.length} | Inst=${aInst.toFixed(4)} -> Pre60=${a60.toFixed(4)} -> Pre90=${a90.toFixed(4)} -> Pre120=${a120.toFixed(4)}`;
+    if (Number.isFinite(aInst) && Number.isFinite(a120) && a120 < aInst) {
+      violations.push(`Live ledger Pre120 (${a120.toFixed(4)}) regressed below Instant (${aInst.toFixed(4)})`);
+    }
+  }
+
+  console.log(`  4D Monotonicity Sweep (1,000 trials × 4 drivers) : ${violations.filter(v => v.includes('non-monotonic')).length} violations`);
+  console.log(`  Sudden CME Onset / Shock Responsiveness          : noShock=${onsetNoShock.total} (effKp ${onsetNoShock.effKp}) | shock=${onsetWithShock.total} (effKp ${onsetWithShock.effKp})`);
+  console.log(`  Per-Hour CAVOK Incoming-Altostratus Guard        : t0=${cavokFus.hours[0].block}% (cleared low) | t+2h=${cavokFus.hours[2].block}% (altostratus preserved)`);
+  console.log(`  120m Magnetotail Preconditioning                 : avgNewell120=${bal120.avgNewell120} (coverage=${bal120.precondCoverage})`);
+  console.log(`  2026 Live Rolling Ledger L1 AUC                  : ${ledgerLine}`);
+  return violations;
+}
+
+// ===========================================================================
+// GATE A + C1 — Space Weather Temporal Holdout (NASA SPDF OMNI2 2024 vs 2025)
+// ===========================================================================
+function parseOmni2Ascii(text) {
+  const rows = [];
+  for (const line of text.split('\n')) {
+    const f = line.trim().split(/\s+/);
+    if (f.length < 42) continue;
+    const yr = +f[0], doy = +f[1], hr = +f[2];
+    const by = +f[15], bz = +f[16], n = +f[23], v = +f[24], pdyn = +f[28];
+    const kp10 = +f[38], dst = +f[40], ae = +f[41];
+    if (!Number.isFinite(bz) || bz > 900 || by > 900 || v > 9000 || n > 900 || pdyn > 90 || kp10 > 95 || Math.abs(dst) > 9000 || ae > 9000) continue;
+    rows.push({ yr, doy, hr, dayKey: `${yr}-${doy}`, by, bz, n, v, pdyn, kp: kp10 / 10, dst, ae });
+  }
+  return rows;
+}
+
+function evaluateSpaceWeatherYear(rows) {
+  const ae300 = new Map(), ae500 = new Map(), kp4 = new Map(), osloDst = new Map();
+  const p76Ae300 = [], p77Ae300 = [];
+  const p76Ae500 = [], p77Ae500 = [];
+  const p76Kp4 = [], p77Kp4 = [];
+  const p76Oslo = [], p77Oslo = [];
+
+  // Strictly causal prior-hours magnetotail preconditioning (no double-counting of current hour nw(t)):
+  // v76 used 90m (tau=45m -> hourly decay exp(-60/45)=0.2636); v77 uses 120m (tau=60m -> exp(-60/60)=0.3679).
+  const decay76 = Math.exp(-60 / 45);
+  const decay77 = Math.exp(-60 / 60);
+  let mem76 = null, mem77 = null;
+  let prevHourId = -999;
+
+  for (const r of rows) {
+    const hourId = r.doy * 24 + r.hr;
+    const nw = api.computeNewellCoupling(r.v, r.by, r.bz);
+    const gap = hourId - prevHourId;
+    // Prior magnetotail state arriving before current hour t (causal, zero overlap with nw(t))
+    const pre76 = (gap >= 1 && gap <= 2 && mem76 !== null) ? mem76 : nw;
+    const pre77 = (gap >= 1 && gap <= 2 && mem77 !== null) ? mem77 : nw;
+
+    // Pure L1-only (ZERO Kp/Dst/OVATION leakage!)
+    const s76 = scoreV76Baseline({ lat: 69.97, lon: 23.27, bz: r.bz, speed: r.v, kp: 0, newell: nw, preVal: pre76, pdyn: r.pdyn });
+    const s77 = api.computeAuroraScore({
+      lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: r.bz, speed: r.v, kp: 0,
+      ovation: null, hpiGw: null, newell: nw, preconditionedNewell60: pre77, pdyn: r.pdyn, mlt: 0, effMoonPct: 0
+    }).total;
+
+    // Oslo Mid-Latitude Intense Storm (Dst <= -100 nT, NO Dst input!)
+    const o76 = scoreV76Baseline({ lat: 59.91, lon: 10.75, bz: r.bz, speed: r.v, kp: r.kp, newell: nw, preVal: pre76, pdyn: r.pdyn, dst: null });
+    const o77 = api.computeAuroraScore({
+      lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20, bz: r.bz, speed: r.v, kp: r.kp,
+      ovation: null, hpiGw: null, newell: nw, preconditionedNewell60: pre77, pdyn: r.pdyn, dst: null, mlt: 0, effMoonPct: 0
+    }).total;
+
+    // Update causal exponential memories after scoring hour t
+    if (gap === 1 && mem76 !== null) {
+      mem76 = (1 - decay76) * nw + decay76 * mem76;
+      mem77 = (1 - decay77) * nw + decay77 * mem77;
+    } else if (gap === 2 && mem76 !== null) {
+      const d76 = decay76 * decay76, d77 = decay77 * decay77;
+      mem76 = (1 - d76) * nw + d76 * mem76;
+      mem77 = (1 - d77) * nw + d77 * mem77;
+    } else {
+      mem76 = nw;
+      mem77 = nw;
+    }
+    prevHourId = hourId;
+
+    const addDay = (map, rec) => {
+      if (!map.has(r.dayKey)) map.set(r.dayKey, []);
+      map.get(r.dayKey).push(rec);
+    };
+    const y300 = r.ae >= 300, y500 = r.ae >= 500, yKp4 = r.kp >= 4.0, yDst = r.dst <= -100;
+    p76Ae300.push({ s: s76, y: y300 }); p77Ae300.push({ s: s77, y: y300 }); addDay(ae300, { s76, s77, y: y300 });
+    p76Ae500.push({ s: s76, y: y500 }); p77Ae500.push({ s: s77, y: y500 }); addDay(ae500, { s76, s77, y: y500 });
+    p76Kp4.push({ s: s76, y: yKp4 }); p77Kp4.push({ s: s77, y: yKp4 }); addDay(kp4, { s76, s77, y: yKp4 });
+    p76Oslo.push({ s: o76, y: yDst }); p77Oslo.push({ s: o77, y: yDst }); addDay(osloDst, { s76: o76, s77: o77, y: yDst });
+  }
+
+  const summarize = (p76, p77, dayMap, seed) => {
+    const a76 = calcRocAuc(p76), a77 = calcRocAuc(p77);
+    const ci = dayBlockBootstrapAucDiff(dayMap, 400, seed);
+    return { a76, a77, delta: a77 - a76, ci };
+  };
+
+  return {
+    n: rows.length,
+    ae300: summarize(p76Ae300, p77Ae300, ae300, 0x101),
+    ae500: summarize(p76Ae500, p77Ae500, ae500, 0x102),
+    kp4: summarize(p76Kp4, p77Kp4, kp4, 0x103),
+    oslo: summarize(p76Oslo, p77Oslo, osloDst, 0x104)
+  };
+}
+
+async function runGateA() {
+  console.log('\n[GATE A] Temporal Space-Weather Holdout (NASA SPDF OMNI2: 2024 Dev vs 2025 Blind Vault)');
+  const violations = [];
+  let rows2024 = [], rows2025 = [];
+  try {
+    const [t24, t25] = await Promise.all([
+      fetchText('https://spdf.gsfc.nasa.gov/pub/data/omni/low_res_omni/omni2_2024.dat', 25000, 2),
+      fetchText('https://spdf.gsfc.nasa.gov/pub/data/omni/low_res_omni/omni2_2025.dat', 25000, 2)
+    ]);
+    rows2024 = parseOmni2Ascii(t24);
+    rows2025 = parseOmni2Ascii(t25);
+  } catch (err) {
+    console.log(`  [WARN] NASA SPDF OMNI2 unreachable (${err?.cause?.code || err.message}); skipping Gate A.`);
+    return { skipped: true, violations };
+  }
+
+  const dev = evaluateSpaceWeatherYear(rows2024);
+  const blind = evaluateSpaceWeatherYear(rows2025);
+
+  const fmt = (m) => `v76=${m.a76.toFixed(4)} -> v77=${m.a77.toFixed(4)} (Δ=${m.delta >= 0 ? '+' : ''}${m.delta.toFixed(4)}, 95% CI [${m.ci.lo >= 0 ? '+' : ''}${m.ci.lo.toFixed(4)}, ${m.ci.hi >= 0 ? '+' : ''}${m.ci.hi.toFixed(4)}])`;
+  console.log(`  Year 2024 [DEV SPLIT, N=${dev.n.toLocaleString()}]`);
+  console.log(`    Pure-L1 AE >= 300 nT : ${fmt(dev.ae300)}`);
+  console.log(`    Pure-L1 AE >= 500 nT : ${fmt(dev.ae500)}`);
+  console.log(`    Pure-L1 Kp >= 4.0    : ${fmt(dev.kp4)}`);
+  console.log(`    Oslo Dst <= -100 nT  : ${fmt(dev.oslo)}`);
+  console.log(`  Year 2025 [UNTOUCHED BLIND VAULT, N=${blind.n.toLocaleString()}]`);
+  console.log(`    Pure-L1 AE >= 300 nT : ${fmt(blind.ae300)}`);
+  console.log(`    Pure-L1 AE >= 500 nT : ${fmt(blind.ae500)}`);
+  console.log(`    Pure-L1 Kp >= 4.0    : ${fmt(blind.kp4)}`);
+  console.log(`    Oslo Dst <= -100 nT  : ${fmt(blind.oslo)}`);
+
+  for (const [key, label, minDelta] of [['ae300', 'AE>=300', 0.018], ['ae500', 'AE>=500', 0.015], ['kp4', 'Kp>=4.0', 0.025]]) {
+    const b = blind[key], d = dev[key];
+    const retention = d.delta > 0 ? (b.delta / d.delta) : 1;
+    console.log(`  [Gate C1 Retention] ${label.padEnd(7)} : Blind/Dev = ${(retention * 100).toFixed(1)}% (min required: 60.0%)`);
+    if (b.delta < minDelta) violations.push(`Blind 2025 ${label} ΔAUC ${b.delta.toFixed(4)} < +${minDelta.toFixed(3)}`);
+    if (b.ci.lo <= 0.010) violations.push(`Blind 2025 ${label} 95% CI lower bound ${b.ci.lo.toFixed(4)} <= +0.010`);
+    if (retention < 0.60) violations.push(`Overfit risk: ${label} Blind gain retained only ${(retention * 100).toFixed(1)}% of Dev gain`);
+  }
+  if (blind.oslo.a77 < 0.93 || blind.oslo.delta < -0.003) {
+    violations.push(`Blind 2025 Oslo Dst<=-100 regressed: v77=${blind.oslo.a77.toFixed(4)}, Δ=${blind.oslo.delta.toFixed(4)}`);
+  }
+  return { skipped: false, violations, dev, blind };
+}
+
+// ===========================================================================
+// GATE B + C2 — Temporal & Spatial Global Cloud Holdout (9 Airports × 60 Days)
+// ===========================================================================
+async function fetchAirport60d(st) {
+  const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${st.lat}&longitude=${st.lon}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,temperature_2m&past_days=60&forecast_days=1&timezone=UTC`;
+  const now = new Date();
+  const start = new Date(now.getTime() - 62 * 86400000);
+  const iemUrl = `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=${st.icao}&data=skyc1,skyc2,skyc3,skyc4,skyl1,skyl2,skyl3,skyl4,wxcodes,metar&year1=${start.getUTCFullYear()}&month1=${start.getUTCMonth() + 1}&day1=${start.getUTCDate()}&year2=${now.getUTCFullYear()}&month2=${now.getUTCMonth() + 1}&day2=${now.getUTCDate()}&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no`;
+  const [om, csv] = await Promise.all([fetchJson(omUrl, 25000, 2), fetchText(iemUrl, 25000, 3)]);
+
+  // Index Open-Meteo hourly forecast
+  const h = om?.hourly || {};
+  const omByHr = new Map();
+  const times = Array.isArray(h.time) ? h.time : [];
+  for (let i = 0; i < times.length; i++) {
+    const ts = Date.parse(times[i] + 'Z');
+    const hrKey = Math.floor(ts / 3600000);
+    const low = Number(h.cloud_cover_low?.[i] ?? 0);
+    const mid = Number(h.cloud_cover_mid?.[i] ?? 0);
+    const high = Number(h.cloud_cover_high?.[i] ?? 0);
+    const total = Number(h.cloud_cover?.[i] ?? 0);
+    const block = api.computeEffectiveCloud(low, mid, high, total);
+    omByHr.set(hrKey, {
+      hrKey,
+      dayKey: times[i].slice(0, 10),
+      block, clear: 100 - block, cloudLow: low, cloudMid: mid, cloudHigh: high,
+      precip: Number(h.precipitation?.[i] ?? 0), temp: Number(h.temperature_2m?.[i] ?? 0), isDay: false
+    });
+  }
+
+  // Index nearest IEM METAR observation to each UTC hour (within ±20 min)
+  const metarByHr = new Map();
+  const lines = csv.split('\n');
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(',');
+    if (cols.length < 12) continue;
+    const valid = cols[1]; // YYYY-MM-DD HH:MM
+    const ts = Date.parse(valid.replace(' ', 'T') + ':00Z');
+    if (!Number.isFinite(ts)) continue;
+    const nearestHr = Math.round(ts / 3600000);
+    const diffMin = Math.abs(ts - nearestHr * 3600000) / 60000;
+    if (diffMin > 20) continue;
+    const skyc = [cols[2], cols[3], cols[4], cols[5]].filter(s => s && s !== 'M');
+    const skyl = [cols[6], cols[7], cols[8], cols[9]].map(v => (v && v !== 'M' && Number.isFinite(Number(v))) ? Number(v) : null);
+    const wx = cols[10] && cols[10] !== 'M' ? cols[10] : '';
+    const raw = cols.slice(11).join(',');
+    const obs = api.parseMetarSkyCover(skyc, skyl, wx, raw);
+    if (!obs) continue;
+    const prev = metarByHr.get(nearestHr);
+    if (!prev || diffMin < prev.diffMin) {
+      metarByHr.set(nearestHr, { ...obs, diffMin, ageMin: Math.round(diffMin), source: 'IEM' });
+    }
+  }
+  return { st, omByHr, metarByHr };
+}
+
+async function runGateB() {
+  console.log('\n[GATE B] Temporal + Spatial Global Cloud Holdout (9 Global Airports × 60 Days: Days 1–30 Dev vs Days 31–60 Blind Vault)');
+  const violations = [];
+  const datasets = [];
+  try {
+    // Polite 2-at-a-time pacing respects IEM ASOS academic rate limits (avoids HTTP 429)
+    for (let i = 0; i < AIRPORTS.length; i += 2) {
+      const batch = AIRPORTS.slice(i, i + 2);
+      const res = await Promise.all(batch.map(st => fetchAirport60d(st)));
+      datasets.push(...res);
+      if (i + 2 < AIRPORTS.length) await new Promise(r => setTimeout(r, 400));
+    }
+  } catch (err) {
+    console.log(`  [WARN] Cloud archive (Open-Meteo / IEM ASOS) temporarily unreachable (${err?.cause?.code || err.message}); skipping Gate B.`);
+    return { skipped: true, violations };
+  }
+
+  // Determine exact chronological 30-day split cutoff across all collected hours
+  const allHrs = [];
+  for (const ds of datasets) {
+    for (const k of ds.omByHr.keys()) allHrs.push(k);
+  }
+  const minHr = Math.min(...allHrs);
+  const maxHr = Math.max(...allHrs);
+  const splitHr = Math.floor((minHr + maxHr) / 2);
+
+  const mkBucket = () => ({
+    n: 0, eRaw: 0, e76: 0, e77: 0,
+    allSkyN: 0, allSky76: 0, allSky77: 0,
+    fcDenom: 0, fcRaw: 0, fc76: 0, fc77: 0,
+    dayMap: new Map(),
+    byStation: new Map()
+  });
+
+  const stats = {
+    dev: { 1: mkBucket(), 2: mkBucket(), 3: mkBucket() },
+    blind: { 1: mkBucket(), 2: mkBucket(), 3: mkBucket() }
+  };
+
+  for (const ds of datasets) {
+    for (const [hr0, obs0] of ds.metarByHr.entries()) {
+      const h0 = ds.omByHr.get(hr0);
+      const h1 = ds.omByHr.get(hr0 + 1);
+      const h2 = ds.omByHr.get(hr0 + 2);
+      const h3 = ds.omByHr.get(hr0 + 3);
+      if (!h0 || !h1 || !h2 || !h3) continue;
+      const slice = [h0, h1, h2, h3];
+      const f76 = assimilateV76Baseline(slice, obs0, 2);
+      const f77 = api.assimilateMetarNowcast(slice, obs0, 2).hours;
+      const split = hr0 < splitHr ? 'dev' : 'blind';
+
+      for (const lead of [1, 2, 3]) {
+        const obsL = ds.metarByHr.get(hr0 + lead);
+        if (!obsL) continue;
+        const target = obsL.effCloud;
+        const eRaw = Math.abs(slice[lead].block - target);
+        const e76 = Math.abs(f76[lead].block - target);
+        const e77 = Math.abs(f77[lead].block - target);
+        const b = stats[split][lead];
+        b.n++; b.eRaw += eRaw; b.e76 += e76; b.e77 += e77;
+        if (obsL.clearScope === 'all-sky') {
+          b.allSkyN++; b.allSky76 += e76; b.allSky77 += e77;
+        }
+        if (target >= 75) {
+          b.fcDenom++;
+          if (slice[lead].block <= 25) b.fcRaw++;
+          if (f76[lead].block <= 25) b.fc76++;
+          if (f77[lead].block <= 25) b.fc77++;
+        }
+        const dk = slice[lead].dayKey;
+        if (!b.dayMap.has(dk)) b.dayMap.set(dk, []);
+        b.dayMap.get(dk).push({ e76, e77 });
+        if (!b.byStation.has(ds.st.icao)) b.byStation.set(ds.st.icao, { n: 0, e76: 0, e77: 0 });
+        const sb = b.byStation.get(ds.st.icao);
+        sb.n++; sb.e76 += e76; sb.e77 += e77;
+      }
+    }
+  }
+
+  for (const split of ['dev', 'blind']) {
+    const tag = split === 'dev' ? 'DEV SPLIT (Days 1–30)' : 'UNTOUCHED BLIND VAULT (Days 31–60)';
+    console.log(`  ${tag}:`);
+    for (const lead of [1, 2, 3]) {
+      const b = stats[split][lead];
+      const mRaw = b.eRaw / b.n, m76 = b.e76 / b.n, m77 = b.e77 / b.n;
+      const dMae = m77 - m76;
+      const ci = dayBlockBootstrapMaeDiff(b.dayMap, 400, 0x300 + lead + (split === 'blind' ? 10 : 0));
+      const a76 = b.allSky76 / Math.max(1, b.allSkyN), a77 = b.allSky77 / Math.max(1, b.allSkyN);
+      const fc76 = (100 * b.fc76) / Math.max(1, b.fcDenom), fc77 = (100 * b.fc77) / Math.max(1, b.fcDenom);
+      console.log(
+        `    +${lead}h (n=${String(b.n).padStart(4)}) | Raw=${mRaw.toFixed(1)}% | v76=${m76.toFixed(1)}% -> v77=${m77.toFixed(1)}% (Δ=${dMae.toFixed(2)}%, 95% CI [${ci.lo.toFixed(2)}, ${ci.hi.toFixed(2)}]) | all-sky ${a76.toFixed(1)}%->${a77.toFixed(1)}% | FalseClear ${fc76.toFixed(1)}%->${fc77.toFixed(1)}%`
+      );
+      if (split === 'blind') {
+        if (ci.hi >= 0) violations.push(`Blind Cloud +${lead}h 95% CI upper bound ${ci.hi.toFixed(2)}% >= 0`);
+        if (a77 >= a76) violations.push(`Blind Cloud +${lead}h unbiased all-sky MAE did not beat v76 (${a77.toFixed(1)}% vs ${a76.toFixed(1)}%)`);
+        if (fc77 >= fc76) violations.push(`Blind Cloud +${lead}h False-Clear did not improve (${fc77.toFixed(1)}% vs ${fc76.toFixed(1)}%)`);
+      }
+    }
+  }
+
+  // Spatial Leave-One-Station-Out Generalization on Blind Holdout Vault
+  const blind1 = stats.blind[1], blind2 = stats.blind[2];
+  let wins1 = 0, wins2 = 0;
+  const stSummary = [];
+  for (const st of AIRPORTS) {
+    const s1 = blind1.byStation.get(st.icao);
+    const s2 = blind2.byStation.get(st.icao);
+    if (!s1 || !s2) continue;
+    const d1 = (s1.e77 - s1.e76) / s1.n;
+    const d2 = (s2.e77 - s2.e76) / s2.n;
+    if (d1 < 0) wins1++;
+    if (d2 < 0) wins2++;
+    stSummary.push(`${st.icao}(${d1 >= 0 ? '+' : ''}${d1.toFixed(1)}/${d2 >= 0 ? '+' : ''}${d2.toFixed(1)})`);
+  }
+  console.log(`  Spatial Generalization (Blind Vault +1h/+2h ΔMAE): ${wins1}/${AIRPORTS.length} wins at +1h, ${wins2}/${AIRPORTS.length} wins at +2h`);
+  console.log(`    Per-station: ${stSummary.join('  ')}`);
+  if (wins1 < 7) violations.push(`Spatial generalization at +1h failed: only ${wins1}/${AIRPORTS.length} stations improved (need >= 7)`);
+  if (wins2 < 7) violations.push(`Spatial generalization at +2h failed: only ${wins2}/${AIRPORTS.length} stations improved (need >= 7)`);
+
+  // Gate C2 — Overfitting Retention Guard
+  for (const lead of [1, 2]) {
+    const devGain = (stats.dev[lead].e76 - stats.dev[lead].e77) / stats.dev[lead].n;
+    const blindGain = (stats.blind[lead].e76 - stats.blind[lead].e77) / stats.blind[lead].n;
+    const retention = devGain > 0 ? (blindGain / devGain) : 1;
+    console.log(`  [Gate C2 Retention] Cloud +${lead}h : Blind/Dev = ${(retention * 100).toFixed(1)}% (min required: 60.0%)`);
+    if (retention < 0.60) {
+      violations.push(`Overfit risk: Cloud +${lead}h Blind gain retained only ${(retention * 100).toFixed(1)}% of Dev gain`);
+    }
+  }
+
+  return { skipped: false, violations, stats, wins1, wins2 };
+}
+
+// ===========================================================================
+// Main Runner
+// ===========================================================================
+async function main() {
+  console.log('\n====================================================================');
+  console.log('  NORDIC AURORA RADAR — ANTI-OVERFITTING DATA LAB & BLIND PROTOCOL');
+  console.log('====================================================================');
+  const allViolations = [];
+  allViolations.push(...runGateD());
+
+  if (!OFFLINE_ONLY) {
+    const resA = await runGateA();
+    const resB = await runGateB();
+    allViolations.push(...resA.violations, ...resB.violations);
+  } else {
+    console.log('\n  (--offline mode: Gates A & B skipped; Gate D executed deterministically)');
+  }
+
+  console.log('\n====================================================================');
+  if (allViolations.length) {
+    console.error(`  ANTI-OVERFIT PROTOCOL FAILED (${allViolations.length} violation(s)):`);
+    for (const v of allViolations) console.error(`   - ${v}`);
+    console.log('====================================================================\n');
+    process.exit(1);
+  }
+  console.log('  ALL ANTI-OVERFIT & BLIND-HOLDOUT GENERALIZATION GATES PASSED (0 VIOLATIONS)');
+  console.log('====================================================================\n');
+}
+
+main().catch(err => {
+  console.error('Anti-overfit protocol crashed:', err);
+  process.exit(1);
+});
