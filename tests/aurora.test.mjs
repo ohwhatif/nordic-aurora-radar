@@ -1694,10 +1694,11 @@ test('43. Global dual-model NWP routing/blending & Airport METAR Laser Ceilomete
   // Distant station (>55km) must NOT be assimilated
   assert.equal(api.assimilateMetarNowcast(baseHrs, iemOvc, 80).applied, false);
 
-  // 4. Regional dual-model selector, extractor, 50/50 blender & global dual-model confidence
+  // 4. v80 4-Center Independent Global NWP Super-Ensemble selector, extractor, and blender
   assert.equal(api.selectOpenMeteoModels(69.65, 18.96), null, 'Nordic box uses MET Norway primary');
-  assert.deepEqual(api.selectOpenMeteoModels(64.13, -21.94), ['best_match', 'icon_seamless'], 'Iceland must use best_match + icon_seamless');
-  assert.deepEqual(api.selectOpenMeteoModels(62.46, -114.44), ['best_match', 'ecmwf_ifs025'], 'Canada/Global must use best_match + ecmwf_ifs025');
+  assert.deepEqual(api.selectNordicSecondaryModels(), ['ecmwf_ifs025', 'ukmo_seamless', 'icon_seamless'], 'Nordics must pair MET Norway with 3 independent global centers');
+  assert.deepEqual(api.selectOpenMeteoModels(64.13, -21.94), ['best_match', 'ecmwf_ifs025', 'ukmo_seamless', 'icon_seamless'], 'Iceland must use 4-center super-ensemble');
+  assert.deepEqual(api.selectOpenMeteoModels(62.46, -114.44), ['best_match', 'ecmwf_ifs025', 'ukmo_seamless', 'icon_seamless'], 'Canada/Global must use 4-center super-ensemble');
 
   const multiHourly = {
     time: [Math.floor(nowMs / 1000), Math.floor(nowMs / 1000) + 3600],
@@ -4562,5 +4563,189 @@ test('81. v79 Pareto-Breaking Physics: Two-Channel Decoupling (12h Burton + Boro
   const liveBias = api.matchStationHistory6hToNwp(met6Obs.history6h, pastOm);
   assert.ok(Number.isFinite(liveBias) && liveBias >= 80, `Persistent OVC vs 15% NWP must produce >=+80 runningBias6h, got ${liveBias}`);
 });
+
+test('82. v80 4-Center Independent Global NWP Super-Ensemble & INTERMAGNET Global Ground Magnetometers', () => {
+  const nowMs = Date.parse('2026-03-20T22:00:00Z');
+
+  // (a) blendMultiModelHourly: averages 4 independent NWP dynamical cores cleanly & preserves precipitation max + layer averages
+  const mkList = (blocks, precips = [0, 0, 0]) => blocks.map((b, i) => ({
+    dtMs: nowMs + i * 3600000,
+    time: `${String((22 + i) % 24).padStart(2, '0')}:00`,
+    block: b, clear: 100 - b,
+    cloudLow: b, cloudMid: Math.round(b * 0.5), cloudHigh: 0,
+    precip: precips[i] || 0, temp: -3, windMs: 4, isDay: false
+  }));
+  const super4 = api.blendMultiModelHourly([
+    mkList([80, 60, 20], [0.0, 0.0, 0.0]),
+    mkList([40, 40, 20], [0.0, 0.6, 0.0]),
+    mkList([60, 20, 40], [0.0, 0.0, 0.0]),
+    mkList([20, 40, 0],  [0.0, 0.0, 0.0])
+  ]);
+  assert.equal(super4.length, 3, 'blendMultiModelHourly must preserve all forecast hours');
+  assert.equal(super4[0].block, 50, `Equal-weight 4-center blend of [80,40,60,20] must be 50%, got ${super4[0].block}%`);
+  assert.equal(super4[0].clear, 50, 'clear must equal 100 - block');
+  assert.equal(super4[1].block, 40, `Equal-weight 4-center blend of [60,40,20,40] must be 40%, got ${super4[1].block}%`);
+  assert.equal(super4[1].precip, 0.6, 'blendMultiModelHourly must take conservative max precipitation across centers');
+
+  // BMA primary-center emphasis shifts hour[0] toward primary model and decays smoothly by +6h
+  const super4Bma = api.blendMultiModelHourly([
+    mkList([80, 80, 80]),
+    mkList([20, 20, 20]),
+    mkList([20, 20, 20]),
+    mkList([20, 20, 20])
+  ], { bmaWeightPrimary: 0.7 });
+  assert.ok(super4Bma[0].block > 50 && super4Bma[0].block < 75, `BMA primary weight 0.7 must lift hour[0] above equal mean 35% (got ${super4Bma[0].block}%)`);
+  assert.ok(super4Bma[2].block < super4Bma[0].block, 'BMA primary weight must decay smoothly toward equal-weight mean with lead time');
+
+  // (b) findNearestIntermagnetStation: global Southern Hemisphere, Japan, Greenland & Antarctica coverage
+  const qtn = api.findNearestIntermagnetStation(-45.0312, 168.6626); // Queenstown NZ -> EYR
+  const hba = api.findNearestIntermagnetStation(-42.8821, 147.3272); // Hobart AU -> CNB
+  const spk = api.findNearestIntermagnetStation(43.0618, 141.3545);  // Sapporo JP -> KAK
+  const nuuk = api.findNearestIntermagnetStation(64.1814, -51.6941); // Nuuk GL -> NAQ
+  const eq = api.findNearestIntermagnetStation(0.0, 0.0);            // Equatorial Atlantic -> null
+  assert.equal(qtn?.code, 'EYR', `Queenstown must match Eyrewell (EYR), got ${qtn?.code}`);
+  assert.equal(hba?.code, 'CNB', `Hobart must match Canberra (CNB), got ${hba?.code}`);
+  assert.equal(spk?.code, 'KAK', `Sapporo must match Kakioka (KAK), got ${spk?.code}`);
+  assert.equal(nuuk?.code, 'NAQ', `Nuuk must match Narsarsuaq (NAQ), got ${nuuk?.code}`);
+  assert.equal(eq, null, 'Location >1100km from any INTERMAGNET observatory must return null');
+
+  // (c) parseIntermagnetIaga2002: DC-offset-invariant substorm bay detection + 99999 sentinel rejection + stale guard
+  const lines = [
+    ' Format                 IAGA-2002                                    |',
+    ' Data Type              variation                                    |',
+    ' Reported               HDZF                                         |',
+    'DATE       TIME         DOY     EYRH      EYRD      EYRZ      EYRF   |'
+  ];
+  for (let k = 0; k < 60; k++) {
+    const dt = new Date(nowMs - (59 - k) * 60000);
+    const iso = dt.toISOString();
+    // Inject missing 99999.00 sentinel on minute 57 & 88888.00 on minute 58 to test sentinel filtering
+    let hVal = k < 42 ? 20850.00 : (20850.00 - ((k - 41) / 18) * 320);
+    if (k === 57) hVal = 99999.00;
+    if (k === 58) hVal = 88888.00;
+    lines.push(`${iso.slice(0, 10)} ${iso.slice(11, 23)} 079  ${hVal.toFixed(2).padStart(9)}  120.00  -54000.00  58000.00`);
+  }
+  const parsed = api.parseIntermagnetIaga2002(lines.join('\n'), qtn, nowMs);
+  assert.ok(parsed, 'Valid IAGA-2002 substorm bay feed must parse');
+  assert.equal(parsed.source, 'INTERMAGNET');
+  assert.equal(parsed.code, 'EYR');
+  assert.ok(parsed.bayDropNt >= 280 && parsed.bayDropNt <= 340, `Expected ~320 nT substorm bay drop (ignoring 99999/88888 sentinels), got ${parsed.bayDropNt}`);
+  assert.equal(parsed.active, true, '320 nT bay drop must trigger active=true');
+  assert.equal(parsed.level, 'high', `320 nT bay drop must classify as high, got ${parsed.level}`);
+
+  // Stale guard (>75 min old data must return null)
+  const stale = api.parseIntermagnetIaga2002(lines.join('\n'), qtn, nowMs + 90 * 60000);
+  assert.equal(stale, null, 'IAGA-2002 data older than 75 min must be rejected as stale');
+});
+
+test('83. v80 Real-World Human-Centered Scenarios: 4-Center Disagreement Honesty, Global Roadless Safety, Mid-Lat Storm Horizon & Extreme Cold Field Guard', () => {
+  const nowMs = Date.parse('2026-03-20T22:00:00Z');
+  const mkHrs = (blocks) => blocks.map((b, i) => ({ dtMs: nowMs + i * 3600000, block: b, clear: 100 - b }));
+
+  // (a) 4-Center Disagreement Honesty: when best_match & ECMWF both say clear (15-20%) but UKMO & ICON say overcast (85-90%),
+  //     evaluateMultiModelConsensus MUST flag low confidence (never hide 75% spread behind 2-model check!)
+  const hiddenSplit = api.evaluateMultiModelConsensus([
+    mkHrs([15, 15, 20]),
+    mkHrs([20, 20, 20]),
+    mkHrs([85, 85, 80]),
+    mkHrs([90, 90, 85])
+  ]);
+  assert.ok(hiddenSplit && hiddenSplit.level === 'low' && hiddenSplit.diffPct >= 70 && hiddenSplit.modelCount === 4,
+    `4-center split [15,20,85,90] must flag level=low with diffPct>=70, got ${JSON.stringify(hiddenSplit)}`);
+  const expSplitEn = api.explainAuroraScore({
+    lat: -45.03, lon: 168.66, cloudNow: 52, sunAlt: -20, bz: -6, speed: 500, kp: 4.5,
+    usedMet: false, noaaOk: true, noaaLagMin: 5, cloudConsensus: hiddenSplit, lang: 'en'
+  });
+  assert.equal(expSplitEn.confidence.level, 'low', 'Hidden UKMO/ICON disagreement must downgrade confidence to low');
+
+  // (b) Global Roadless Wilderness Guard: Svalbard, Greenland, Churchill, Stewart Island (and NEVER Iceland/Tromsø!)
+  assert.equal(api.getRoadlessRegion(78.22, 15.63), 'svalbard');
+  assert.equal(api.getRoadlessRegion(69.22, -51.10), 'greenland');      // Ilulissat
+  assert.equal(api.getRoadlessRegion(64.18, -51.69), 'greenland');      // Nuuk
+  assert.equal(api.getRoadlessRegion(58.77, -94.17), 'churchill');      // Churchill MB
+  assert.equal(api.getRoadlessRegion(-46.90, 168.13), 'stewart-island'); // Oban, Stewart Island
+  assert.equal(api.getRoadlessRegion(64.15, -21.94), null, 'Reykjavík Iceland has ring road and must NOT be marked roadless');
+  assert.equal(api.getRoadlessRegion(69.65, 18.96), null, 'Tromsø Norway has road corridors and must NOT be marked roadless');
+
+  // Churchill overcast + active storm must warn about polar bears / no highway out instead of telling tourist to drive
+  const churchillAct = api.synthesizeTonightAction({
+    lat: 58.77, lon: -94.17,
+    sc: { total: 12, skyScore: 15, auroraScore: 70, darkScore: 100, isTooBright: false, outOfZone: null },
+    dirResults: [
+      { key: 'here', label: '📍 目前位置', avg3h: 85, isOcean: false, unavailable: false },
+      { key: 'W', label: '往西 60 km', avg3h: 15, isOcean: false, unavailable: false, distKm: 60, isGeneric: true, maxWind3h: 4, maxPrecip3h: 0, temp: -18 }
+    ],
+    lang: 'en'
+  });
+  assert.ok(churchillAct.lead.includes('Churchill') && churchillAct.lead.includes('polar bear') && !churchillAct.title.includes('—'),
+    `Churchill roadless guard must mention polar bear / no highway with zero em-dash, got: ${churchillAct.title} | ${churchillAct.lead}`);
+
+  // (c) Mid-Latitude 'need-storm' Actionable 3-Night Horizon (storm forecast tomorrow vs quiet 3 nights)
+  const scNeed = { total: 0, skyScore: 85, auroraScore: 10, darkScore: 100, isTooBright: false, outOfZone: 'need-storm', magLat: 54.5, neededKp: 5 };
+  const ediUpcoming = api.synthesizeTonightAction({
+    lat: 55.95, lon: -3.19, sc: scNeed, kp: 2.3,
+    nights3: [
+      { label: 'Tonight', maxKp: 2.7, kpAvailable: true, badge: 'Low' },
+      { label: 'Tomorrow', maxKp: 6.0, kpAvailable: true, badge: 'Good' }
+    ],
+    lang: 'en'
+  });
+  assert.ok(ediUpcoming.lead.includes('Kp 6.0') && ediUpcoming.lead.includes('Tomorrow'),
+    `Mid-lat user must be alerted when NOAA forecasts Kp 6.0 tomorrow, got: ${ediUpcoming.lead}`);
+  const ediQuiet = api.synthesizeTonightAction({
+    lat: 55.95, lon: -3.19, sc: scNeed, kp: 1.7,
+    nights3: [
+      { label: '今晚', maxKp: 2.3, kpAvailable: true, badge: '偏低' },
+      { label: '明晚', maxKp: 2.7, kpAvailable: true, badge: '偏低' },
+      { label: '後晚', maxKp: 2.0, kpAvailable: true, badge: '偏低' }
+    ],
+    lang: 'zh'
+  });
+  assert.ok(ediQuiet.lead.includes('暫無需為極光熬夜'), `Quiet 3-night mid-lat forecast should let user sleep peacefully, got: ${ediQuiet.lead}`);
+
+  // (d) Midnight Sun seasonal guidance + Daytime peak-hour cue
+  const midSunEn = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96,
+    sc: { total: 0, skyScore: 80, auroraScore: 40, darkScore: 0, isTooBright: true, outOfZone: null },
+    darkWin: { state: 'midnight-sun' }, lang: 'en'
+  });
+  assert.ok(midSunEn.lead.includes('Queenstown') && !midSunEn.lead.includes('—'),
+    `Northern midnight sun must mention Southern Hemisphere dark season with zero em-dash, got: ${midSunEn.lead}`);
+
+  const dayPlanZh = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96,
+    sc: { total: 0, skyScore: 20, auroraScore: 50, darkScore: 0, isTooBright: true, outOfZone: null },
+    bestDark: { time: '01:00', clear: 82, score: 66 },
+    darkWin: { state: 'twilight-wait', nextDarkHM: '17:30', darkInMin: 180 },
+    lang: 'zh'
+  });
+  assert.ok(dayPlanZh.lead.includes('今晚有望放晴') && dayPlanZh.lead.includes('01:00'),
+    `Daytime planner must surface exact peak dark hour 01:00, got: ${dayPlanZh.lead}`);
+
+  // (e) Extreme Arctic Cold (-28C wind chill) practical field safety at GO time + Blizzard-blocked / Local-clearing Hero honesty
+  const coldGoZh = api.synthesizeTonightAction({
+    lat: 62.45, lon: -114.37,
+    sc: { total: 74, skyScore: 90, auroraScore: 82, darkScore: 100, isTooBright: false, outOfZone: null, effKp: 4.5 },
+    nowHour: { windChill: -28, temp: -22, windMs: 5, iceFogRisk: false },
+    lang: 'zh'
+  });
+  assert.ok(coldGoZh.actionType === 'go' && coldGoZh.lead.includes('-28°C') && coldGoZh.lead.includes('電池'),
+    `Extreme cold GO verdict must warn about frostbite & phone battery, got: ${coldGoZh.lead}`);
+
+  const localClearAct = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96,
+    sc: { total: 10, skyScore: 15, auroraScore: 72, darkScore: 100, isTooBright: false, outOfZone: null },
+    dirResults: [
+      { key: 'here', label: '📍 目前位置', avg3h: 85, isOcean: false, unavailable: false },
+      { key: 'E', label: '往東 Skibotn', avg3h: 20, isOcean: false, unavailable: false, roadKm: 115, etaHours: 2, hereAtEtaAvg3h: 25, maxWind3h: 4, maxPrecip3h: 0, temp: -4 }
+    ],
+    lang: 'en'
+  });
+  assert.equal(localClearAct.actionType, 'wait', 'When local sky clears by driving ETA during active storm, Hero must advise waiting safely instead of driving');
+  assert.ok(localClearAct.title.toLowerCase().includes('clearing soon') && !localClearAct.title.includes('—'),
+    `Unexpected local-clearing Hero title: ${localClearAct.title}`);
+});
+
+
 
 

@@ -156,46 +156,31 @@ function parseOpenMeteoDualForecast(omItem, dualModels) {
   const times = hourly?.time;
   if (!Array.isArray(times)) return results;
 
-  const hA = dualModels ? api.extractOpenMeteoModelHourly(hourly, dualModels[0]) : hourly;
-  const hB = dualModels ? api.extractOpenMeteoModelHourly(hourly, dualModels[1]) : null;
-  const modelTag = dualModels
-    ? (dualModels[1] === 'icon_seamless' ? 'om_dual_icon' : 'om_dual_ecmwf')
+  const modelList = Array.isArray(dualModels) && dualModels.length ? dualModels : null;
+  const extracted = modelList
+    ? modelList.map(m => api.extractOpenMeteoModelHourly(hourly, m)).filter(Boolean)
+    : [hourly];
+  const modelTag = modelList
+    ? (modelList.length >= 3 ? `om_${modelList.length}center` : (modelList[1] === 'icon_seamless' ? 'om_dual_icon' : 'om_dual_ecmwf'))
     : 'om_single';
 
   for (let i = 0; i < Math.min(60, times.length); i++) {
     const dtMs = Date.parse(times[i] + 'Z');
     if (!Number.isFinite(dtMs)) continue;
-    const pA = computeHourlyCloudPair(hA, i);
-    const pB = computeHourlyCloudPair(hB, i);
-    let eff = null, total = null, precip = 0, cLow = null, cMid = null, cHigh = null;
+    const pairs = extracted.map(h => computeHourlyCloudPair(h, i)).filter(Boolean);
+    if (!pairs.length) continue;
+    const eff = pairs.reduce((s, p) => s + p.eff, 0) / pairs.length;
+    const total = pairs.reduce((s, p) => s + p.total, 0) / pairs.length;
+    const precip = Math.max(...pairs.map(p => p.precip));
     const pickLayer = (k) => {
-      const a = Number(hA?.[k]?.[i]);
-      const b = Number(hB?.[k]?.[i]);
-      if (Number.isFinite(a) && Number.isFinite(b)) return Math.round(0.5 * (a + b));
-      if (Number.isFinite(a)) return Math.round(a);
-      if (Number.isFinite(b)) return Math.round(b);
+      const vals = extracted.map(h => Number(h?.[k]?.[i])).filter(Number.isFinite);
+      if (vals.length) return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
       const fb = Number(hourly?.[k]?.[i]);
       return Number.isFinite(fb) ? Math.round(fb) : null;
     };
-    if (pA && pB) {
-      eff = 0.5 * (pA.eff + pB.eff);
-      total = 0.5 * (pA.total + pB.total);
-      precip = Math.max(pA.precip, pB.precip);
-    } else if (pA || pB) {
-      const p = pA || pB;
-      eff = p.eff;
-      total = p.total;
-      precip = p.precip;
-    } else {
-      const fallback = computeHourlyCloudPair(hourly, i);
-      if (!fallback) continue;
-      eff = fallback.eff;
-      total = fallback.total;
-      precip = fallback.precip;
-    }
-    cLow = pickLayer('cloud_cover_low');
-    cMid = pickLayer('cloud_cover_mid');
-    cHigh = pickLayer('cloud_cover_high');
+    const cLow = pickLayer('cloud_cover_low');
+    const cMid = pickLayer('cloud_cover_mid');
+    const cHigh = pickLayer('cloud_cover_high');
     results.push({
       dtMs, effCloud: Math.round(eff), rawTotal: Math.round(total),
       cloudLow: cLow ?? Math.round(total), cloudMid: cMid ?? Math.round(total * 0.5), cloudHigh: cHigh ?? 0,
@@ -242,18 +227,19 @@ async function fetchRawNwpForecasts(airports, nowMs) {
       console.warn(`[warn] MET Norway fetch failed for ${ap.icao}:`, e.message);
     }
   }
-  // Single batched Open-Meteo past_hours=6 for Nordic stations to compute causal 6h running bias (matching production data-client.js)
+  // Single batched Open-Meteo past_hours=6 for Nordic stations to compute causal 6h running bias (matching production v80 data-client.js)
   if (nordicList.length) {
     try {
+      const nordicSec = api.selectNordicSecondaryModels();
       const lats = nordicList.map(a => a.lat.toFixed(4)).join(',');
       const lons = nordicList.map(a => a.lon.toFixed(4)).join(',');
       const raw = await fetchJson(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation&models=ecmwf_ifs025&past_hours=6&forecast_days=1&timezone=GMT`,
+        `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation&models=${nordicSec.join(',')}&past_hours=6&forecast_days=1&timezone=GMT`,
         12000
       );
       const arr = Array.isArray(raw) ? raw : [raw];
       for (let i = 0; i < nordicList.length && i < arr.length; i++) {
-        const pRows = toPastNwp(parseOpenMeteoDualForecast(arr[i], null));
+        const pRows = toPastNwp(parseOpenMeteoDualForecast(arr[i], nordicSec));
         if (pRows.length) pastByIcao.set(nordicList[i].icao, pRows);
       }
     } catch (e) {
@@ -625,7 +611,7 @@ async function run() {
         stillPending.push({
           icao: ap.icao, leadH, issuedMs: nowMs, validMs: hit.dtMs,
           effCloud: hit.effCloud, rawTotal: hit.rawTotal, persistCloud: obs.cloud,
-          engineVersion: 'v79',
+          engineVersion: 'v80',
           ...(Number.isFinite(oiCloud) ? { oiCloud } : {}),
           ...(Number.isFinite(runningBias6h) ? { runningBias6h } : {}),
           ...(hit.model ? { model: hit.model } : {})
@@ -668,7 +654,7 @@ async function run() {
   }
   const byStation = summarizeByStation(cloudPool);
   const byLead = useProspective ? summarizeByLead(cloudPool) : [];
-  const v79Pool = ledger.cloudGraded.filter(r => r?.engineVersion === 'v79');
+  const v79Pool = ledger.cloudGraded.filter(r => r?.engineVersion === 'v79' || r?.engineVersion === 'v80');
   const v79ByLead = v79Pool.length >= 3 ? summarizeByLead(v79Pool) : [];
   const byClearScope = summarizeByClearScope(cloudPool);
 
@@ -818,7 +804,7 @@ async function run() {
 
   const latest = {
     version: 2,
-    engineVersion: 'v79',
+    engineVersion: 'v80',
     generatedAt: nowIso,
     windowDays: 30,
     cloudAudit: {
@@ -827,7 +813,7 @@ async function run() {
       prospectiveSamples: ledger.cloudGraded.length,
       pendingProspective: ledger.cloudPending.length,
       v79ProspectiveSamples: v79Pool.length,
-      v79PendingSamples: ledger.cloudPending.filter(x => x?.engineVersion === 'v79').length,
+      v79PendingSamples: ledger.cloudPending.filter(x => x?.engineVersion === 'v79' || x?.engineVersion === 'v80').length,
       airportsCheckedNow,
       layeredMaePct: layeredMae,
       rawTotalMaePct: rawTotalMae,

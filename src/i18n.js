@@ -6,7 +6,7 @@
  */
 
 import { TERMS, term } from './glossary.js';
-import { isInNordicMetBox, isInFmiNordicBox, findNearestUsgsMagStation, isInUkMagBox } from './aurora-engine.js';
+import { isInNordicMetBox, isInFmiNordicBox, findNearestUsgsMagStation, isInUkMagBox, findNearestIntermagnetStation } from './aurora-engine.js';
 
 const pair = (e) => [e.zh, e.en];
 
@@ -361,6 +361,7 @@ export function renderTrustStatGrid($, pos, en) {
   const inFmiMag = isInFmiNordicBox(lat, lon);
   const usgsMag = !inFmiMag ? findNearestUsgsMagStation(lat, lon) : null;
   const inAwuk = !inFmiMag && !usgsMag && isInUkMagBox(lat, lon);
+  const interMag = (!inFmiMag && !usgsMag && !inAwuk) ? findNearestIntermagnetStation(lat, lon) : null;
   if (en) {
     tsG.innerHTML =
       `<div class="ts-stat"><strong>Sun 0.006° · Mag 0.24°</strong><span>JPL DE441 (Moon ≤0.74°) · IGRF-14</span></div>` +
@@ -370,13 +371,15 @@ export function renderTrustStatGrid($, pos, en) {
             ? `<div class="ts-stat"><strong>NOAA + USGS Ground Mag</strong><span>L1 Wind · GOES · MHD Dst · ${usgsMag.code} 1m H</span></div>`
             : (inAwuk
                 ? `<div class="ts-stat"><strong>NOAA + AuroraWatch UK</strong><span>L1 Wind · GOES · MHD Dst · UK Ground Mag</span></div>`
-                : `<div class="ts-stat"><strong>15 NOAA Space Feeds</strong><span>1m L1 Wind · GOES · OVATION · MHD Dst</span></div>`))) +
+                : (interMag
+                    ? `<div class="ts-stat"><strong>NOAA + INTERMAGNET</strong><span>L1 Wind · GOES · MHD Dst · ${interMag.code} 1m Mag</span></div>`
+                    : `<div class="ts-stat"><strong>15 NOAA Space Feeds</strong><span>1m L1 Wind · GOES · OVATION · MHD Dst</span></div>`)))) +
       (inNordic
-        ? `<div class="ts-stat"><strong>Tri-Nation Sky Sensors</strong><span>METAR · SMHI · FMI ≤55 km (+0–3h)</span></div>`
-        : `<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live METAR sensors ≤55 km (+0–3h)</span></div>`) +
+        ? `<div class="ts-stat"><strong>Tri-Nation Sky Sensors</strong><span>METAR · SMHI · FMI ≤55 km (+0–6h)</span></div>`
+        : `<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live METAR 6h bias ≤55 km (+0–6h)</span></div>`) +
       (inNordic
-        ? `<div class="ts-stat"><strong>BMA + 51-Member ENS</strong><span>Yr.no 2.5km · ECMWF 51m adaptive</span></div>`
-        : `<div class="ts-stat"><strong>BMA + 51-Member ENS</strong><span>Dual-NWP · ECMWF 51m adaptive</span></div>`);
+        ? `<div class="ts-stat"><strong>4-Center NWP + 51m ENS</strong><span>Yr.no 2.5km · ECMWF · UKMO · ICON</span></div>`
+        : `<div class="ts-stat"><strong>4-Center NWP + 51m ENS</strong><span>ECMWF · UKMO · ICON · 51m adaptive</span></div>`);
   } else {
     tsG.innerHTML =
       `<div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°） · IGRF-14</span></div>` +
@@ -386,13 +389,15 @@ export function renderTrustStatGrid($, pos, en) {
             ? `<div class="ts-stat"><strong>NOAA + 美國 USGS 地磁</strong><span>1m 太陽風 · GOES · MHD Dst · ${usgsMag.code} 實測</span></div>`
             : (inAwuk
                 ? `<div class="ts-stat"><strong>NOAA + 英國 AuroraWatch</strong><span>1m 太陽風 · GOES · MHD Dst · 英國地磁實測</span></div>`
-                : `<div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · MHD Dst</span></div>`))) +
+                : (interMag
+                    ? `<div class="ts-stat"><strong>NOAA + INTERMAGNET 地磁</strong><span>1m 太陽風 · GOES · MHD Dst · ${interMag.code} 觀測站</span></div>`
+                    : `<div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · MHD Dst</span></div>`)))) +
       (inNordic
-        ? `<div class="ts-stat"><strong>北歐三國地面雲量實測</strong><span>METAR · SMHI · FMI 55 km 內校正</span></div>`
-        : `<div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內 METAR 雲量實測融合</span></div>`) +
+        ? `<div class="ts-stat"><strong>北歐三國地面雲量實測</strong><span>METAR · SMHI · FMI 6h 校正（+0–6h）</span></div>`
+        : `<div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內 METAR 6h 偏差融合（+0–6h）</span></div>`) +
       (inNordic
-        ? `<div class="ts-stat"><strong>貝氏融合 · 51 成員系集</strong><span>Yr.no 2.5km · ECMWF 51 成員動態加權</span></div>`
-        : `<div class="ts-stat"><strong>貝氏融合 · 51 成員系集</strong><span>全球雙模型 · ECMWF 51 成員動態加權</span></div>`);
+        ? `<div class="ts-stat"><strong>4 氣象中心 · 51 成員系集</strong><span>Yr.no 2.5km · ECMWF · UKMO · ICON</span></div>`
+        : `<div class="ts-stat"><strong>4 氣象中心 · 51 成員系集</strong><span>ECMWF · UKMO · ICON · 51 成員動態加權</span></div>`);
   }
 }
 

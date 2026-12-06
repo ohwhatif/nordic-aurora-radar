@@ -2210,7 +2210,8 @@ function renderFromState(st) {
   const act = synthesizeTonightAction({
     lat: pos.lat, lon: pos.lon, sc, scNext, bal: safeBal, goesSub, fmiMag,
     bestDark, dirResults, nights3: localizedNights3, darkWin,
-    kp, mlt: mltNow ?? null, effMoonPct: moon.effMoonPct, compassOpts
+    kp, mlt: mltNow ?? null, effMoonPct: moon.effMoonPct, compassOpts,
+    nowHour: Array.isArray(hereHrs) && hereHrs.length ? hereHrs[0] : null
   });
   const heroVm = buildHeroViewModel({
     pos, sc, kp, mltNow, darkWin, act, activeHrs, localizedNights3, refNowMs: refNow.getTime(), urbanGlare, en
@@ -3157,13 +3158,24 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
       if ((pr === 'model-diverge' || pr === 'obs-calibrated' || pr === 'cloud-spread') && cc && Number.isFinite(cc.metAvg3h) && Number.isFinite(cc.omAvg3h)) {
         const c1 = Math.max(0, Math.min(100, Math.round(100 - cc.metAvg3h)));
         const c2 = Math.max(0, Math.min(100, Math.round(100 - cc.omAvg3h)));
+        const multiN = !isMet && Number(cc.modelCount) >= 3 ? Number(cc.modelCount) : 0;
+        const hiClr = Math.max(c1, c2);
+        const loClr = Math.min(c1, c2);
         detailTxt = pr === 'obs-calibrated'
           ? (en
-              ? `Models differed (${isMet ? 'MET Norway' : 'Primary'} ${c1}% vs ${isMet ? 'ECMWF' : 'Secondary'} ${c2}% clear); short-term clouds adjusted using local live observations.`
-              : `兩組預報晴空率有分歧（${isMet ? '挪威官方' : '主模型'} ${c1}%、${isMet ? 'ECMWF 全球模型' : '對照模型'} ${c2}%），已優先參照當地即時實測修正。`)
+              ? (multiN
+                  ? `${multiN} weather models differed (${loClr}% to ${hiClr}% clear); short-term clouds adjusted using local live observations.`
+                  : `Models differed (${isMet ? 'MET Norway' : 'Primary'} ${c1}% vs ${isMet ? 'ECMWF' : 'Secondary'} ${c2}% clear); short-term clouds adjusted using local live observations.`)
+              : (multiN
+                  ? `${multiN} 個氣象中心預報晴空率有分歧（最晴 ${hiClr}%～最陰 ${loClr}%），已優先參照當地即時實測修正。`
+                  : `兩組預報晴空率有分歧（${isMet ? '挪威官方' : '主模型'} ${c1}%、${isMet ? 'ECMWF 全球模型' : '對照模型'} ${c2}%），已優先參照當地即時實測修正。`))
           : (en
-              ? `Clear-sky models disagree (${isMet ? 'MET Norway' : 'Primary'} ${c1}% vs ${isMet ? 'ECMWF' : 'Secondary'} ${c2}%); check ${hasCam ? 'Sky & maps live cams' : 'Sky & maps cloud forecast'} or the sky.`
-              : `兩組晴空預報分歧（${isMet ? '挪威官方' : '主模型'} ${c1}%、${isMet ? 'ECMWF 全球模型' : '對照模型'} ${c2}%），建議查看「觀測地圖」${hasCam ? '即時天空實拍' : '動態雲量預報'}或抬頭確認。`);
+              ? (multiN
+                  ? `${multiN} weather models disagree (${loClr}% to ${hiClr}% clear); check ${hasCam ? 'Sky & maps live cams' : 'Sky & maps cloud forecast'} or the sky.`
+                  : `Clear-sky models disagree (${isMet ? 'MET Norway' : 'Primary'} ${c1}% vs ${isMet ? 'ECMWF' : 'Secondary'} ${c2}%); check ${hasCam ? 'Sky & maps live cams' : 'Sky & maps cloud forecast'} or the sky.`)
+              : (multiN
+                  ? `${multiN} 個氣象中心晴空預報分歧（最晴 ${hiClr}%～最陰 ${loClr}%），建議查看「觀測地圖」${hasCam ? '即時天空實拍' : '動態雲量預報'}或抬頭確認。`
+                  : `兩組晴空預報分歧（${isMet ? '挪威官方' : '主模型'} ${c1}%、${isMet ? 'ECMWF 全球模型' : '對照模型'} ${c2}%），建議查看「觀測地圖」${hasCam ? '即時天空實拍' : '動態雲量預報'}或抬頭確認。`));
       } else if (pr === 'cloud-spread') {
         detailTxt = en
           ? `Cloud cover is uncertain over the next few hours; check ${hasCam ? 'Sky & maps live cams' : 'Sky & maps'} or the sky.`

@@ -349,6 +349,22 @@ function buildInterceptorScript(sc) {
       }).join('') + '</site_activity>';
       return mkResp(xml, 'text/xml');
     }
+    if (url.includes('imag-data.bgs.ac.uk/GIN_V1/GINServices')) {
+      if (!SC.interBayDrop) return mkResp('', 'text/plain');
+      const hdr = [
+        ' Format                 IAGA-2002                                    |',
+        ' Data Type              variation                                    |',
+        ' Reported               HDZF                                         |',
+        'DATE       TIME         DOY     EYRH      EYRD      EYRZ      EYRF   |'
+      ];
+      for (let k = 0; k < 60; k++) {
+        const dt = new OrigDate(FIXED_MS - (59 - k) * 60000);
+        const iso = dt.toISOString();
+        const hVal = k < 42 ? 20850.00 : (20850.00 - ((k - 41) / 18) * SC.interBayDrop);
+        hdr.push(iso.slice(0, 10) + ' ' + iso.slice(11, 23) + ' 329  ' + hVal.toFixed(2).padStart(9) + '  120.00  -54000.00  58000.00');
+      }
+      return mkResp(hdr.join('\\n'), 'text/plain');
+    }
     if (url.includes('api.open-meteo.com/v1/elevation')) {
       const lats = (url.match(/latitude=([^&]+)/) || ['', ''])[1].split(',');
       return mkResp({ elevation: lats.map(() => 120) });

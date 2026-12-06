@@ -3887,6 +3887,87 @@
       "effCloud": 100,
       "rawTotal": 100,
       "model": "om_dual_ecmwf"
+    },
+    {
+      "icao": "ENTC",
+      "ts": 1796550600000,
+      "obsCloud": 85,
+      "obsClearScope": "all-sky",
+      "effCloud": 96,
+      "rawTotal": 93,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ENAT",
+      "ts": 1796550600000,
+      "obsCloud": 75,
+      "obsClearScope": "all-sky",
+      "effCloud": 91,
+      "rawTotal": 91,
+      "model": "met_meps"
+    },
+    {
+      "icao": "ESNQ",
+      "ts": 1796550600000,
+      "obsCloud": 0,
+      "obsClearScope": "below-5000ft",
+      "effCloud": 38,
+      "rawTotal": 60,
+      "model": "met_meps"
+    },
+    {
+      "icao": "EFRO",
+      "ts": 1796550600000,
+      "obsCloud": 0,
+      "obsClearScope": "below-5000ft",
+      "effCloud": 13,
+      "rawTotal": 24,
+      "model": "met_meps"
+    },
+    {
+      "icao": "BIRK",
+      "ts": 1796551200000,
+      "obsCloud": 75,
+      "obsClearScope": "all-sky",
+      "effCloud": 88,
+      "rawTotal": 88,
+      "model": "om_4center"
+    },
+    {
+      "icao": "PAFA",
+      "ts": 1796550780000,
+      "obsCloud": 70,
+      "obsClearScope": "all-sky",
+      "effCloud": 97,
+      "rawTotal": 97,
+      "model": "om_4center"
+    },
+    {
+      "icao": "CYZF",
+      "ts": 1796551200000,
+      "obsCloud": 100,
+      "obsClearScope": "all-sky",
+      "effCloud": 62,
+      "rawTotal": 66,
+      "model": "om_4center"
+    },
+    {
+      "icao": "NZQN",
+      "ts": 1796551200000,
+      "obsCloud": 0,
+      "obsClearScope": "ceilometer-12kft",
+      "effCloud": 19,
+      "rawTotal": 49,
+      "model": "om_4center"
+    },
+    {
+      "icao": "YMHB",
+      "ts": 1796551200000,
+      "obsCloud": 44,
+      "obsClearScope": "all-sky",
+      "effCloud": 98,
+      "rawTotal": 100,
+      "model": "om_4center"
     }
   ],
   "l1Graded": [
@@ -6685,6 +6766,15 @@
       "pdyn": 0.07,
       "sigmaB": 1.01,
       "hp30": 0.33
+    },
+    {
+      "bin30": 998083,
+      "ts": 1796549400000,
+      "newell": 4693,
+      "speed": 379,
+      "pdyn": 0.06,
+      "sigmaB": 0.73,
+      "hp30": 1
     }
   ]
 }
