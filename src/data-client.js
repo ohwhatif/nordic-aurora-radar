@@ -17,13 +17,13 @@ import {
   parseGeospacePredKp1h, parseNoaaAlerts, parseNoaaGeomagneticScales,
   parseKyotoDst, parseGeospaceDst1h, resolveEffectiveDst, parsePropagatedSolarWind, parseEnlilForecast,
   parseMetNorwayHourly12, parseMetNorwayMultiDay,
-  parseOpenMeteoHourly12, parseOpenMeteoMultiDay, evaluateCloudConsensus,
-  findNearestMetarStation, parseIemMetarCurrent, parseMetNorwayMetarText,
+  parseOpenMeteoHourly12, parseOpenMeteoPastHourly, parseOpenMeteoMultiDay, evaluateCloudConsensus,
+  findNearestMetarStation, parseIemMetarCurrent, parseIemAsosHistoryCsv, parseMetNorwayMetarText,
   findNearestSmhiCloudStation, parseSmhiCloudObs,
   parseFmiMagnetometerWfs, findNearestUsgsMagStation, parseUsgsMagnetometerJson,
   isInUkMagBox, parseAuroraWatchUkXml,
   parseFmiCloudObs, computeAdaptiveBmaWeight, resolveBmaComparableInputs, computeSubstormPhase,
-  assimilateMetarNowcast, parseMetNorwayNowcast, parseOpenMeteoCurrent, assimilateLiveGpsNowcast,
+  matchStationHistory6hToNwp, assimilateMetarNowcast, parseMetNorwayNowcast, parseOpenMeteoCurrent, assimilateLiveGpsNowcast,
   selectOpenMeteoModels, extractOpenMeteoModelHourly, parseEcmwfCloudEnsemble,
   blendHourlyForecasts, blendNordicHourlyForecasts,
   scoreHourlyForecast12, findBestDarkWindow, summarize3NightOutlook,
@@ -271,8 +271,8 @@ export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, fo
       }
 
       const prevRaw = (noaaRawCache && (nowMs - noaaRawCache.ts) <= 15 * 60 * 1000) ? noaaRawCache.raw : null;
-      const freshMag = mJ ? parseMagSeries(mJ, 420) : [];
-      const freshWind = wJ ? parseWindSeries(wJ, 420) : [];
+      const freshMag = mJ ? parseMagSeries(mJ, 780) : [];
+      const freshWind = wJ ? parseWindSeries(wJ, 780) : [];
       const freshKfc = kfcJ ? parseKpForecast(kfcJ) : [];
       raw = {
         magSeries: freshMag.length ? freshMag : (prevRaw?.magSeries || []),
@@ -359,12 +359,24 @@ export async function fetchLiveMetar(station, nowMs = Date.now(), signal = null)
       if (txt) obs = parseMetNorwayMetarText(txt, nowMs);
     }
     if (!obs && station.iemId) {
-      const r = await fetchWithTimeout(
-        `https://mesonet.agron.iastate.edu/api/1/currents.json?station=${encodeURIComponent(station.iemId)}`,
-        { timeoutMs: 3200, signal }
-      ).catch(() => null);
-      const j = await safeJson(r);
-      if (j) obs = parseIemMetarCurrent(j, nowMs);
+      const t6 = new Date(nowMs - 6.5 * 3600000);
+      const tEnd = new Date(nowMs + 86400000);
+      const asosUrl = `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=${encodeURIComponent(station.iemId)}&data=skyc1,skyc2,skyc3,skyc4,skyl1,skyl2,skyl3,skyl4,wxcodes,metar&year1=${t6.getUTCFullYear()}&month1=${t6.getUTCMonth() + 1}&day1=${t6.getUTCDate()}&year2=${tEnd.getUTCFullYear()}&month2=${tEnd.getUTCMonth() + 1}&day2=${tEnd.getUTCDate()}&tz=UTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4`;
+      const [rCur, rHist] = await Promise.all([
+        fetchWithTimeout(
+          `https://mesonet.agron.iastate.edu/api/1/currents.json?station=${encodeURIComponent(station.iemId)}`,
+          { timeoutMs: 3200, signal }
+        ).catch(() => null),
+        fetchWithTimeout(asosUrl, { timeoutMs: 2400, signal }).catch(() => null)
+      ]);
+      const [j, histCsv] = await Promise.all([safeJson(rCur), safeText(rHist)]);
+      const parsedHist = histCsv ? parseIemAsosHistoryCsv(histCsv, nowMs) : null;
+      if (j) {
+        obs = parseIemMetarCurrent(j, nowMs);
+        if (obs && parsedHist?.history6h?.length) obs = { ...obs, history6h: parsedHist.history6h };
+      } else if (parsedHist?.latest) {
+        obs = parsedHist.latest;
+      }
     }
   } catch {}
 
@@ -392,7 +404,7 @@ export async function fetchSmhiCloudObs(station, nowMs = Date.now(), signal = nu
   let obs = null;
   try {
     const r = await fetchWithTimeout(
-      `https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/16/station/${encodeURIComponent(station.id)}/period/latest-hour/data.json`,
+      `https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/16/station/${encodeURIComponent(station.id)}/period/latest-day/data.json`,
       { timeoutMs: 3200, signal }
     ).catch(() => null);
     const j = await safeJson(r);
@@ -441,9 +453,9 @@ export async function fetchFmiCloudObs(lat, lon, nowMs = Date.now(), signal = nu
     if (liveAge <= 60) return { ...cached.obs, ageMin: liveAge };
   }
   try {
-    const start = new Date(nowMs - 35 * 60000).toISOString().slice(0, 19) + 'Z';
+    const start = new Date(nowMs - 375 * 60000).toISOString().slice(0, 19) + 'Z';
     const bbox = `${(lon - 0.85).toFixed(3)},${(lat - 0.55).toFixed(3)},${(lon + 0.85).toFixed(3)},${(lat + 0.55).toFixed(3)}`;
-    const u = `https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature&storedquery_id=fmi::observations::weather::simple&bbox=${bbox}&parameters=n_man&starttime=${start}`;
+    const u = `https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature&storedquery_id=fmi::observations::weather::simple&bbox=${bbox}&parameters=n_man&timestep=30&starttime=${start}`;
     const r = await fetchWithTimeout(u, { timeoutMs: 3200, signal }).catch(() => null);
     const xml = await safeText(r);
     const obs = xml ? parseFmiCloudObs(xml, lat, lon, nowMs, 55) : null;
@@ -534,7 +546,7 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
 
     // Inside Nordics, request independent ecmwf_ifs025 from Open-Meteo (instead of best_match, which mirrors MET Nordic)
     const modelParam = dualModels ? `&models=${dualModels.join(',')}` : (inNordic ? '&models=ecmwf_ifs025' : '');
-    const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${pts.map(p => p.lat).join(',')}&longitude=${pts.map(p => p.lon).join(',')}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility&timezone=auto&timeformat=unixtime&forecast_days=4${modelParam}`;
+    const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${pts.map(p => p.lat).join(',')}&longitude=${pts.map(p => p.lon).join(',')}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility&timezone=auto&timeformat=unixtime&past_hours=6&forecast_days=4${modelParam}`;
     const elevPromise = needElev
       ? fetchWithTimeout(`https://api.open-meteo.com/v1/elevation?latitude=${pts.map(p => p.lat).join(',')}&longitude=${pts.map(p => p.lon).join(',')}`, { timeoutMs: 3500, signal }).then(safeJson).catch(() => null)
       : Promise.resolve(null);
@@ -749,16 +761,47 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       }
     }
 
-    // Causal Optimal Interpolation with nearby live ground laser ceilometer (METAR / SMHI / FMI, +0h..+3h)
+    // Causal Optimal Interpolation + Front-Gated 6h Running Bias with live ground ceilometer (METAR / SMHI / FMI, +0h..+6h + smooth +7/+8h handoff)
     if (metarRaw && activeStation && out.hereHrs.length) {
-      const fusion = assimilateMetarNowcast(out.hereHrs, metarRaw, activeStation.distKm);
+      let runningBias6h = Number.isFinite(metarRaw.runningBias6h) ? metarRaw.runningBias6h : null;
+      if (runningBias6h === null && Array.isArray(metarRaw.history6h) && metarRaw.history6h.length >= 2 && omList[0]?.hourly) {
+        let pastNwpHrs = [];
+        if (dualModels) {
+          const ph1 = extractOpenMeteoModelHourly(omList[0].hourly, dualModels[0]);
+          const ph2 = extractOpenMeteoModelHourly(omList[0].hourly, dualModels[1]);
+          const p1 = ph1 ? parseOpenMeteoPastHourly(ph1, now, omList[0].utc_offset_seconds, 6) : [];
+          const p2 = ph2 ? parseOpenMeteoPastHourly(ph2, now, omList[0].utc_offset_seconds, 6) : [];
+          if (p1.length && p2.length) {
+            const p2Map = new Map(p2.map(h => [Math.round(h.dtMs / 3600000), h]));
+            pastNwpHrs = p1.map(h => {
+              const m2 = p2Map.get(Math.round(h.dtMs / 3600000));
+              if (!m2) return h;
+              const block = Math.round(0.5 * h.block + 0.5 * m2.block);
+              return {
+                dtMs: h.dtMs, block, clear: 100 - block,
+                cloudLow: (h.cloudLow !== null && m2.cloudLow !== null) ? Math.round(0.5 * (h.cloudLow + m2.cloudLow)) : (h.cloudLow ?? m2.cloudLow),
+                cloudMid: (h.cloudMid !== null && m2.cloudMid !== null) ? Math.round(0.5 * (h.cloudMid + m2.cloudMid)) : (h.cloudMid ?? m2.cloudMid),
+                cloudHigh: (h.cloudHigh !== null && m2.cloudHigh !== null) ? Math.round(0.5 * (h.cloudHigh + m2.cloudHigh)) : (h.cloudHigh ?? m2.cloudHigh),
+                precip: Math.max(h.precip || 0, m2.precip || 0)
+              };
+            });
+          } else {
+            pastNwpHrs = p1.length ? p1 : p2;
+          }
+        } else {
+          pastNwpHrs = parseOpenMeteoPastHourly(omList[0].hourly, now, omList[0].utc_offset_seconds, 6);
+        }
+        runningBias6h = matchStationHistory6hToNwp(metarRaw.history6h, pastNwpHrs);
+      }
+      const metarForFusion = Number.isFinite(runningBias6h) ? { ...metarRaw, runningBias6h } : metarRaw;
+      const fusion = assimilateMetarNowcast(out.hereHrs, metarForFusion, activeStation.distKm);
       if (fusion.applied) {
         out.hereHrs = fusion.hours;
-        out.metarObs = { ...metarRaw, name: activeStation.name, distKm: activeStation.distKm };
+        out.metarObs = { ...metarForFusion, name: activeStation.name, distKm: activeStation.distKm };
         out.metarFusion = fusion;
-        // Keep Tonight's multiDayPts synced with station-fused +0..3h cloud values
+        // Keep Tonight's multiDayPts synced with station-fused +0..8h cloud values
         if (out.multiDayPts.length) {
-          const fusedHead = out.hereHrs.slice(0, 4).filter(h => Number.isFinite(h?.dtMs));
+          const fusedHead = out.hereHrs.slice(0, 9).filter(h => Number.isFinite(h?.dtMs));
           out.multiDayPts = out.multiDayPts.map(p => {
             const m = fusedHead.find(h => Math.abs(h.dtMs - p.dtMs) <= 15 * 60000);
             return m ? { ...p, block: m.block, clear: m.clear } : p;
@@ -772,7 +815,7 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
           if (!dirHrsList[i]?.length || pts[i]?.isOcean) continue;
           const dMetar = computeDistanceKm(pts[i].lat, pts[i].lon, activeStation.lat, activeStation.lon);
           if (Number.isFinite(dMetar) && dMetar <= 20) {
-            const cFus = assimilateMetarNowcast(dirHrsList[i], metarRaw, dMetar);
+            const cFus = assimilateMetarNowcast(dirHrsList[i], metarForFusion, dMetar);
             if (cFus.applied) {
               dirHrsList[i] = cFus.hours;
               out.dirResults[i] = summarizePoint(pts[i], cFus.hours, out.hereHrs);
@@ -860,6 +903,10 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
     nextPreconditionedNewell60: bal.nextAvgNewell60 ?? bal.avgNewell60,
     preconditionedNewell360: bal.avgNewell360 ?? null,
     nextPreconditionedNewell360: bal.nextAvgNewell360 ?? bal.avgNewell360 ?? null,
+    preconditionedNewell720: bal.avgNewell720 ?? null,
+    nextPreconditionedNewell720: bal.nextAvgNewell720 ?? bal.avgNewell720 ?? null,
+    sigmaB: bal.nowSigmaB ?? 0,
+    nextSigmaB: bal.nextSigmaB ?? bal.nowSigmaB ?? 0,
     substormJumpNt: effSubstormJump,
     pdyn: bal.nowPdyn, nextPdyn: bal.pdyn,
     shockJumpNpa: bal.nowShockJumpNpa, nextShockJumpNpa: bal.shockJumpNpa,
@@ -880,6 +927,8 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
     pdyn: bal.nowPdyn, shockJumpNpa: bal.nowShockJumpNpa,
     newell: bal.nowNewell, preconditionedNewell60: bal.avgNewell60,
     preconditionedNewell360: bal.avgNewell360 ?? null,
+    preconditionedNewell720: bal.avgNewell720 ?? null,
+    sigmaB: bal.nowSigmaB ?? 0,
     dst: effectiveDst.dstNow,
     mlt: mltNow, effMoonPct: moonObj.effMoonPct
   });
@@ -918,6 +967,8 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
     pdyn: bal.pdyn, shockJumpNpa: bal.shockJumpNpa,
     newell: bal.nextNewell, preconditionedNewell60: bal.nextAvgNewell60 ?? bal.avgNewell60,
     preconditionedNewell360: bal.nextAvgNewell360 ?? bal.avgNewell360 ?? null,
+    preconditionedNewell720: bal.nextAvgNewell720 ?? bal.avgNewell720 ?? null,
+    sigmaB: bal.nextSigmaB ?? bal.nowSigmaB ?? 0,
     dst: effectiveDst.dstNext,
     mlt: mltNext, effMoonPct: moonNext.effMoonPct
   });

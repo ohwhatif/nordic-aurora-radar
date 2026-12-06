@@ -384,7 +384,7 @@ test('15. 50-city global regression test: zero G1/G4 false negatives and accurat
     ['Berlin', 52.52, 13.41, 'mid'], ['Fairbanks', 64.84, -147.72, 'oval'], ['Anchorage', 61.22, -149.90, 'sub'],
     ['Utqiagvik', 71.29, -156.79, 'oval'], ['Yellowknife', 62.45, -114.37, 'oval'], ['Whitehorse', 60.72, -135.06, 'oval'],
     ['Churchill', 58.77, -94.17, 'oval'], ['Iqaluit', 63.75, -68.52, 'oval'], ['Banff', 51.18, -115.57, 'sub'],
-    ['Calgary', 51.04, -114.07, 'sub'], ['Winnipeg', 49.90, -97.14, 'sub'], ['StJohns', 47.56, -52.71, 'sub'],
+    ['Calgary', 51.04, -114.07, 'sub'], ['Winnipeg', 49.90, -97.14, 'sub'], ['StJohns', 47.56, -52.71, 'mid'], // IGRF-14 magLat 50.8° (neededKp 6.1, below Seattle 52.5° / Minneapolis 53.9°)
     ['Seattle', 47.61, -122.33, 'mid'], ['Minneapolis', 44.98, -93.27, 'mid'], ['Sapporo', 43.06, 141.35, 'storm'],
     ['Asahikawa', 43.77, 142.37, 'storm'], ['Tokyo', 35.68, 139.65, 'low'], ['Taipei', 25.03, 121.57, 'low'],
     ['Singapore', 1.35, 103.82, 'low'], ['Hobart', -42.88, 147.33, 'sub'], ['Queenstown', -45.03, 168.66, 'sub'],
@@ -1674,16 +1674,22 @@ test('43. Global dual-model NWP routing/blending & Airport METAR Laser Ceilomete
   assert.ok(metNo && metNo.icao === 'ENTC' && metNo.ageMin === 10 && metNo.effCloud >= 85 && metNo.ceilingM === 335);
   assert.equal(api.parseMetNorwayMetarText('garbage text', nowMs), null);
 
-  // 3. Strictly causal Optimal Interpolation assimilation (innovation decays across +0h..+3h, untouched at +4h)
-  const baseHrs = Array.from({ length: 6 }, (_, i) => ({
-    time: `${String(21 + i).padStart(2, '0')}:00`, dtMs: nowMs + i * 3600000,
+  // 3. Strictly causal Optimal Interpolation assimilation (smooth decay across +0h..+6h + +7/+8h handoff, untouched at +9h)
+  const baseHrs = Array.from({ length: 10 }, (_, i) => ({
+    time: `${String((21 + i) % 24).padStart(2, '0')}:00`, dtMs: nowMs + i * 3600000,
     block: 10, clear: 90, txt: '🌟 晴', temp: -5, precip: 0, windMs: 2, isDay: false, sunAlt: -20
   }));
   const fus = api.assimilateMetarNowcast(baseHrs, iemOvc, 5);
   assert.equal(fus.applied, true);
   assert.equal(fus.discrepancyFlag, true, '90% forecast-vs-METAR gap must flag discrepancy');
-  assert.ok(fus.hours[0].block > fus.hours[1].block && fus.hours[1].block > fus.hours[2].block && fus.hours[2].block > fus.hours[3].block, 'OI weight must decay monotonically +0h -> +3h');
-  assert.equal(fus.hours[4].block, 10, 'Hours >= +4h must remain untouched NWP forecast');
+  assert.ok(
+    fus.hours[0].block > fus.hours[1].block && fus.hours[1].block > fus.hours[2].block &&
+    fus.hours[2].block > fus.hours[3].block && fus.hours[3].block > fus.hours[4].block &&
+    fus.hours[4].block > fus.hours[6].block && fus.hours[6].block > fus.hours[7].block &&
+    fus.hours[7].block > fus.hours[8].block && fus.hours[8].block > 10,
+    'OI weight must decay smoothly & monotonically across +0h -> +8h without +3h->+4h cliff'
+  );
+  assert.equal(fus.hours[9].block, 10, 'Hours >= +9h must remain untouched NWP forecast');
   assert.equal(fus.hours[0].block + fus.hours[0].clear, 100);
   // Distant station (>55km) must NOT be assimilated
   assert.equal(api.assimilateMetarNowcast(baseHrs, iemOvc, 80).applied, false);
@@ -4429,21 +4435,132 @@ test('80. v78 First-Principles Geophysics: Newell Viscous Flank Coupling, Burton
   assert.ok(osloStorm6h.effKp > osloShort.effKp && osloStorm6h.total > osloShort.total,
     `Sustained 6h Burton storm loading must expand oval reach for Oslo (${osloShort.total} -> ${osloStorm6h.total})`);
 
-  // (d) Taylor's Frozen-Turbulence advective decorrelation tau(U): calm inversion holds obs weight longer than gale-force wind
+  // (d) Pure unified-lag linear Kalman: monotonic decay in elapsed lag (idx + age/60) without noisy 10m wind heuristics
   const clearObs = api.parseMetarSkyCover(['SKC'], [null], '', 'NZQN 040120Z 00000KT 9999 SKC 04/00 Q1018');
-  const calmHrs = Array.from({ length: 4 }, (_, i) => ({
-    block: 90, clear: 10, cloudLow: 90, cloudMid: 0, cloudHigh: 0, windMs: 1.0, precip: 0, temp: 2, isDay: false
+  const overcastHrs = Array.from({ length: 4 }, () => ({
+    block: 90, clear: 10, cloudLow: 90, cloudMid: 0, cloudHigh: 0, windMs: 4.0, precip: 0, temp: 2, isDay: false
   }));
-  const windyHrs = calmHrs.map(h => ({ ...h, windMs: 12.0 }));
-  const precipHrs = calmHrs.map((h, i) => ({ ...h, windMs: 4.0, precip: i >= 1 ? 0.8 : 0 }));
-  const calmFus = api.assimilateMetarNowcast(calmHrs, { ...clearObs, ageMin: 10, source: 'IEM' }, 3);
-  const windyFus = api.assimilateMetarNowcast(windyHrs, { ...clearObs, ageMin: 10, source: 'IEM' }, 3);
-  const precipFus = api.assimilateMetarNowcast(precipHrs, { ...clearObs, ageMin: 10, source: 'IEM' }, 3);
-  assert.ok(calmFus.hours[2].block < windyFus.hours[2].block,
-    `Calm valley (U=1 m/s) must preserve local clear obs longer at +2h (${calmFus.hours[2].block}%) than gale-force advection (U=12 m/s, ${windyFus.hours[2].block}%)`);
-  const dryModHrs = calmHrs.map(h => ({ ...h, windMs: 4.0, precip: 0 }));
-  const dryModFus = api.assimilateMetarNowcast(dryModHrs, { ...clearObs, ageMin: 10, source: 'IEM' }, 3);
-  assert.ok(precipFus.hours[2].block > dryModFus.hours[2].block,
-    `Active frontal precipitation (>=0.2 mm/h) must trust incoming NWP cloud front faster at +2h (${precipFus.hours[2].block}% > ${dryModFus.hours[2].block}%)`);
+  const freshFus = api.assimilateMetarNowcast(overcastHrs, { ...clearObs, ageMin: 5, source: 'IEM' }, 3);
+  const olderFus = api.assimilateMetarNowcast(overcastHrs, { ...clearObs, ageMin: 50, source: 'IEM' }, 3);
+  assert.ok(freshFus.hours[0].block < freshFus.hours[1].block && freshFus.hours[1].block < freshFus.hours[2].block && freshFus.hours[2].block < freshFus.hours[3].block,
+    'Unified-lag Kalman weight must decay monotonically +0h -> +3h');
+  assert.ok(freshFus.hours[1].block < olderFus.hours[1].block,
+    `Fresher METAR (5m old: ${freshFus.hours[1].block}%) must retain higher observation weight than 50m old (${olderFus.hours[1].block}%)`);
 });
+
+test('81. v79 Pareto-Breaking Physics: Two-Channel Decoupling (12h Burton + Borovsky sigmaB), Strict Dst Recovery Guard & Front-Gated 6h Cloud Bias', () => {
+  // (a) 12h Burton ring current (avgNewell720) & 60m Borovsky magnetic turbulence (nowSigmaB) in computeBallisticCoupling
+  const nowMs = Date.UTC(2026, 2, 20, 22, 0, 0);
+  const mag780 = Array.from({ length: 780 }, (_, i) => ({
+    time_tag: new Date(nowMs - (780 - i) * 60000).toISOString(),
+    bz: i < 420 ? -12.0 : (i % 4 < 2 ? -5.0 : 3.0), // Sustained early storm + recent Alfvénic fluctuations
+    by: i % 4 < 2 ? 6.0 : -4.0
+  }));
+  const bal = api.computeBallisticCoupling(mag780, 580, nowMs);
+  assert.ok(Number.isFinite(bal.avgNewell720) && bal.avgNewell720 > bal.avgNewell120,
+    `12h Burton integral (${bal.avgNewell720}) must preserve early storm loading above 2h window (${bal.avgNewell120})`);
+  assert.ok(Number.isFinite(bal.nowSigmaB) && bal.nowSigmaB >= 2.0 && Number.isFinite(bal.nextSigmaB) && bal.nextSigmaB >= 2.0,
+    `Borovsky 60m RMS turbulence must detect Alfvénic fluctuations (>=2 nT), got now=${bal.nowSigmaB}, next=${bal.nextSigmaB}`);
+
+  // (b) Strict Two-Channel Decoupling: Borovsky sigmaB expands mid-latitude oval reach (effKp) without polluting swAdj
+  const osloBase = {
+    lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20, bz: -4, speed: 600, kp: 0, ovation: null,
+    newell: 4500, preconditionedNewell60: 4500, preconditionedNewell360: 4500, preconditionedNewell720: 4500,
+    pdyn: 3.0, mlt: 0
+  };
+  const osloQuietSig = api.computeAuroraScore({ ...osloBase, sigmaB: 0 });
+  const osloTurbSig = api.computeAuroraScore({ ...osloBase, sigmaB: 5.5 });
+  assert.ok(osloTurbSig.effKp > osloQuietSig.effKp && osloTurbSig.total > osloQuietSig.total,
+    `Borovsky turbulence sigmaB must lift planetary effKp & Oslo mid-lat score (${osloQuietSig.effKp}/${osloQuietSig.total} -> ${osloTurbSig.effKp}/${osloTurbSig.total})`);
+
+  // (c) Strict Dst recovery-phase guard: deep Dst=-110 nT during DEAD recovery (Bz=+6 nT, Kp=1.5, low Newell) must NOT fire false mid-lat storm!
+  const deadRecovery = api.computeAuroraScore({
+    lat: 55.95, lon: -3.19, cloudNow: 0, sunAlt: -20, bz: 6.0, speed: 380, kp: 1.5, ovation: 1,
+    newell: 300, preconditionedNewell60: 400, pdyn: 1.5, dst: -110, mlt: 0
+  });
+  const activeDeepStorm = api.computeAuroraScore({
+    lat: 55.95, lon: -3.19, cloudNow: 0, sunAlt: -20, bz: -8.0, speed: 560, kp: 4.0, ovation: 12,
+    newell: 9000, preconditionedNewell60: 8000, pdyn: 4.0, dst: -110, mlt: 0
+  });
+  assert.equal(deadRecovery.total, 0, `Dead post-storm Dst=-110 recovery with Bz=+6 & Kp=1.5 must be gated (0), got ${deadRecovery.total}`);
+  assert.ok(activeDeepStorm.total >= 40, `Active Dst=-110 storm must still reach Good tier (>=40), got ${activeDeepStorm.total}`);
+
+  // (d) computeMetarRunningBias6h & Front-Gated Asymmetric 6h Running Bias (M2b)
+  const skc = api.parseMetarSkyCover(['SKC'], [null], '', 'NZQN 040120Z 00000KT 9999 SKC 04/00 Q1018');
+  const ovc = api.parseMetarSkyCover(['OVC'], [1000], '', 'ENTC 040120Z 18008KT OVC010 M02/M04 Q1008');
+  const pairsNeg = Array.from({ length: 4 }, () => ({ obs: skc, nwp: { block: 80, cloudLow: 80, cloudMid: 0, cloudHigh: 0 } }));
+  assert.equal(api.computeMetarRunningBias6h(pairsNeg), -80, '4 hours of SKC vs 80% NWP must compute -80 running bias');
+
+  // Stationary lee clearing: negative 6h bias lowers persistent biased NWP at +2h
+  const stationaryHrs = Array.from({ length: 4 }, () => ({ block: 80, clear: 20, cloudLow: 80, cloudMid: 0, cloudHigh: 0, precip: 0, temp: -2, isDay: false }));
+  const noBiasFus = api.assimilateMetarNowcast(stationaryHrs, { ...skc, ageMin: 10, source: 'IEM' }, 3);
+  const negBiasFus = api.assimilateMetarNowcast(stationaryHrs, { ...skc, ageMin: 10, source: 'IEM', runningBias6h: -50 }, 3);
+  assert.ok(negBiasFus.hours[2].block < noBiasFus.hours[2].block,
+    `Stationary negative 6h bias must reduce false lee clouds at +2h (${negBiasFus.hours[2].block}% < ${noBiasFus.hours[2].block}%)`);
+
+  // Approaching frontal precipitation: negative 6h bias MUST be gated off (zero false clearing!)
+  const frontHrs = [
+    { block: 20, clear: 80, cloudLow: 20, cloudMid: 0, cloudHigh: 0, precip: 0, temp: -2, isDay: false },
+    { block: 60, clear: 40, cloudLow: 60, cloudMid: 0, cloudHigh: 0, precip: 0.2, temp: -2, isDay: false },
+    { block: 95, clear: 5, cloudLow: 95, cloudMid: 0, cloudHigh: 0, precip: 0.5, temp: -2, isDay: false },
+    { block: 95, clear: 5, cloudLow: 95, cloudMid: 0, cloudHigh: 0, precip: 0.5, temp: -2, isDay: false }
+  ];
+  const frontNoBias = api.assimilateMetarNowcast(frontHrs, { ...skc, ageMin: 10, source: 'IEM' }, 3);
+  const frontWithNegBias = api.assimilateMetarNowcast(frontHrs, { ...skc, ageMin: 10, source: 'IEM', runningBias6h: -50 }, 3);
+  assert.equal(frontWithNegBias.hours[2].block, frontNoBias.hours[2].block,
+    `Approaching precipitation front must gate off negative 6h bias completely (${frontWithNegBias.hours[2].block}% vs ${frontNoBias.hours[2].block}%)`);
+
+  // Persistent missed overcast (positive 6h bias): raises NWP background to prevent False-Clear
+  const clearNwpHrs = Array.from({ length: 4 }, () => ({ block: 15, clear: 85, cloudLow: 15, cloudMid: 0, cloudHigh: 0, precip: 0, temp: -2, isDay: false }));
+  const posNoBias = api.assimilateMetarNowcast(clearNwpHrs, { ...ovc, ageMin: 10, source: 'IEM' }, 3);
+  const posWithBias = api.assimilateMetarNowcast(clearNwpHrs, { ...ovc, ageMin: 10, source: 'IEM', runningBias6h: 50 }, 3);
+  assert.ok(posWithBias.hours[2].block > posNoBias.hours[2].block,
+    `Positive missed-overcast 6h bias must raise +2h cloud floor (${posWithBias.hours[2].block}% > ${posNoBias.hours[2].block}%)`);
+
+  // (e) Live 6-hour observation history extraction (MET Norway, IEM ASOS CSV, SMHI, FMI) + Open-Meteo past_hours=6 matcher
+  const met6Txt = [
+    'ENTC 201720Z 18008KT 9999 OVC015 M02/M04 Q1008',
+    'ENTC 201820Z 18008KT 9999 OVC015 M02/M04 Q1008',
+    'ENTC 201920Z 18008KT 9999 OVC015 M02/M04 Q1008',
+    'ENTC 202020Z 18008KT 9999 OVC015 M02/M04 Q1008',
+    'ENTC 202120Z 18008KT 9999 OVC015 M02/M04 Q1008',
+    'ENTC 202150Z 18008KT 9999 OVC015 M02/M04 Q1008'
+  ].join('\n');
+  const met6Obs = api.parseMetNorwayMetarText(met6Txt, nowMs);
+  assert.ok(met6Obs && Array.isArray(met6Obs.history6h) && met6Obs.history6h.length >= 5,
+    `MET Norway metar.txt must extract 6h hourly history6h, got ${met6Obs?.history6h?.length}`);
+
+  const iemCsv = [
+    'station,valid,skyc1,skyc2,skyc3,skyc4,skyl1,skyl2,skyl3,skyl4,wxcodes,metar',
+    'PAFA,2026-03-20 17:53,CLR,M,M,M,M,M,M,M,M,PAFA 201753Z 00000KT 10SM CLR',
+    'PAFA,2026-03-20 18:53,CLR,M,M,M,M,M,M,M,M,PAFA 201853Z 00000KT 10SM CLR',
+    'PAFA,2026-03-20 19:53,CLR,M,M,M,M,M,M,M,M,PAFA 201953Z 00000KT 10SM CLR',
+    'PAFA,2026-03-20 20:53,CLR,M,M,M,M,M,M,M,M,PAFA 202053Z 00000KT 10SM CLR',
+    'PAFA,2026-03-20 21:53,CLR,M,M,M,M,M,M,M,M,PAFA 202153Z 00000KT 10SM CLR'
+  ].join('\n');
+  const iem6 = api.parseIemAsosHistoryCsv(iemCsv, nowMs);
+  assert.ok(iem6?.latest && iem6.history6h.length === 5, `IEM ASOS CSV must parse 5 hourly history6h entries, got ${iem6?.history6h?.length}`);
+
+  const smhi6 = api.parseSmhiCloudObs({
+    value: [0, 1, 2, 3, 4].map(k => ({ date: nowMs - k * 3600000, value: '100', quality: 'G' }))
+  }, nowMs, '188790');
+  assert.ok(smhi6 && smhi6.history6h.length === 5, `SMHI latest-day must extract 5 hourly history6h entries, got ${smhi6?.history6h?.length}`);
+
+  const fmi6Xml = '<wfs:FeatureCollection>' + [0, 1, 2, 3].map(k =>
+    `<wfs:member><BsWfs:BsWfsElement><BsWfs:Location><gml:Point><gml:pos>69.039 20.814</gml:pos></gml:Point></BsWfs:Location><BsWfs:Time>${new Date(nowMs - k * 3600000).toISOString()}</BsWfs:Time><BsWfs:ParameterName>n_man</BsWfs:ParameterName><BsWfs:ParameterValue>8.0</BsWfs:ParameterValue></BsWfs:BsWfsElement></wfs:member>`
+  ).join('') + '</wfs:FeatureCollection>';
+  const fmi6 = api.parseFmiCloudObs(fmi6Xml, 69.05, 20.79, nowMs, 55);
+  assert.ok(fmi6 && fmi6.history6h.length === 4, `FMI 6h WFS must extract 4 hourly history6h entries, got ${fmi6?.history6h?.length}`);
+
+  // Match past-6h Open-Meteo NWP (15% cloud) against persistent 100% OVC METAR -> +85 running bias
+  const pastOm = api.parseOpenMeteoPastHourly({
+    time: Array.from({ length: 8 }, (_, i) => Math.floor((nowMs - (6 - i) * 3600000) / 1000)),
+    cloud_cover: Array(8).fill(15), cloud_cover_low: Array(8).fill(15),
+    cloud_cover_mid: Array(8).fill(0), cloud_cover_high: Array(8).fill(0), precipitation: Array(8).fill(0)
+  }, new Date(nowMs), 0, 6);
+  assert.ok(pastOm.length >= 6, `parseOpenMeteoPastHourly must return >=6 causal past hours, got ${pastOm.length}`);
+  const liveBias = api.matchStationHistory6hToNwp(met6Obs.history6h, pastOm);
+  assert.ok(Number.isFinite(liveBias) && liveBias >= 80, `Persistent OVC vs 15% NWP must produce >=+80 runningBias6h, got ${liveBias}`);
+});
+
 

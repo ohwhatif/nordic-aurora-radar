@@ -1090,18 +1090,20 @@ export function bzToEnergy(bz, speed = 420) {
 }
 
 /**
- * Split L1 telemetry (up to 7h) into Earth-arriving (now) vs incoming (+ETA) windows using per-parcel ballistic
+ * Split L1 telemetry (up to 13h) into Earth-arriving (now) vs incoming (+ETA) windows using per-parcel ballistic
  * advection, 3-point causal median spike rejection (mag + solar wind), 30-min capped epoch-minute wind
- * alignment, arrival-time causal 120-min exponential substorm preconditioning (tau = 60m, gap-robust) +
- * Burton (1975) 360-min storm-time ring-current integral (tau = 180m), and separate Earth-arriving vs L1
- * dynamic pressure shock states.
+ * alignment, multi-timescale causal exponential integrals (120m substorm + 360m/720m Burton ring-current),
+ * Borovsky (2003) 60m RMS magnetic field turbulence (sigmaB), and separate Earth-arriving vs L1 shock states.
  */
 export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = null, noaaPropEtaMin = null) {
   if (!Array.isArray(magSeries) || !magSeries.length) {
     return {
       etaMin: 45, nowBz: null, nowNewell: null, nextBz: null, nextNewell: null,
-      cleanLatestBz: null, avgNewell60: null, avgNewell90: null, avgNewell120: null, avgNewell360: null,
-      nextAvgNewell60: null, nextAvgNewell90: null, nextAvgNewell120: null, nextAvgNewell360: null,
+      cleanLatestBz: null, avgNewell60: null, avgNewell90: null, avgNewell120: null,
+      avgNewell360: null, avgNewell720: null,
+      nextAvgNewell60: null, nextAvgNewell90: null, nextAvgNewell120: null,
+      nextAvgNewell360: null, nextAvgNewell720: null,
+      nowSigmaB: 0, nextSigmaB: 0,
       precondCoverage: 0, preconditioned: false,
       nowPdyn: null, nowShockJumpNpa: 0,
       pdyn: null, shockActive: false, shockJumpNpa: 0, energy120: [], arrivingIdx: -1
@@ -1235,7 +1237,7 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   const nextAvgNewell60 = nextAvgNewell120;
   const preconditioned = Number.isFinite(avgNewell120) && avgNewell120 >= 6000;
 
-  // Burton (1975) 6-hour ring-current / storm-time loading integral (only activates when >=35% of 6h window is observed, else falls back cleanly to 120m)
+  // Burton (1975) 6h & 12h ring-current / storm-time loading integrals (fallback cleanly when <35% coverage)
   const earthPre360 = calcExpNewell(refNowMs, 'arrTs', null, 360, 180, 30.0);
   const fallbackPre360 = (earthPre360.val === null || earthPre360.coverage < 0.35)
     ? calcExpNewell(targetTs, 'ts', avgNewell120, 360, 180, 30.0)
@@ -1243,6 +1245,30 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   const avgNewell360 = fallbackPre360.coverage >= 0.35 ? fallbackPre360.val : avgNewell120;
   const nextPre360 = calcExpNewell(lastTs, 'ts', nextAvgNewell120, 360, 180, 30.0);
   const nextAvgNewell360 = nextPre360.coverage >= 0.35 ? nextPre360.val : nextAvgNewell120;
+
+  const earthPre720 = calcExpNewell(refNowMs, 'arrTs', null, 720, 420, 45.0);
+  const fallbackPre720 = (earthPre720.val === null || earthPre720.coverage < 0.35)
+    ? calcExpNewell(targetTs, 'ts', avgNewell360, 720, 420, 45.0)
+    : earthPre720;
+  const avgNewell720 = fallbackPre720.coverage >= 0.35 ? fallbackPre720.val : avgNewell360;
+  const nextPre720 = calcExpNewell(lastTs, 'ts', nextAvgNewell360, 720, 420, 45.0);
+  const nextAvgNewell720 = nextPre720.coverage >= 0.35 ? nextPre720.val : nextAvgNewell360;
+
+  // Borovsky & Funsten (2003) 60-min RMS transverse magnetic field turbulence (sigma_B in nT) from 1-min telemetry
+  const calcSigmaB60 = (refTs, timeField) => {
+    if (!Number.isFinite(refTs)) return 0;
+    const win = enriched.filter(r => Number.isFinite(r[timeField]) && r[timeField] >= refTs - 60 * 60000 && r[timeField] <= refTs);
+    if (win.length < 5) return 0;
+    let mBy = 0, mBz = 0;
+    for (const r of win) { mBy += r.by; mBz += r.bz; }
+    mBy /= win.length; mBz /= win.length;
+    let vSum = 0;
+    for (const r of win) { vSum += (r.by - mBy) ** 2 + (r.bz - mBz) ** 2; }
+    return +Math.min(25, Math.sqrt(vSum / win.length)).toFixed(2);
+  };
+  const nowSigArr = calcSigmaB60(refNowMs, 'arrTs');
+  const nowSigmaB = nowSigArr > 0 ? nowSigArr : calcSigmaB60(targetTs, 'ts');
+  const nextSigmaB = calcSigmaB60(lastTs, 'ts');
 
   // Separate Earth-arriving dynamic pressure so L1 upstream shocks are not prematurely credited to NOW
   let nowPdyn = null, nowShockJumpNpa = 0;
@@ -1273,8 +1299,9 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   return {
     etaMin, nowBz: nowW.bz, nowNewell: nowW.newell, nextBz: inc.bz, nextNewell: inc.newell,
     cleanLatestBz: enriched.length ? +enriched[enriched.length - 1].bz.toFixed(2) : null,
-    avgNewell60, avgNewell90, avgNewell120, avgNewell360,
-    nextAvgNewell60, nextAvgNewell90, nextAvgNewell120, nextAvgNewell360,
+    avgNewell60, avgNewell90, avgNewell120, avgNewell360, avgNewell720,
+    nextAvgNewell60, nextAvgNewell90, nextAvgNewell120, nextAvgNewell360, nextAvgNewell720,
+    nowSigmaB, nextSigmaB,
     precondCoverage, preconditioned,
     nowPdyn, nowShockJumpNpa,
     pdyn: shock.pdyn, shockActive: shock.active, shockJumpNpa: shock.jumpNpa,
@@ -1287,7 +1314,8 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
 function computeAuroraScoreInternal({
   lat = 69.97, lon = 23.27, cloudNow, sunAlt = -15, bz, speed, kp, ovation,
   hpiGw = null, substormJumpNt = 0, pdyn = null, shockJumpNpa = 0,
-  newell = null, preconditionedNewell60 = null, preconditionedNewell360 = null, mlt = null, effMoonPct = 0,
+  newell = null, preconditionedNewell60 = null, preconditionedNewell360 = null,
+  preconditionedNewell720 = null, sigmaB = null, mlt = null, effMoonPct = 0,
   dst = null
 } = {}) {
   const validCoord = Number.isFinite(lat) && Number.isFinite(lon);
@@ -1319,11 +1347,14 @@ function computeAuroraScoreInternal({
   const pre360Val = (preconditionedNewell360 !== null && Number.isFinite(preconditionedNewell360))
     ? Math.max(0, preconditionedNewell360)
     : null;
+  const pre720Val = (preconditionedNewell720 !== null && Number.isFinite(preconditionedNewell720))
+    ? Math.max(0, preconditionedNewell720)
+    : null;
+  const sigBVal = (sigmaB !== null && Number.isFinite(sigmaB)) ? Math.max(0, Math.min(25, sigmaB)) : 0;
 
-  // Real-time effective storm proxy Kp:
-  //   - Newell (2007/2008) Pdyn-coupled dayside reconnection dPhi/dt + Kelvin-Helmholtz viscous flank coupling (sqrt(Pdyn)*V ~ n^0.5*V^2)
-  //   - Two-timescale magnetospheric memory: 120m substorm loading (oval brightness) + Burton (1975) 360m ring-current loading (Kp/oval reach)
-  //   - Gonzalez et al. (1994) Kyoto Dst ring-current depression
+  // v79 Strict Two-Channel Magnetospheric Decoupling:
+  //   Channel 1 (Substorm / Oval Brightness -> swAdj): Pure Newell reconnection (wInst=0.50) + mild viscous flank coupling
+  //   Channel 2 (Planetary Kp / Mid-Lat Oval Reach -> kpFromNewell): 6h/12h Burton ring current + full viscous + Borovsky (2003) sigmaB*V turbulence
   const hasRealShock = pJump >= 3.0 || (pVal >= 6.0 && pJump >= 1.5);
   const pdynCouplingFactor = (pdyn !== null && Number.isFinite(pdyn) && pdyn > 0)
     ? Math.max(0.85, Math.min(1.35, Math.pow(pdyn / 2.0, 0.16)))
@@ -1331,31 +1362,36 @@ function computeAuroraScoreInternal({
   const viscousNewell = (pdyn !== null && Number.isFinite(pdyn) && pVal > 0)
     ? (0.75 * Math.sqrt(pVal) * spdVal)
     : 0;
+  const borovskyTurb = sigBVal > 0 ? (0.80 * sigBVal * spdVal) : 0;
   const kpFromHpi = curHpi !== null ? Math.min(9, Math.max(0, (curHpi - 8) / 14)) : 0;
-  // Strictly monotonic magnetotail blend: smooth 30/70 memory in nominal flow, continuous C0 onset ramp (+0.65 slope)
-  // above newell - preVal > 10000, and immediate 65/35 shock response when an interplanetary shock arrives.
+  // Strictly monotonic substorm magnetotail blend (50/50 nominal, C0 onset ramp above +10000, 65/35 shock branch)
   const subNewell = (newell !== null && Number.isFinite(newell))
     ? (() => {
         if (preVal === null) return newell * pdynCouplingFactor;
-        const baseBlend = 0.30 * newell + 0.70 * preVal;
-        const onsetBlend = 0.65 * newell + 0.35 * preVal - 3500;
+        const baseBlend = 0.50 * newell + 0.50 * preVal;
+        const onsetBlend = 0.65 * newell + 0.35 * preVal - 1500;
         const shockBlend = hasRealShock ? (0.65 * newell + 0.35 * preVal) : baseBlend;
         return Math.max(baseBlend, onsetBlend, shockBlend) * pdynCouplingFactor;
       })()
     : null;
-  // Fast substorm-timescale coupling drives swAdj (oval brightening); two-timescale + full viscous coupling drives planetary Kp / mid-lat oval expansion
-  const effNewell = subNewell !== null ? (subNewell + 0.40 * viscousNewell) : null;
+  const effNewell = subNewell !== null ? (subNewell + 0.25 * viscousNewell) : null;
+  const stormMemVal = pre720Val !== null
+    ? (0.60 * (pre360Val ?? preVal ?? newell ?? 0) + 0.40 * pre720Val)
+    : pre360Val;
   const stormNewell = subNewell !== null
-    ? (pre360Val !== null
-        ? (0.55 * (subNewell + viscousNewell) + 0.45 * (pre360Val * pdynCouplingFactor + viscousNewell))
-        : (subNewell + viscousNewell))
+    ? ((stormMemVal !== null
+        ? (0.55 * (subNewell + viscousNewell) + 0.45 * (stormMemVal * pdynCouplingFactor + viscousNewell))
+        : (subNewell + viscousNewell)) + borovskyTurb)
     : null;
   const kpFromNewell = stormNewell !== null
     ? Math.min(9, Math.max(0, 2.35 * Math.pow(Math.max(0, stormNewell - 800) / 4000, 0.45)))
     : (bzVal < -4 ? Math.min(8, (-bzVal - 2) * 0.35 + Math.max(0, (spdVal - 400) / 150)) : 0);
-  // Ring-current storm depression (Gonzalez et al. 1994: -50 nT moderate, -100 nT intense, -200 nT severe, -350 nT extreme)
-  // Guard against quiet recovery phase (Dst decays over 10-20h after Bz turns north): apply moderate Dst only while active
-  const dstActive = dstVal !== null && (dstVal <= -100 || (dstVal <= -50 && (curKp >= 3.5 || bzVal < -2)));
+  // Ring-current storm depression (Gonzalez et al. 1994) with strict recovery-phase guard:
+  // even deep Dst <= -100 nT requires active solar wind or elevated Kp so dead post-storm recovery never fires false alarms
+  const dstActive = dstVal !== null && (
+    (dstVal <= -100 && (curKp >= 3.0 || bzVal < -1 || (Number.isFinite(newell) && newell >= 2500))) ||
+    (dstVal <= -50 && (curKp >= 3.5 || bzVal < -2))
+  );
   const kpFromDst = dstActive
     ? Math.min(9.0, 5.0 + 4.0 * Math.log1p((-dstVal - 50) / 75) / Math.log1p(300 / 75))
     : 0;
@@ -1410,8 +1446,9 @@ function computeAuroraScoreInternal({
     };
   }
 
-  // Smooth fused geomagnetic base (marginScore capped by globalScore so equatorward cities never outscore oval core!)
-  const kpForBase = Math.max(curKp, effKp * 0.85);
+  // Smooth fused geomagnetic base: when live L1 Newell is available, use symmetric effKp*0.85 so lagging 3h curKp
+  // cannot overpower quiet northward L1; preserve Math.max(curKp, effKp*0.85) for Kp-only forecast hours (newell===null).
+  const kpForBase = (effNewell !== null) ? (effKp * 0.85) : Math.max(curKp, effKp * 0.85);
   const kpScore = Math.max(0, Math.min(100, kpForBase * 14));
   const hpiScore = curHpi !== null ? Math.max(0, Math.min(100, (curHpi - 8) * 1.35)) : null;
   const globalScore = hpiScore !== null ? (0.58 * hpiScore + 0.42 * kpScore) : kpScore;
@@ -1459,7 +1496,8 @@ function computeAuroraScoreInternal({
     ? Math.min(12, 6.5 * Math.log1p((preVal - 3500) / 3500)) * reachFactor * latTap
     : 0;
   const substormAdj = Math.max(0, Math.min(18, (subJump - 10) * 0.75)) * reachFactor;
-  const pdynAdj = Math.max(0, Math.min(12, Math.max((pVal - 4.5) * 2.0, (pJump - 2.2) * 2.5))) * reachFactor;
+  // Transient interplanetary shock jump only (steady-state Pdyn is already physically modeled via pdynCouplingFactor + viscousNewell)
+  const pdynAdj = Math.max(0, Math.min(12, (pJump - 2.2) * 2.5)) * reachFactor;
   // Asymmetric MLT weighting (midnight substorm peak 1.08x vs polar-night dayside cusp 0.78x)
   const mltCos = (mlt !== null && Number.isFinite(mlt)) ? Math.cos((mlt - 0.5) * Math.PI / 12) : 0;
   const mltFactor = mltCos >= 0 ? (1 + 0.08 * mltCos) : (1 + 0.22 * mltCos);
@@ -2686,6 +2724,60 @@ export function parseOpenMeteoHourly12(hourly, lat, lon, timeZone, nowDate, utcO
   return out;
 }
 
+/**
+ * Extract past NWP hourly layered cloud cover (up to maxPastHours, causal t <= current hour)
+ * from an Open-Meteo hourly payload requested with `past_hours=6` so live ground stations can
+ * compute their real-time 6-hour running bias (`obs - NWP`) with zero extra network requests.
+ */
+export function parseOpenMeteoPastHourly(hourly, nowDate = new Date(), utcOffsetSec = null, maxPastHours = 6) {
+  if (!hourly || !Array.isArray(hourly.time) || !hourly.time.length) return [];
+  const safeNow = (nowDate instanceof Date && Number.isFinite(nowDate.getTime())) ? nowDate : new Date();
+  const nowMs = safeNow.getTime();
+  const curHourMs = Math.floor(nowMs / 3600000) * 3600000;
+  const minMs = curHourMs - Math.max(1, Math.min(12, Math.round(maxPastHours))) * 3600000;
+  const firstValid = hourly.time.find(t => t !== null && t !== undefined && (typeof t === 'number' ? Number.isFinite(t) : typeof t === 'string' && t.length >= 10));
+  if (firstValid === undefined) return [];
+  const isUnix = typeof firstValid === 'number';
+
+  const out = [];
+  for (let i = 0; i < hourly.time.length; i++) {
+    const rawT = hourly.time[i];
+    let startMs;
+    if (isUnix) {
+      const tNum = toFinite(rawT);
+      if (tNum === null) continue;
+      startMs = tNum * 1000;
+    } else if (typeof rawT === 'string' && rawT.length >= 10 && Number.isFinite(utcOffsetSec)) {
+      const parsed = Date.parse(rawT + ':00Z');
+      if (!Number.isFinite(parsed)) continue;
+      startMs = parsed - utcOffsetSec * 1000;
+    } else {
+      continue;
+    }
+    if (!Number.isFinite(startMs) || startMs < minMs || startMs > curHourMs + 10 * 60000) continue;
+    const lowF = toFinite(hourly.cloud_cover_low?.[i]);
+    const midF = toFinite(hourly.cloud_cover_mid?.[i]);
+    const highF = toFinite(hourly.cloud_cover_high?.[i]);
+    const totF = toFinite(hourly.cloud_cover?.[i]);
+    const fogVal = inferOpenMeteoFog(hourly, i);
+    const pr = Math.max(0, toFinite(hourly.precipitation?.[i]) ?? 0);
+    const hasLayers = lowF !== null || midF !== null || highF !== null;
+    const block = hasLayers
+      ? computeEffectiveCloud(lowF ?? 0, midF ?? 0, highF ?? 0, fogVal, totF, pr)
+      : computeEffectiveCloud(totF ?? 100, 0, 0, fogVal, totF, pr);
+    out.push({
+      dtMs: startMs,
+      block,
+      clear: 100 - block,
+      cloudLow: lowF !== null ? Math.round(lowF) : null,
+      cloudMid: midF !== null ? Math.round(midF) : null,
+      cloudHigh: highF !== null ? Math.round(highF) : null,
+      precip: pr
+    });
+  }
+  return out.sort((a, b) => a.dtMs - b.dtMs).slice(-Math.max(1, maxPastHours + 1));
+}
+
 export function parseOpenMeteoMultiDay(hourly, lat, lon, timeZone, nowDate, utcOffsetSec = null) {
   if (!hourly || !Array.isArray(hourly.time) || !hourly.time.length) return [];
   const safeNow = (nowDate instanceof Date && Number.isFinite(nowDate.getTime())) ? nowDate : new Date();
@@ -2991,35 +3083,90 @@ export function parseIemMetarCurrent(json, nowMs = Date.now()) {
   };
 }
 
-/** Parse MET Norway /weatherapi/tafmetar/1.0/metar.txt (takes latest line with 90-min guard) */
+/** Parse MET Norway /weatherapi/tafmetar/1.0/metar.txt (latest line with 90-min guard + up to 6h hourly history6h) */
 export function parseMetNorwayMetarText(text, nowMs = Date.now()) {
   if (typeof text !== 'string' || !text.trim()) return null;
   const lines = text.trim().split(/\r?\n/).map(l => l.trim()).filter(l => /^(?:(?:METAR|SPECI)\s+)?[A-Z]{4}\s+\d{6}Z\b/.test(l));
   if (!lines.length) return null;
-  const last = lines[lines.length - 1];
-  const m = last.match(/^(?:(?:METAR|SPECI)\s+)?([A-Z]{4})\s+(\d{2})(\d{2})(\d{2})Z\b/);
-  if (!m) return null;
-  const [, icao, ddStr, hhStr, mmStr] = m;
-  const dd = parseInt(ddStr, 10), hh = parseInt(hhStr, 10), mm = parseInt(mmStr, 10);
-  if (dd < 1 || dd > 31 || hh > 23 || mm > 59) return null;
   const ref = new Date(nowMs);
-  // Resolve day-of-month rollover cleanly without Date.UTC silent month overflow (e.g. Feb 31 -> Mar 3)
-  let bestMs = null, bestDiff = Infinity;
-  for (const moOff of [-1, 0, 1]) {
-    const cand = Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth() + moOff, dd, hh, mm);
-    if (new Date(cand).getUTCDate() !== dd) continue;
-    const diff = Math.abs(nowMs - cand);
-    if (diff < bestDiff) { bestDiff = diff; bestMs = cand; }
+  const parseLine = (line) => {
+    const m = line.match(/^(?:(?:METAR|SPECI)\s+)?([A-Z]{4})\s+(\d{2})(\d{2})(\d{2})Z\b/);
+    if (!m) return null;
+    const [, icao, ddStr, hhStr, mmStr] = m;
+    const dd = parseInt(ddStr, 10), hh = parseInt(hhStr, 10), mm = parseInt(mmStr, 10);
+    if (dd < 1 || dd > 31 || hh > 23 || mm > 59) return null;
+    let bestMs = null, bestDiff = Infinity;
+    for (const moOff of [-1, 0, 1]) {
+      const cand = Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth() + moOff, dd, hh, mm);
+      if (new Date(cand).getUTCDate() !== dd) continue;
+      const diff = Math.abs(nowMs - cand);
+      if (diff < bestDiff) { bestDiff = diff; bestMs = cand; }
+    }
+    if (!Number.isFinite(bestMs)) return null;
+    const ageMin = Math.round((nowMs - bestMs) / 60000);
+    if (ageMin > 390 || ageMin < -15) return null;
+    const sky = parseMetarSkyCover([], [], '', line);
+    if (!sky) return null;
+    return { icao, obsMs: bestMs, ageMin: Math.max(0, ageMin), source: 'MET Norway', ...sky };
+  };
+
+  let latest = null;
+  const byHour = new Map();
+  for (const line of lines) {
+    const rec = parseLine(line);
+    if (!rec) continue;
+    if (!latest || rec.obsMs > latest.obsMs) latest = rec;
+    const hrBucket = Math.round(rec.obsMs / 3600000);
+    const hrDiff = Math.abs(rec.obsMs - hrBucket * 3600000);
+    const prev = byHour.get(hrBucket);
+    if (!prev || hrDiff < prev.hrDiff) byHour.set(hrBucket, { rec, hrDiff });
   }
-  if (!Number.isFinite(bestMs)) return null;
-  const ageMin = Math.round((nowMs - bestMs) / 60000);
-  if (ageMin > 90 || ageMin < -15) return null;
-  const sky = parseMetarSkyCover([], [], '', last);
-  if (!sky) return null;
+  if (!latest || latest.ageMin > 90) return null;
+  const history6h = [...byHour.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, v]) => v.rec)
+    .slice(-6);
+  return { ...latest, history6h };
+}
+
+/**
+ * Parse IEM ASOS CSV (`cgi-bin/request/asos.py`) covering the past 6 hours for global airports.
+ * Returns `{ latest, history6h }` where `latest` enforces the same 90-min freshness guard and
+ * `history6h` provides deduplicated hourly observations (up to 6 entries) for causal 6h running bias.
+ */
+export function parseIemAsosHistoryCsv(csvText, nowMs = Date.now()) {
+  if (typeof csvText !== 'string' || !csvText.includes('\n')) return null;
+  let latest = null;
+  const byHour = new Map();
+  for (const line of csvText.trim().split(/\r?\n/).slice(1)) {
+    const c = line.split(',');
+    if (c.length < 11) continue;
+    const station = String(c[0] || '').trim().toUpperCase();
+    const obsMs = Date.parse(String(c[1] || '').trim().replace(' ', 'T') + ':00Z');
+    if (!Number.isFinite(obsMs)) continue;
+    const ageMin = Math.round((nowMs - obsMs) / 60000);
+    if (ageMin > 390 || ageMin < -15) continue;
+    const skyc = [c[2], c[3], c[4], c[5]].filter(s => s && s.trim() && s.trim() !== 'M').map(s => s.trim());
+    const skyl = [c[6], c[7], c[8], c[9]].map(v => (v && v.trim() !== 'M' && Number.isFinite(Number(v))) ? Number(v) : null);
+    const wx = (c[10] && c[10].trim() !== 'M') ? c[10].trim() : '';
+    const raw = c.slice(11).join(',').trim();
+    const sky = parseMetarSkyCover(skyc, skyl, wx, raw);
+    if (!sky) continue;
+    const rec = { icao: station, obsMs, ageMin: Math.max(0, ageMin), source: 'IEM', ...sky };
+    if (!latest || obsMs > latest.obsMs) latest = rec;
+    const hrBucket = Math.round(obsMs / 3600000);
+    const hrDiff = Math.abs(obsMs - hrBucket * 3600000);
+    const prev = byHour.get(hrBucket);
+    if (!prev || hrDiff < prev.hrDiff) byHour.set(hrBucket, { rec, hrDiff });
+  }
+  const history6h = [...byHour.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, v]) => v.rec)
+    .slice(-6);
+  if (!history6h.length) return null;
   return {
-    icao, obsMs: bestMs, ageMin: Math.max(0, ageMin),
-    source: 'MET Norway',
-    ...sky
+    latest: (latest && latest.ageMin <= 90) ? { ...latest, history6h } : null,
+    history6h
   };
 }
 
@@ -3055,11 +3202,33 @@ export function findNearestSmhiCloudStation(lat, lon, maxDistKm = 55) {
 /**
  * Parse SMHI Open Data parameter 16 (total cloud cover %) from automated Vaisala laser ceilometers.
  * Strictly requires quality === 'G' (approved), finite 0..100 %, and freshness <= 90 min.
+ * Also extracts up to 6 past hourly approved readings into `history6h` when `latest-day` is fetched.
  */
 export function parseSmhiCloudObs(json, nowMs = Date.now(), stationId = '') {
   const vals = json?.value;
   if (!Array.isArray(vals) || !vals.length) return null;
+  const stId = String(stationId || json?.station?.key || '').trim();
+  const buildRec = (obsMs, rawPct) => {
+    const effCloud = Math.max(0, Math.min(100, Math.round(rawPct)));
+    const clearPct = 100 - effCloud;
+    const skyCode = effCloud === 0 ? 'CLR' : (effCloud <= 25 ? 'FEW' : (effCloud <= 50 ? 'SCT' : (effCloud <= 88 ? 'BKN' : 'OVC')));
+    return {
+      icao: stId ? `SMHI-${stId}` : 'SMHI',
+      stationId: stId,
+      obsMs,
+      ageMin: Math.max(0, Math.round((nowMs - obsMs) / 60000)),
+      source: 'SMHI',
+      effCloud,
+      clearPct,
+      skyCode,
+      clearScope: effCloud === 0 ? 'ceilometer-12kft' : 'all-sky',
+      ceilingM: null,
+      hasPrecipFog: false
+    };
+  };
+
   let best = null;
+  const byHour = new Map();
   for (const v of vals) {
     if (!v || typeof v !== 'object') continue;
     if (String(v.quality || '').trim().toUpperCase() !== 'G') continue;
@@ -3068,28 +3237,20 @@ export function parseSmhiCloudObs(json, nowMs = Date.now(), stationId = '') {
     if (obsMs > 0 && obsMs < 1e12) obsMs *= 1000;
     const rawPct = toFinite(v.value);
     if (rawPct === null || rawPct < 0 || rawPct > 100) continue;
-    if (!best || obsMs > best.obsMs) best = { obsMs, rawPct };
+    const ageMin = Math.round((nowMs - obsMs) / 60000);
+    if (ageMin > 390 || ageMin < -15) continue;
+    if (!best || obsMs > best.obsMs) best = { obsMs, rawPct, ageMin };
+    const hrBucket = Math.round(obsMs / 3600000);
+    const hrDiff = Math.abs(obsMs - hrBucket * 3600000);
+    const prev = byHour.get(hrBucket);
+    if (!prev || hrDiff < prev.hrDiff) byHour.set(hrBucket, { obsMs, rawPct, hrDiff });
   }
-  if (!best) return null;
-  const ageMin = Math.round((nowMs - best.obsMs) / 60000);
-  if (ageMin > 90 || ageMin < -15) return null;
-  const effCloud = Math.max(0, Math.min(100, Math.round(best.rawPct)));
-  const clearPct = 100 - effCloud;
-  const skyCode = effCloud === 0 ? 'CLR' : (effCloud <= 25 ? 'FEW' : (effCloud <= 50 ? 'SCT' : (effCloud <= 88 ? 'BKN' : 'OVC')));
-  const stId = String(stationId || json?.station?.key || '').trim();
-  return {
-    icao: stId ? `SMHI-${stId}` : 'SMHI',
-    stationId: stId,
-    obsMs: best.obsMs,
-    ageMin: Math.max(0, ageMin),
-    source: 'SMHI',
-    effCloud,
-    clearPct,
-    skyCode,
-    clearScope: effCloud === 0 ? 'ceilometer-12kft' : 'all-sky',
-    ceilingM: null,
-    hasPrecipFog: false
-  };
+  if (!best || best.ageMin > 90 || best.ageMin < -15) return null;
+  const history6h = [...byHour.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, v]) => buildRec(v.obsMs, v.rawPct))
+    .slice(-6);
+  return { ...buildRec(best.obsMs, best.rawPct), history6h };
 }
 
 /**
@@ -3483,7 +3644,7 @@ export function parseFmiCloudObs(xmlText, lat, lon, nowMs = Date.now(), maxDistK
   if (typeof xmlText !== 'string' || !xmlText.includes('BsWfsElement')) return null;
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
 
-  const latestByPos = new Map();
+  const byPos = new Map();
   const re = /<gml:pos>([^<]+)<\/gml:pos>[\s\S]*?<BsWfs:Time>([^<]+)<\/BsWfs:Time>[\s\S]*?<BsWfs:ParameterName>([^<]+)<\/BsWfs:ParameterName>[\s\S]*?<BsWfs:ParameterValue>([^<]+)<\/BsWfs:ParameterValue>/g;
   let m;
   while ((m = re.exec(xmlText)) !== null) {
@@ -3493,29 +3654,34 @@ export function parseFmiCloudObs(xmlText, lat, lon, nowMs = Date.now(), maxDistK
     const obsMs = Date.parse(m[2].trim());
     if (!Number.isFinite(obsMs)) continue;
     const ageMin = Math.round((nowMs - obsMs) / 60000);
-    if (ageMin > 60 || ageMin < -15) continue;
+    if (ageMin > 390 || ageMin < -15) continue;
     const posKey = m[1].trim();
-    const prev = latestByPos.get(posKey);
-    if (!prev || obsMs > prev.obsMs) latestByPos.set(posKey, { obsMs, ageMin: Math.max(0, ageMin), oktas });
+    let entry = byPos.get(posKey);
+    if (!entry) { entry = { latest: null, byHour: new Map() }; byPos.set(posKey, entry); }
+    if (ageMin <= 60 && (!entry.latest || obsMs > entry.latest.obsMs)) {
+      entry.latest = { obsMs, ageMin: Math.max(0, ageMin), oktas };
+    }
+    const hrBucket = Math.round(obsMs / 3600000);
+    const hrDiff = Math.abs(obsMs - hrBucket * 3600000);
+    const prevHr = entry.byHour.get(hrBucket);
+    if (!prevHr || hrDiff < prevHr.hrDiff) entry.byHour.set(hrBucket, { obsMs, ageMin: Math.max(0, ageMin), oktas, hrDiff });
   }
-  if (!latestByPos.size) return null;
+  if (!byPos.size) return null;
 
   let best = null;
-  for (const [posKey, rec] of latestByPos) {
+  for (const [posKey, entry] of byPos) {
+    if (!entry.latest) continue;
     const parts = posKey.split(/\s+/).map(Number);
     if (parts.length < 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) continue;
     const [sLat, sLon] = parts;
     const d = computeDistanceKm(lat, lon, sLat, sLon);
     if (!Number.isFinite(d) || d > maxDistKm) continue;
     if (!best || d < best.distKm) {
-      best = { lat: sLat, lon: sLon, distKm: +d.toFixed(1), ...rec };
+      best = { lat: sLat, lon: sLon, distKm: +d.toFixed(1), ...entry.latest, byHour: entry.byHour };
     }
   }
   if (!best) return null;
 
-  const effCloud = Math.max(0, Math.min(100, Math.round((best.oktas / 8) * 100)));
-  const clearPct = 100 - effCloud;
-  const skyCode = effCloud === 0 ? 'CLR' : (effCloud <= 25 ? 'FEW' : (effCloud <= 50 ? 'SCT' : (effCloud <= 88 ? 'BKN' : 'OVC')));
   // Human-readable nearest Lapland station name when close to known FMI sites
   let name = 'FMI Lapland';
   let bestNmDist = 25;
@@ -3523,23 +3689,33 @@ export function parseFmiCloudObs(xmlText, lat, lon, nowMs = Date.now(), maxDistK
     const d = computeDistanceKm(best.lat, best.lon, st.lat, st.lon);
     if (Number.isFinite(d) && d < bestNmDist) { bestNmDist = d; name = st.name; }
   }
-  return {
-    icao: 'FMI',
-    stationId: 'FMI',
-    name,
-    lat: best.lat,
-    lon: best.lon,
-    distKm: best.distKm,
-    obsMs: best.obsMs,
-    ageMin: best.ageMin,
-    source: 'FMI',
-    effCloud,
-    clearPct,
-    skyCode,
-    clearScope: effCloud === 0 ? 'ceilometer-12kft' : 'all-sky',
-    ceilingM: null,
-    hasPrecipFog: false
+  const buildFmiRec = (rec) => {
+    const effCloud = Math.max(0, Math.min(100, Math.round((rec.oktas / 8) * 100)));
+    const clearPct = 100 - effCloud;
+    const skyCode = effCloud === 0 ? 'CLR' : (effCloud <= 25 ? 'FEW' : (effCloud <= 50 ? 'SCT' : (effCloud <= 88 ? 'BKN' : 'OVC')));
+    return {
+      icao: 'FMI',
+      stationId: 'FMI',
+      name,
+      lat: best.lat,
+      lon: best.lon,
+      distKm: best.distKm,
+      obsMs: rec.obsMs,
+      ageMin: rec.ageMin,
+      source: 'FMI',
+      effCloud,
+      clearPct,
+      skyCode,
+      clearScope: effCloud === 0 ? 'ceilometer-12kft' : 'all-sky',
+      ceilingM: null,
+      hasPrecipFog: false
+    };
   };
+  const history6h = [...best.byHour.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, v]) => buildFmiRec(v))
+    .slice(-6);
+  return { ...buildFmiRec(best), history6h };
 }
 
 /**
@@ -3657,6 +3833,45 @@ export function resolveBmaComparableInputs(h1, h2, metarObs) {
   return { m1: v1, m2: v2, obs: 0 };
 }
 
+/**
+ * Compute causal multi-hour (up to 6h) running station-vs-NWP cloud bias (obs - NWP) from matched hourly pairs.
+ * Returns null if fewer than 2 matched hours are available.
+ */
+export function computeMetarRunningBias6h(matchedPairs) {
+  if (!Array.isArray(matchedPairs) || matchedPairs.length < 2) return null;
+  let sum = 0, n = 0;
+  for (const p of matchedPairs.slice(-6)) {
+    if (!p || !p.obs || !p.nwp || !Number.isFinite(p.nwp.block)) continue;
+    const sObs = resolveScopeAdjustedObs(p.obs, p.nwp) ?? p.obs.effCloud;
+    if (!Number.isFinite(sObs)) continue;
+    sum += (sObs - p.nwp.block);
+    n++;
+  }
+  return n >= 2 ? +(sum / n).toFixed(1) : null;
+}
+
+/**
+ * Match a station's past-6h hourly observation list (`history6h`) against past hourly NWP points
+ * (`pastNwpHrs`, tolerance ±35 min) and return the causal 6-hour running bias (`obs - NWP`), or null.
+ */
+export function matchStationHistory6hToNwp(history6h, pastNwpHrs) {
+  if (!Array.isArray(history6h) || history6h.length < 2 || !Array.isArray(pastNwpHrs) || !pastNwpHrs.length) {
+    return null;
+  }
+  const pairs = [];
+  for (const obs of history6h) {
+    if (!obs || !Number.isFinite(obs.obsMs) || !Number.isFinite(obs.effCloud)) continue;
+    let bestNwp = null, bestDiff = 35 * 60000;
+    for (const nwp of pastNwpHrs) {
+      if (!nwp || !Number.isFinite(nwp.dtMs) || !Number.isFinite(nwp.block)) continue;
+      const diff = Math.abs(obs.obsMs - nwp.dtMs);
+      if (diff <= bestDiff) { bestDiff = diff; bestNwp = nwp; }
+    }
+    if (bestNwp) pairs.push({ obs, nwp: bestNwp });
+  }
+  return computeMetarRunningBias6h(pairs);
+}
+
 export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
   if (!Array.isArray(hereHrs) || !hereHrs.length || !metarObs || !Number.isFinite(metarObs.effCloud)) {
     return { hours: hereHrs || [], applied: false };
@@ -3669,12 +3884,14 @@ export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
   const scope = metarObs.clearScope || 'all-sky';
   const sensorObs0 = resolveScopeAdjustedObs(metarObs, hereHrs[0]) ?? metarObs.effCloud;
   const delta0 = sensorObs0 - rawNwpCloud0;
+  const bias6h = Number.isFinite(metarObs.runningBias6h) ? Math.max(-60, Math.min(60, metarObs.runningBias6h)) : 0;
 
-  // v78 Unified-Lag Taylor-Advection STEPS Kalman Nowcast (verified on 60d temporal/spatial blind vault across 9 global airports):
-  //   - Eliminates age/lead double-counting via unified physical elapsed lag dt = idx + age/60 hours
-  //   - Taylor's Frozen-Turbulence advection: 1/tau(U) = 1/tau_rad(7h) + 3.6*min(U,15)/L_syn(180km)
-  //     (calm valley/Alpine inversions persist longer; strong synoptic cyclones advect & trust NWP faster)
-  //   - Active frontal precipitation (>=0.2 mm/h) confirms synoptic lift -> shorter tau (*0.80)
+  // v79 Pruned Pure Unified-Lag Linear Kalman + Front-Gated Asymmetric 6h Running Bias (M2b):
+  //   - Pruned all 3 ablation-proven noise terms (nwpTrend double-counting, 10m surface wind tau(U), frontalPrecip)
+  //   - Pure 2-constant unified elapsed-lag Kalman across the full 6h synoptic correlation scale (+0h..+6h),
+  //     with smooth tail handoff at +7h (0.50x) and +8h (0.25x) -> 0 at +9h (eliminates the legacy +3h->+4h cliff!)
+  //   - Front-gated persistent 6h station bias corrects stationary inversion/lee error while gating negative bias
+  //     against approaching fronts (incoming NWP cloud rise or precip >= 0.1 mm/h) to improve BOTH MAE and Clear-Sky Brier Score.
   const peakGain = (metarObs.source === 'SMHI' || metarObs.source === 'FMI') ? 0.86 : 0.94;
   const spaceW = peakGain * Math.exp(-d / 45);
   const ageH = age / 60;
@@ -3685,17 +3902,20 @@ export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
 
   let weight0 = 0;
   const hours = hereHrs.map((h, idx) => {
-    if (idx > 3 || !Number.isFinite(h?.block)) return h;
-    // Resolve clearScope per forecast hour so an incoming t+2h altostratus deck isn't erased by a t0 CAVOK report
+    if (idx > 8 || !Number.isFinite(h?.block)) return h;
+    // Resolve clearScope per forecast hour so an incoming altostratus deck isn't erased by a t0 CAVOK report
     const sObs = resolveScopeAdjustedObs(metarObs, h) ?? metarObs.effCloud;
-    const u = Number.isFinite(h.windMs) ? Math.max(0, Math.min(15, h.windMs)) : 4.0;
-    let tau = 1 / ((1 / 7.0) + (3.6 * u) / 180.0);
-    if (idx >= 1 && Number(h.precip || 0) >= 0.2) tau *= 0.80;
-    const w = spaceW * Math.exp(-(idx + ageH) / tau);
+    const tailMult = idx <= 6 ? 1.0 : (idx === 7 ? 0.50 : 0.25);
+    const w = spaceW * Math.exp(-(idx + ageH) / 6.0) * tailMult;
     if (idx === 0) weight0 = w;
-    const nwpTrend = h.block - rawNwpCloud0;
-    const anchored = Math.max(0, Math.min(100, sObs + 0.15 * nwpTrend));
-    let block = Math.max(0, Math.min(100, Math.round(w * anchored + (1 - w) * h.block)));
+    let nwpBg = h.block;
+    if (bias6h !== 0) {
+      const incoming = Math.max(0, h.block - rawNwpCloud0);
+      const negGate = Number(h.precip || 0) >= 0.1 ? 0 : Math.exp(-incoming / 20);
+      const effBias = (bias6h < 0 ? (0.25 * bias6h * negGate) : (0.50 * bias6h)) * tailMult;
+      nwpBg = Math.max(0, Math.min(100, h.block + effBias));
+    }
+    let block = Math.max(0, Math.min(100, Math.round(w * sObs + (1 - w) * nwpBg)));
     if (idx === 0 && activePrecipFloor > block) block = activePrecipFloor;
     const clear = 100 - block;
     let txt = h.txt;
@@ -4120,6 +4340,8 @@ export function scoreHourlyForecast12(hrs, {
   hpiGw = null, bz = 0, nextBz = null, speed = 400, newell = null, nextNewell = null,
   predKp1h = null, preconditionedNewell60 = null, nextPreconditionedNewell60 = null,
   preconditionedNewell360 = null, nextPreconditionedNewell360 = null,
+  preconditionedNewell720 = null, nextPreconditionedNewell720 = null,
+  sigmaB = null, nextSigmaB = null,
   substormJumpNt = 0, pdyn = null, nextPdyn = null, shockJumpNpa = 0, nextShockJumpNpa = null,
   dst = null, nextDst = null, nowOverride = null
 } = {}) {
@@ -4167,6 +4389,11 @@ export function scoreHourlyForecast12(hrs, {
     const precond360H = i === 0
       ? preconditionedNewell360
       : (i === 1 ? (Number.isFinite(nextPreconditionedNewell360) ? nextPreconditionedNewell360 : preconditionedNewell360) : null);
+    const precond720H = i === 0
+      ? preconditionedNewell720
+      : (i === 1 ? (Number.isFinite(nextPreconditionedNewell720) ? nextPreconditionedNewell720 : preconditionedNewell720) : null);
+    const rawSigB = i === 0 ? sigmaB : (Number.isFinite(nextSigmaB) ? nextSigmaB : sigmaB);
+    const sigBH = liveW > 0 && Number.isFinite(rawSigB) ? +(rawSigB * liveW).toFixed(2) : null;
     const mltShiftH = 2.0 * Math.cos((mltH - 0.5) * Math.PI / 12);
     const neededKpH = requiredKpForMagLat(absMag + mltShiftH);
     const estOvFc = neededKpH > 1.5
@@ -4178,6 +4405,7 @@ export function scoreHourlyForecast12(hrs, {
       lat, lon, cloudNow: h.block, sunAlt: sunAltH,
       bz: bzH, speed: spdH, kp: kpFc, ovation: ovH, hpiGw: hpiH, newell: nwH,
       preconditionedNewell60: precondH, preconditionedNewell360: precond360H,
+      preconditionedNewell720: precond720H, sigmaB: sigBH,
       substormJumpNt: liveW > 0 ? Math.round((substormJumpNt || 0) * liveW) : 0,
       pdyn: pdynH, shockJumpNpa: liveW > 0 ? +((rawShock || 0) * liveW).toFixed(2) : 0,
       dst: dstH,
