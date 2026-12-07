@@ -923,7 +923,7 @@ async function run() {
       'GFZ Potsdam 30-min Hp30 Geomagnetic Index',
       'NOAA SWPC DSCOVR/ACE Real-Time L1 Solar Wind'
     ],
-    disclaimerZh: '僅驗證數值預報與當地氣象觀測站同化雲量（含同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照機場雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。',
+    disclaimerZh: '僅驗證數值預報與當地氣象觀測站同化雲量（含同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照當地氣象觀測站雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。',
     disclaimerEn: 'Verifies raw NWP & causal METAR-assimilated cloud forecasts (matched-cohort same-model bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 (unlocks AUC/PR-AUC at >=10 independent episodes) — not a local naked-eye visibility guarantee.'
   };
 

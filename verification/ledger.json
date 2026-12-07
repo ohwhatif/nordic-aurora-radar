@@ -5563,6 +5563,33 @@
       "effCloud": 64,
       "rawTotal": 65,
       "model": "om_4center"
+    },
+    {
+      "icao": "BIRK",
+      "ts": 1796616000000,
+      "obsCloud": 0,
+      "obsClearScope": "below-5000ft",
+      "effCloud": 34,
+      "rawTotal": 35,
+      "model": "om_4center"
+    },
+    {
+      "icao": "NZQN",
+      "ts": 1796616000000,
+      "obsCloud": 85,
+      "obsClearScope": "all-sky",
+      "effCloud": 99,
+      "rawTotal": 99,
+      "model": "om_4center"
+    },
+    {
+      "icao": "YMHB",
+      "ts": 1796616000000,
+      "obsCloud": 94,
+      "obsClearScope": "all-sky",
+      "effCloud": 64,
+      "rawTotal": 65,
+      "model": "om_4center"
     }
   ],
   "l1Graded": [
