@@ -221,7 +221,7 @@ export async function fetchAuroraWatchUkXml(nowMs = Date.now(), signal = null) {
   return null;
 }
 
-/** Fault-isolated INTERMAGNET / BGS GIN real-time 1-min observatory fetch (NZ, AU, JP, GL, AQ, SE, CORS *) */
+/** Fault-isolated INTERMAGNET / BGS GIN real-time 1-min observatory fetch (NZ, AU, GL, AQ, SE, CORS *) */
 export async function fetchIntermagnetIagaText(station, nowMs = Date.now(), signal = null) {
   if (!station?.code) return null;
   const cached = interMagCache.get(station.code);
@@ -229,9 +229,11 @@ export async function fetchIntermagnetIagaText(station, nowMs = Date.now(), sign
     return cached.txt;
   }
   try {
-    const dStr = new Date(nowMs).toISOString().slice(0, 10);
-    const u = `https://imag-data.bgs.ac.uk/GIN_V1/GINServices?Request=GetData&format=IAGA2002&observatoryIagaCode=${encodeURIComponent(station.code)}&samplesPerDay=minute&dataStartDate=${dStr}&dataDuration=1`;
-    const r = await fetchWithTimeout(u, { timeoutMs: 4200, signal }).catch(() => null);
+    // Request 2 UTC days starting yesterday so 00:00–01:10 UTC never suffers a midnight blackout
+    // and parseIntermagnetIaga2002 receives a full 24h quiet-reference baseline.
+    const dStr = new Date(nowMs - 86400000).toISOString().slice(0, 10);
+    const u = `https://imag-data.bgs.ac.uk/GIN_V1/GINServices?Request=GetData&format=IAGA2002&observatoryIagaCode=${encodeURIComponent(station.code)}&samplesPerDay=minute&dataStartDate=${dStr}&dataDuration=2`;
+    const r = await fetchWithTimeout(u, { timeoutMs: 5500, signal }).catch(() => null);
     const txt = await safeText(r);
     if (txt && txt.includes('DATE')) {
       if (interMagCache.size >= 16) interMagCache.delete(interMagCache.keys().next().value);
@@ -844,7 +846,10 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
     // Causal Optimal Interpolation + Front-Gated 6h Running Bias with live ground ceilometer (METAR / SMHI / FMI, +0h..+6h + smooth +7/+8h handoff)
     if (metarRaw && activeStation && out.hereHrs.length) {
       let runningBias6h = Number.isFinite(metarRaw.runningBias6h) ? metarRaw.runningBias6h : null;
-      if (runningBias6h === null && Array.isArray(metarRaw.history6h) && metarRaw.history6h.length >= 2 && omList[0]?.hourly) {
+      // Same-model guard: never subtract Open-Meteo 6h error from MET Norway 2.5km MEPS primary forecasts
+      // unless BMA has shifted majority weight (>=0.65) onto Open-Meteo.
+      const allowOmRunningBias = !out.usedMet || (Number.isFinite(out.bmaWeight2) && out.bmaWeight2 >= 0.65);
+      if (allowOmRunningBias && runningBias6h === null && Array.isArray(metarRaw.history6h) && metarRaw.history6h.length >= 2 && omList[0]?.hourly) {
         let pastNwpHrs = [];
         if (activeOmModels && activeOmModels.length >= 2) {
           const pastLists = activeOmModels

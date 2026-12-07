@@ -99,14 +99,14 @@
         為了確保零資料外洩，此每日自動帳本刻意量測<strong>「尚未套用當地氣象站即時校正」前的原始數值預報</strong>——同時證明極區原始雲量誤差本就偏大（約 25–35%），這正是本雷達必須結合「分層雲權重＋當地測雲儀即時校正＋360° 備案路線」的原因。
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-        <span id="vStatusPill" class="v-pill ok">LIVE · v80 · 6h Audit Active</span>
-        <span id="vUpdatedAt" class="v-pill">Updated: 2026-12-07 01:31 UTC</span>
+        <span id="vStatusPill" class="v-pill ok">LIVE · v83 · 6h Audit Active</span>
+        <span id="vUpdatedAt" class="v-pill">Updated: 2026-12-07 03:58 UTC</span>
       </div>
       <div class="v-grid" id="vSummaryGrid">
-        <div class="v-kv"><span>Raw Layered Cloud MAE · lower is better｜原始分層雲量誤差（越低越準）</span><strong id="vLayeredMae">24.1%</strong><small id="vCloudBase">3.8 pts less error than raw total (27.9%) · False-clear 13.4%</small></div>
-        <div class="v-kv"><span>Daily Rolling Sample｜滾動樣本進度</span><strong id="vStations">296 checks (9 live)</strong><small id="vProspCount">Prospective +1/+3/+6/+12h: 296 graded · 54 locked · v79/v80: 0 graded / 54 locked</small></div>
-        <div class="v-kv"><span>30d GFZ Hp30 Bins｜近 30 天地磁</span><strong id="vHp30Bins">1,439</strong><small id="vHp30Events">Active (≥4): 52 · Storm (≥5): 8</small></div>
-        <div class="v-kv"><span>Rolling Pure-L1 AUC｜滾動太陽風驗證</span><strong id="vL1Auc">0.933</strong><small id="vL1Note">496 bins (17 active) · Inst 0.893 → 120m 0.943 → 6h 0.918</small></div>
+        <div class="v-kv"><span>Raw Layered Cloud MAE · lower is better｜原始分層雲量誤差（越低越準）</span><strong id="vLayeredMae">24.7%</strong><small id="vCloudBase">3.8 pts less error than raw total (28.5%) · False-clear 13%</small></div>
+        <div class="v-kv"><span>Daily Rolling Sample｜滾動樣本進度</span><strong id="vStations">314 checks (9 live)</strong><small id="vProspCount">Prospective +1/+3/+6/+12h: 314 graded · 72 locked · v79–v83: 18 graded / 72 locked</small></div>
+        <div class="v-kv"><span>30d GFZ Hp30 Bins｜近 30 天地磁</span><strong id="vHp30Bins">1,440</strong><small id="vHp30Events">Active (≥4): 52 · Storm (≥5): 8</small></div>
+        <div class="v-kv"><span>Rolling Pure-L1 AUC｜滾動太陽風驗證</span><strong id="vL1Auc">Accumulating</strong><small id="vL1Note">499 bins (3/10 independent Hp30≥4 episodes) · unlocks at ≥10 episodes</small></div>
       </div>
       <div id="vLeadRow" class="v-grid" style="display:none;margin-top:8px;"></div>
       <div id="vStationWrap" style="display:none;margin-top:10px;overflow-x:auto;">
@@ -120,7 +120,7 @@
         (1) Raw Arctic NWP misses localized fjord clouds &amp; marine stratus; our live app fuses real-time METAR/SMHI/FMI sky sensors within 55 km to cut `+1h` error from `24.0% → 18.3%` and False-Clear from `7.5% → 3.2%`. (2) Automated airport laser ceilometers (`NCD`/`CLR`) also cannot detect thin cirrus above ~12,500 ft, which inflates apparent error when high clouds are present.<br/>
         <strong>為何這裡原始模型誤差約 25–33%，但兩冬實測 App 誤差僅 18.3%？</strong> 因為上表是「未校正原始數值預報」的裸測基準；線上 App 實際運作時會融合 55 km 內氣象站雷射測雲儀，將假晴空率從 7.5% 壓低至 3.2%。此外自動測雲儀無法偵測高空薄卷雲，也會讓原始誤差看起來偏高。
       </div>
-      <p id="vDisclaimer" class="v-disc">Verifies raw NWP &amp; causal METAR-assimilated cloud forecasts (v79 6h bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 — not a local naked-eye visibility guarantee. / 僅驗證數值預報與當地氣象觀測站同化雲量（含 v79 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照當地氣象觀測站雷射測雲儀與 GFZ Hp30），非單點肉眼極光保證。</p>
+      <p id="vDisclaimer" class="v-disc">Verifies raw NWP &amp; causal METAR-assimilated cloud forecasts (matched-cohort same-model bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 (unlocks AUC/PR-AUC at &gt;=10 independent episodes) — not a local naked-eye visibility guarantee. / 僅驗證數值預報與當地氣象觀測站同化雲量（含同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照機場雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。</p>
     </section>
 
     <!-- 3. COPERNICUS GLO-30 SATELLITE MOUNTAIN-RIDGE HORIZON MASKS -->

@@ -35,7 +35,7 @@ jobs:
         run: node tests/benchmark.mjs
       - name: Run Anti-Overfit Data Lab Gate D (4D monotonicity, CME shock responsiveness & live ledger non-regression)
         run: node tests/anti-overfit-protocol.mjs --offline
-      - name: Run Demand-Weighted Global Human-Utility & Multi-Step Field Journey CI Gate (10,000 sessions × 25 hubs + 1,500 safety/stability journeys)
+      - name: Run Decision-Policy, Multi-Step Safety & Real-Earth Ledger Replay CI Gate (10,000 policy sweeps + unique safety journeys + live ledger replay)
         run: node tests/field-utility-audit.mjs
       - name: Run 27-case real-iPhone (Portrait + Safe-Area Landscape), iPad Mini/Air, Desktop (1024/1280 ZH+EN), multi-font & red-mode UI QA gate
         run: node tests/ui-qa.mjs

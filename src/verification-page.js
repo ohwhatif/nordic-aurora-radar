@@ -48,7 +48,7 @@ export async function hydrateVerificationPage() {
     set('vCloudBase', `${baseTxt}${fcTxt}`);
     set('vStations', `${ca.samples ?? 0} checks (${ca.airportsCheckedNow ?? '--'} live)`);
     const v79Tag = Number.isFinite(ca.v79ProspectiveSamples)
-      ? ` · v79: ${ca.v79ProspectiveSamples} graded / ${ca.v79PendingSamples ?? 0} locked`
+      ? ` · v79–v83: ${ca.v79ProspectiveSamples} graded / ${ca.v79PendingSamples ?? 0} locked`
       : '';
     set('vProspCount', `Prospective +1/+3/+6/+12h: ${ca.prospectiveSamples ?? 0} graded · ${ca.pendingProspective ?? 0} locked${v79Tag}`);
     set('vHp30Bins', Number.isFinite(ga.gfzHp30Bins30d) ? `${ga.gfzHp30Bins30d.toLocaleString()}` : '--');
@@ -57,16 +57,25 @@ export async function hydrateVerificationPage() {
       const heroAuc = Number.isFinite(ga.l1V79ScoreRocAuc)
         ? ga.l1V79ScoreRocAuc
         : (Number.isFinite(ga.l1Precond120RocAuc) ? ga.l1Precond120RocAuc : ga.l1RocAuc);
-      set('vL1Auc', `${heroAuc}`);
+      const heroPr = Number.isFinite(ga.l1V79ScorePrAuc)
+        ? ga.l1V79ScorePrAuc
+        : (Number.isFinite(ga.l1Precond120PrAuc) ? ga.l1Precond120PrAuc : ga.l1PrAuc);
+      set('vL1Auc', Number.isFinite(heroPr) ? `ROC ${heroAuc} · PR ${heroPr}` : `${heroAuc}`);
       const preParts = [`Inst ${ga.l1RocAuc}`];
       if (Number.isFinite(ga.l1Precond120RocAuc)) preParts.push(`120m ${ga.l1Precond120RocAuc}`);
       else if (Number.isFinite(ga.l1Precond90RocAuc)) preParts.push(`90m ${ga.l1Precond90RocAuc}`);
       else if (Number.isFinite(ga.l1PrecondRocAuc)) preParts.push(`60m ${ga.l1PrecondRocAuc}`);
       if (Number.isFinite(ga.l1Precond360RocAuc)) preParts.push(`6h ${ga.l1Precond360RocAuc}`);
-      set('vL1Note', `${ga.l1MatchedBins ?? 0} bins (${ga.l1ActiveEvents ?? 0} active) · ${preParts.join(' → ')}`);
+      const epStr = Number.isFinite(ga.l1IndependentEpisodes)
+        ? `${ga.l1IndependentEpisodes} episodes, base ${ga.l1BaseRatePct ?? '--'}%`
+        : `${ga.l1ActiveEvents ?? 0} active`;
+      set('vL1Note', `${ga.l1MatchedBins ?? 0} bins (${epStr}) · ${preParts.join(' → ')}`);
     } else {
       set('vL1Auc', 'Accumulating');
-      set('vL1Note', `${ga.l1MatchedBins ?? 0} bins matched · unlocks at ≥5 active Hp30 events`);
+      const epProg = Number.isFinite(ga.l1IndependentEpisodes)
+        ? `${ga.l1IndependentEpisodes}/10 independent Hp30≥4 episodes`
+        : 'unlocks at ≥10 independent Hp30≥4 episodes';
+      set('vL1Note', `${ga.l1MatchedBins ?? 0} bins matched (${epProg}) · unlocks at ≥10 episodes`);
     }
     set('vDisclaimer', [v.disclaimerEn, v.disclaimerZh].filter(Boolean).join(' / '));
 
@@ -79,17 +88,22 @@ export async function hydrateVerificationPage() {
         const sp = document.createElement('span');
         sp.textContent = `Lead +${item.leadH}h (n=${item.samples})`;
         const st = document.createElement('strong');
-        const hasOi = Number.isFinite(item.oiMaePct);
-        st.textContent = hasOi ? `OI ${item.oiMaePct}% MAE` : `${item.layeredMaePct}% MAE`;
-        const cmpVal = hasOi ? item.oiMaePct : item.layeredMaePct;
-        if (Number.isFinite(item.rawTotalMaePct) && cmpVal <= item.rawTotalMaePct) st.className = 'ok';
+        const hasMatchedOi = Number.isFinite(item.oiMaePct) && Number.isFinite(item.oiMatchedLayeredMaePct);
+        const hasFullOi = Number.isFinite(item.oiMaePct) && item.oiSamples === item.samples;
+        // Never display partial-cohort OI (e.g. n=9) as if it were full-cohort (n=82); compare strictly matched rows!
+        st.textContent = hasFullOi ? `OI ${item.oiMaePct}% MAE` : `${item.layeredMaePct}% MAE`;
+        const cmpBase = hasFullOi ? item.rawTotalMaePct : item.rawTotalMaePct;
+        const cmpVal = hasFullOi ? item.oiMaePct : item.layeredMaePct;
+        if (Number.isFinite(cmpBase) && cmpVal <= cmpBase) st.className = 'ok';
         const sm = document.createElement('small');
-        const layTxt = hasOi ? `NWP ${item.layeredMaePct}% · ` : '';
-        const brTxt = Number.isFinite(item.oiBrierClr)
-          ? ` · Brier ${item.oiBrierClr}`
-          : (Number.isFinite(item.layeredBrierClr) ? ` · Brier ${item.layeredBrierClr}` : '');
-        const pers = Number.isFinite(item.persistenceMaePct) ? ` · Persist ${item.persistenceMaePct}%` : '';
-        sm.textContent = `${layTxt}Raw ${item.rawTotalMaePct}%${pers}${brTxt} · Bias ${item.biasPct >= 0 ? '+' : ''}${item.biasPct}%`;
+        const oiTxt = hasMatchedOi
+          ? `Matched OI ${item.oiMaePct}% vs NWP ${item.oiMatchedLayeredMaePct}% (n=${item.oiSamples}) · `
+          : (hasFullOi ? `NWP ${item.layeredMaePct}% · ` : '');
+        const allSkyTxt = (Number.isFinite(item.allSkyOiMaePct) && Number.isFinite(item.allSkyOiMatchedPersistMaePct))
+          ? ` · All-sky OI ${item.allSkyOiMaePct}% vs Persist ${item.allSkyOiMatchedPersistMaePct}%`
+          : '';
+        const pers = (!allSkyTxt && Number.isFinite(item.persistenceMaePct)) ? ` · Persist ${item.persistenceMaePct}%` : '';
+        sm.textContent = `${oiTxt}Raw ${item.rawTotalMaePct}%${allSkyTxt || pers} · Bias ${item.biasPct >= 0 ? '+' : ''}${item.biasPct}%`;
         kv.append(sp, st, sm);
         leadRow.appendChild(kv);
       }

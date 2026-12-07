@@ -383,3 +383,20 @@ test('data-client 5: v81 3-layer Open-Meteo rescue, 90m stale omCache survival &
   assert.equal(expired.kp, null, 'NOAA fallback older than 90m must not be resurrected');
 });
 
+test('data-client 6: v83 INTERMAGNET 2-day UTC-midnight fetch window & Nordic MEPS cross-model runningBias6h guard', async () => {
+  _resetCachesForTest();
+  const { fetchIntermagnetIagaText } = await import('../src/data-client.js');
+  const midnightMs = Date.parse('2026-12-07T00:15:00Z');
+  let requestedUrl = '';
+  await withMockFetch((url) => {
+    requestedUrl = url;
+    return textRes('DATE TIME DOY SBAX SBAY SBAZ SBAF\n2026-12-06 23:55:00.000 340 -9270 10057 -60673 62195\n');
+  }, async () => {
+    const txt = await fetchIntermagnetIagaText({ code: 'SBA' }, midnightMs);
+    assert.ok(txt && txt.includes('DATE'), 'Must return IAGA-2002 payload');
+    assert.ok(requestedUrl.includes('dataStartDate=2026-12-06') && requestedUrl.includes('dataDuration=2'),
+      `INTERMAGNET fetch at 00:15 UTC must request yesterday (2026-12-06) with dataDuration=2, got: ${requestedUrl}`);
+  });
+});
+
+

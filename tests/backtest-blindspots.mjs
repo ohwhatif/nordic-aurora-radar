@@ -413,6 +413,8 @@ async function runChaseEtaReplay(pastDays = 60) {
         };
       });
 
+      // NOTE: Evaluates corridor ETA-windowing & dawn-trap rejection under perfect-prognosis replay
+      // against the same stitched Open-Meteo archive (NOT independent initialized-NWP ground-truth verification).
       const evalPick = (key, mode, bucket) => {
         const dirs = buildDirs(mode);
         const sum = api.summarizeCompass(dirs, 'en');

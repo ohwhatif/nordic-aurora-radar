@@ -3064,8 +3064,9 @@ export function findNearestMetarStation(lat, lon, maxKm = 55) {
 
 /**
  * Converts METAR laser ceilometer sky-cover layers + weather codes to physical effective cloud (0..100%).
- * Standard WMO oktas (CLR/NCD=0, FEW=18.75%, SCT=43.75%, BKN=75%, OVC/VV=100%) weighted by altitude:
- * low (<=6500 ft) 1.00, mid (6500-20000 ft) 0.72, high (>20000 ft) 0.30, plus fog/precip >=85%.
+ * Standard WMO oktas (CLR/NCD=0, FEW=18.75%, SCT=43.75%, BKN=75%, OVC/VV=100%) weighted by altitude
+ * using the exact same optical operator as `computeEffectiveCloud`:
+ * low (<=6500 ft) 1.00, mid (6500-20000 ft) 1.00, high (>20000 ft) 0.30, plus fog/precip >=85%.
  */
 export function parseMetarSkyCover(skycArr = [], skylArr = [], wxStr = '', rawMetar = '') {
   const codeToFrac = (c) => {
@@ -3125,7 +3126,7 @@ export function parseMetarSkyCover(skycArr = [], skylArr = [], wxStr = '', rawMe
   const hasPrecipFog = /(?:^|\s)[+-]?(?:FZ|SH|BL)?(?:FG|SN|RA|DZ|SG|PL)+\b/.test(wxCombined);
   const hasHeavyFog = /(?:^|\s)(?:FZ)?FG\b/.test(wxCombined);
   if (!sawValid && !hasPrecipFog) return null;
-  const effBase = sawValid ? (1 - (1 - lo) * (1 - mid * 0.72) * (1 - hi * 0.30)) : 1.0;
+  const effBase = sawValid ? (1 - (1 - lo) * (1 - mid) * (1 - hi * 0.30)) : 1.0;
   const eff = Math.min(1, hasHeavyFog ? Math.max(effBase, 0.92) : (hasPrecipFog ? Math.max(effBase, 0.85) : effBase));
   const effCloud = Math.round(eff * 100);
   // WMO / FAA altitude limits: CAVOK & NSC only clear below 5,000 ft; automated NCD & CLR only probe up to ~12,000 ft; only SKC is full all-sky.
@@ -3722,19 +3723,21 @@ export function parseAuroraWatchUkXml(xmlText, lat = 55.95, lon = -3.19, nowMs =
 
 /**
  * Official INTERMAGNET / British Geological Survey GIN real-time 1-min observatories (`CORS *`, free, no key).
- * Closes global ground-magnetometer coverage gaps across New Zealand, Australia/Tasmania, Japan/Hokkaido,
+ * Closes global ground-magnetometer coverage gaps across New Zealand, Australia/Tasmania,
  * Greenland, Antarctica, and Sweden/Norway fallback (all verified live on imag-data.bgs.ac.uk).
+ * Note: Low-latitude ring-current observatories (e.g. KAK 29.4° magLat, an official Kyoto Dst station)
+ * are intentionally excluded so ring-current Dst (already ingested via kyotoDst) and diurnal Sq drift
+ * are never double-counted as overhead auroral electrojet substorms.
  */
 export const INTERMAGNET_MAG_STATIONS = [
-  { code: 'EYR', name: 'Eyrewell (NZ)',       lat: -43.474, lon: 172.393, low: 45, high: 140 },
-  { code: 'CNB', name: 'Canberra (AU)',       lat: -35.315, lon: 149.363, low: 40, high: 120 },
-  { code: 'KAK', name: 'Kakioka (JP)',        lat:  36.232, lon: 140.186, low: 35, high: 100 },
-  { code: 'NAQ', name: 'Narsarsuaq (GL)',     lat:  61.160, lon: -45.440, low: 70, high: 220 },
-  { code: 'THL', name: 'Qaanaaq (GL)',        lat:  77.470, lon: -69.230, low: 65, high: 200 },
-  { code: 'SBA', name: 'Scott Base (AQ)',     lat: -77.850, lon: 166.780, low: 65, high: 200 },
-  { code: 'ABK', name: 'Abisko (SE)',         lat:  68.358, lon:  18.823, low: 65, high: 210 },
-  { code: 'LYC', name: 'Lycksele (SE)',       lat:  64.612, lon:  18.748, low: 60, high: 180 },
-  { code: 'UPS', name: 'Uppsala (SE)',        lat:  59.903, lon:  17.353, low: 55, high: 150 }
+  { code: 'EYR', name: 'Eyrewell (NZ)',       lat: -43.474, lon: 172.393, low: 70, high: 170, regime: 'midlat-mpb' },
+  { code: 'CNB', name: 'Canberra (AU)',       lat: -35.315, lon: 149.363, low: 75, high: 180, regime: 'midlat-mpb' },
+  { code: 'NAQ', name: 'Narsarsuaq (GL)',     lat:  61.160, lon: -45.440, low: 70, high: 220, regime: 'auroral' },
+  { code: 'THL', name: 'Qaanaaq (GL)',        lat:  77.470, lon: -69.230, low: 65, high: 200, regime: 'auroral' },
+  { code: 'SBA', name: 'Scott Base (AQ)',     lat: -77.850, lon: 166.780, low: 65, high: 200, regime: 'auroral' },
+  { code: 'ABK', name: 'Abisko (SE)',         lat:  68.358, lon:  18.823, low: 65, high: 210, regime: 'auroral' },
+  { code: 'LYC', name: 'Lycksele (SE)',       lat:  64.612, lon:  18.748, low: 60, high: 180, regime: 'auroral' },
+  { code: 'UPS', name: 'Uppsala (SE)',        lat:  59.903, lon:  17.353, low: 55, high: 150, regime: 'auroral' }
 ];
 
 /** Return nearest INTERMAGNET real-time observatory within maxDistKm (default 1100 km), or null. */
@@ -3754,26 +3757,75 @@ export function findNearestIntermagnetStation(lat, lon, maxDistKm = 1100) {
 /**
  * Parse official INTERMAGNET IAGA-2002 1-minute observatory data (`imag-data.bgs.ac.uk/GIN_V1/GINServices`)
  * into the exact same DC-offset-invariant substorm schema as FMI & USGS ground magnetometers.
+ *
+ * Geophysical rigor (v83):
+ *  - Reads the IAGA-2002 `Reported` header (`XYZF` vs `HDZF`) and column names.
+ *  - For `XYZF` observatories (including high-declination Scott Base `SBA`, D ≈ +133°), projects `(X, Y)`
+ *    onto the local geomagnetic north unit vector `(X0, Y0) / hypot(X0, Y0)` so westward electrojet bays
+ *    always produce negative `ΔH` regardless of magnetic declination.
+ *  - Computes `quietRef` over up to 24 hours (supplied by the 2-day BGS GIN fetch) so multi-hour storms
+ *    cannot collapse the baseline.
+ *  - At mid-latitude observatories (`EYR`, `CNB`, `regime: 'midlat-mpb'`), detects both Mid-Latitude
+ *    Positive Bays (MPB) and severe equatorward-oval negative bays against a local `[-3h, -45m]`
+ *    high-pass pre-event baseline with a rapid-variability guard so slow 12h diurnal `Sq` tides never false-trigger.
  */
 export function parseIntermagnetIaga2002(iagaText, station, nowMs = Date.now()) {
   if (typeof iagaText !== 'string' || !station || !iagaText.includes('DATE')) return null;
-  const pts = [];
+
+  let reportedFormat = 'UNKNOWN';
+  const rawPts = [];
   for (const line of iagaText.split(/\r?\n/)) {
+    if (reportedFormat === 'UNKNOWN') {
+      const repM = line.match(/^\s*Reported\s+([A-Z]{3,4})\b/i);
+      if (repM) {
+        reportedFormat = repM[1].toUpperCase();
+        continue;
+      }
+      if (/^DATE\s+TIME\s+DOY\b/.test(line)) {
+        const hdr = line.trim().split(/\s+/);
+        const c3 = (hdr[3] || '').slice(-1).toUpperCase();
+        const c4 = (hdr[4] || '').slice(-1).toUpperCase();
+        if (c3 === 'X' && c4 === 'Y') reportedFormat = 'XYZF';
+        else if (c3 === 'H') reportedFormat = 'HDZF';
+        continue;
+      }
+    }
     if (!/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(line)) continue;
     const p = line.trim().split(/\s+/);
-    if (p.length < 4) continue;
-    const val = Number(p[3]); // First geomagnetic component: X (north) or H (horizontal)
-    if (!Number.isFinite(val) || Math.abs(val) >= 88000) continue; // IAGA missing sentinel is 99999.00 / 88888.00
+    if (p.length < 5) continue;
+    const v1 = Number(p[3]);
+    const v2 = Number(p[4]);
+    if (!Number.isFinite(v1) || Math.abs(v1) >= 88000) continue; // IAGA missing sentinel is 99999.00 / 88888.00
     const tMs = Date.parse(`${p[0]}T${p[1]}Z`);
-    if (!Number.isFinite(tMs) || tMs > nowMs + 10 * 60000 || tMs < nowMs - 4 * 3600000) continue;
-    pts.push({ tMs, val });
+    if (!Number.isFinite(tMs) || tMs > nowMs + 10 * 60000 || tMs < nowMs - 24 * 3600000) continue;
+    rawPts.push({ tMs, v1, v2: (Number.isFinite(v2) && Math.abs(v2) < 88000) ? v2 : null });
   }
-  if (pts.length < 10) return null;
-  pts.sort((a, b) => a.tMs - b.tMs);
+  if (rawPts.length < 10) return null;
+  rawPts.sort((a, b) => a.tMs - b.tMs);
+
+  const isXY = reportedFormat.startsWith('XY');
+  let pts;
+  if (isXY) {
+    const validXY = rawPts.filter(r => r.v2 !== null);
+    if (validXY.length < 10) return null;
+    const xs = validXY.map(r => r.v1).sort((a, b) => a - b);
+    const ys = validXY.map(r => r.v2).sort((a, b) => a - b);
+    const x0 = xs[Math.floor(xs.length / 2)];
+    const y0 = ys[Math.floor(ys.length / 2)];
+    const h0 = Math.hypot(x0, y0);
+    const ux = h0 >= 500 ? (x0 / h0) : 1;
+    const uy = h0 >= 500 ? (y0 / h0) : 0;
+    // Project horizontal vector (X, Y) onto local geomagnetic north unit vector (ux, uy)
+    pts = validXY.map(r => ({ tMs: r.tMs, val: r.v1 * ux + r.v2 * uy }));
+  } else {
+    pts = rawPts.map(r => ({ tMs: r.tMs, val: r.v1 }));
+  }
+
   const latestMs = pts[pts.length - 1].tMs;
   const ageMin = Math.round((nowMs - latestMs) / 60000);
   // Hourly-batched INTERMAGNET observatories (EYR/ABK/SBA) naturally lag up to ~65 min; allow <= 75 min freshness
   if (ageMin > 75 || ageMin < -15) return null;
+  const baselineHours = +((latestMs - pts[0].tMs) / 3600000).toFixed(1);
 
   // 3-point median spike filter
   const smooth = pts.map((p, i) => {
@@ -3782,44 +3834,82 @@ export function parseIntermagnetIaga2002(iagaText, station, nowMs = Date.now()) 
     return tri[1];
   });
   const valsSorted = [...smooth].sort((a, b) => a - b);
-  const quietRef = valsSorted[Math.min(valsSorted.length - 1, Math.floor(valsSorted.length * 0.75))];
+  const median24 = valsSorted[Math.floor(valsSorted.length * 0.5)];
+  const p75_24 = valsSorted[Math.min(valsSorted.length - 1, Math.floor(valsSorted.length * 0.75))];
+
   const last60 = smooth.filter((_, i) => pts[i].tMs >= latestMs - 60 * 60000);
   const last15 = smooth.filter((_, i) => pts[i].tMs >= latestMs - 15 * 60000);
   const last40 = smooth.filter((_, i) => pts[i].tMs >= latestMs - 40 * 60000);
   const latestVal = smooth[smooth.length - 1];
   const minLast15 = last15.length ? Math.min(...last15) : latestVal;
+  const maxLast15 = last15.length ? Math.max(...last15) : latestVal;
   const minLast40 = last40.length ? Math.min(...last40) : latestVal;
+  const maxLast40 = last40.length ? Math.max(...last40) : latestVal;
   const amp60Nt = last60.length >= 2 ? Math.round(Math.max(...last60) - Math.min(...last60)) : 0;
-  const currentDropNt = Math.max(0, Math.round(quietRef - latestVal));
-  const peakBayDrop40 = Math.max(0, Math.round(quietRef - minLast40));
-  const reboundFromTrough = Math.max(0, Math.round(latestVal - minLast40));
-  const bayDropNt = Math.max(0, Math.round(quietRef - Math.min(latestVal, minLast15)));
 
-  let maxDropRate = 0;
+  const regime = station.regime === 'midlat-mpb' ? 'midlat-mpb' : 'auroral';
+  const lowT = Number.isFinite(station.low) ? station.low : (regime === 'midlat-mpb' ? 70 : 55);
+  const highT = Number.isFinite(station.high) ? station.high : (regime === 'midlat-mpb' ? 170 : 160);
+
+  let quietRef, currentDropNt, peakBayDrop40, reboundFromTrough, bayDropNt, bayPolarity;
+  let maxDropRate = 0, maxAbsRate = 0;
   for (let i = 1; i < pts.length; i++) {
     if (pts[i].tMs < latestMs - 25 * 60000) continue;
     const dtMin = (pts[i].tMs - pts[i - 1].tMs) / 60000;
     if (dtMin >= 1 && dtMin <= 15) {
       const rate = (smooth[i - 1] - smooth[i]) / dtMin;
       if (rate > maxDropRate) maxDropRate = rate;
+      if (Math.abs(rate) > maxAbsRate) maxAbsRate = Math.abs(rate);
     }
   }
-  const lowT = Number.isFinite(station.low) ? station.low : 50;
-  const highT = Number.isFinite(station.high) ? station.high : 150;
-  const isSharpRecovery = (reboundFromTrough >= 60 && maxDropRate < 2 && peakBayDrop40 > 0 && reboundFromTrough >= peakBayDrop40 * 0.5)
+
+  if (regime === 'midlat-mpb') {
+    // High-pass pre-event baseline ([-180m, -45m]) removes slow 12h Sq diurnal tides while capturing rapid substorm MPBs (+ΔH) or severe oval drops (-ΔH)
+    const preWin = smooth.filter((_, i) => pts[i].tMs >= latestMs - 180 * 60000 && pts[i].tMs <= latestMs - 45 * 60000);
+    if (preWin.length >= 15) {
+      const preSorted = [...preWin].sort((a, b) => a - b);
+      quietRef = preSorted[Math.floor(preSorted.length / 2)];
+    } else {
+      quietRef = median24;
+    }
+    const posBay15 = Math.max(0, Math.round(Math.max(latestVal, maxLast15) - quietRef));
+    const negBay15 = Math.max(0, Math.round(quietRef - Math.min(latestVal, minLast15)));
+    bayDropNt = Math.max(posBay15, negBay15);
+    bayPolarity = posBay15 >= negBay15 ? 'positive-mpb' : 'negative-oval';
+    currentDropNt = Math.round(Math.abs(latestVal - quietRef));
+    peakBayDrop40 = Math.max(0, Math.round(Math.max(maxLast40 - quietRef, quietRef - minLast40)));
+    reboundFromTrough = Math.max(0, peakBayDrop40 - currentDropNt);
+  } else {
+    quietRef = p75_24;
+    bayPolarity = 'negative-electrojet';
+    currentDropNt = Math.max(0, Math.round(quietRef - latestVal));
+    peakBayDrop40 = Math.max(0, Math.round(quietRef - minLast40));
+    reboundFromTrough = Math.max(0, Math.round(latestVal - minLast40));
+    bayDropNt = Math.max(0, Math.round(quietRef - Math.min(latestVal, minLast15)));
+  }
+
+  const effRate = regime === 'midlat-mpb' ? maxAbsRate : maxDropRate;
+  const isSharpRecovery = (reboundFromTrough >= 60 && effRate < 2 && peakBayDrop40 > 0 && reboundFromTrough >= peakBayDrop40 * 0.5)
     || (reboundFromTrough >= 60 && currentDropNt < Math.round(lowT * 0.75));
-  const level = (bayDropNt >= highT || amp60Nt >= Math.round(highT * 1.15))
+  const rapidEnough = regime !== 'midlat-mpb' || amp60Nt >= Math.round(lowT * 0.65) || maxAbsRate >= 1.5;
+  const level = (rapidEnough && (bayDropNt >= highT || amp60Nt >= Math.round(highT * 1.15)))
     ? 'high'
-    : ((bayDropNt >= lowT || amp60Nt >= Math.round(lowT * 1.15)) ? 'moderate' : 'quiet');
-  const active = !isSharpRecovery && (bayDropNt >= lowT || (amp60Nt >= highT && maxDropRate >= 5));
+    : ((rapidEnough && (bayDropNt >= lowT || amp60Nt >= Math.round(lowT * 1.15))) ? 'moderate' : 'quiet');
+  const active = !isSharpRecovery && rapidEnough && (bayDropNt >= lowT || (amp60Nt >= highT && effRate >= 5));
   const distKm = Number.isFinite(station.distKm) ? station.distKm : 0;
   const distAtten = distKm <= 350 ? 1 : Math.max(0.35, 1 - (distKm - 350) / 1100);
   const groundSubstormJumpNt = active ? Math.min(50, Math.round(bayDropNt * 0.20 * distAtten)) : 0;
 
+  // Keep UI sparkline focused on the most recent 4 hours while preserving the 24h quietRef baseline
+  const recentIndices = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i].tMs >= latestMs - 4 * 3600000) recentIndices.push(i);
+  }
   const series = [];
-  const step = Math.max(1, Math.floor(pts.length / 36));
-  for (let i = 0; i < pts.length; i += step) {
-    series.push({ tMs: pts[i].tMs, relNt: Math.round(smooth[i] - quietRef) });
+  const step = Math.max(1, Math.floor(recentIndices.length / 36));
+  for (let k = 0; k < recentIndices.length; k += step) {
+    const idx = recentIndices[k];
+    series.push({ tMs: pts[idx].tMs, relNt: Math.round(smooth[idx] - quietRef) });
   }
   const lastPt = { tMs: latestMs, relNt: Math.round(latestVal - quietRef) };
   if (!series.length || series[series.length - 1].tMs !== latestMs) series.push(lastPt);
@@ -3828,11 +3918,15 @@ export function parseIntermagnetIaga2002(iagaText, station, nowMs = Date.now()) 
     source: 'INTERMAGNET',
     code: station.code,
     stationName: station.name,
+    regime,
+    reportedFormat,
+    bayPolarity,
+    baselineHours,
     distKm,
     ageMin: Math.max(0, ageMin),
     amp60Nt,
     bayDropNt,
-    dBdtMax: +maxDropRate.toFixed(1),
+    dBdtMax: +effRate.toFixed(1),
     lowThreshold: lowT,
     highThreshold: highT,
     level,

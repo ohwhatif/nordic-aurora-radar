@@ -4597,16 +4597,18 @@ test('82. v80 4-Center Independent Global NWP Super-Ensemble & INTERMAGNET Globa
   assert.ok(super4Bma[0].block > 50 && super4Bma[0].block < 75, `BMA primary weight 0.7 must lift hour[0] above equal mean 35% (got ${super4Bma[0].block}%)`);
   assert.ok(super4Bma[2].block < super4Bma[0].block, 'BMA primary weight must decay smoothly toward equal-weight mean with lead time');
 
-  // (b) findNearestIntermagnetStation: global Southern Hemisphere, Japan, Greenland & Antarctica coverage
+  // (b) findNearestIntermagnetStation: global Southern Hemisphere, Greenland & Antarctica coverage (KAK ring-current station intentionally excluded)
   const qtn = api.findNearestIntermagnetStation(-45.0312, 168.6626); // Queenstown NZ -> EYR
   const hba = api.findNearestIntermagnetStation(-42.8821, 147.3272); // Hobart AU -> CNB
-  const spk = api.findNearestIntermagnetStation(43.0618, 141.3545);  // Sapporo JP -> KAK
+  const spk = api.findNearestIntermagnetStation(43.0618, 141.3545);  // Sapporo JP -> null (KAK 29.4° magLat is a Kyoto Dst station, not auroral electrojet)
   const nuuk = api.findNearestIntermagnetStation(64.1814, -51.6941); // Nuuk GL -> NAQ
+  const sba = api.findNearestIntermagnetStation(-77.85, 166.78);     // Scott Base AQ -> SBA
   const eq = api.findNearestIntermagnetStation(0.0, 0.0);            // Equatorial Atlantic -> null
   assert.equal(qtn?.code, 'EYR', `Queenstown must match Eyrewell (EYR), got ${qtn?.code}`);
   assert.equal(hba?.code, 'CNB', `Hobart must match Canberra (CNB), got ${hba?.code}`);
-  assert.equal(spk?.code, 'KAK', `Sapporo must match Kakioka (KAK), got ${spk?.code}`);
+  assert.equal(spk, null, `Sapporo must NOT match low-lat Kyoto Dst station KAK, got ${spk?.code}`);
   assert.equal(nuuk?.code, 'NAQ', `Nuuk must match Narsarsuaq (NAQ), got ${nuuk?.code}`);
+  assert.equal(sba?.code, 'SBA', `McMurdo/Scott Base must match SBA, got ${sba?.code}`);
   assert.equal(eq, null, 'Location >1100km from any INTERMAGNET observatory must return null');
 
   // (c) parseIntermagnetIaga2002: DC-offset-invariant substorm bay detection + 99999 sentinel rejection + stale guard
@@ -4860,6 +4862,91 @@ test('85. v82 Demand-Weighted Human-Utility Fixes (Fair-Tier Urban Glare, All-Ov
   assert.ok(!sitemapXml.includes('<lastmod>2026-11-26</lastmod>'), 'sitemap.xml lastmod must be dynamically updated beyond 2026-11-26');
   const wfYml = fs.readFileSync(path.join(ROOT, '.github/workflows/daily-verification.yml'), 'utf8');
   assert.ok(wfYml.includes('https://api.indexnow.org/indexnow') && wfYml.includes('4f9b2c8e1a6d4370b5c9e2f8a1d3076e'), 'daily-verification.yml must include IndexNow notification');
+});
+
+test('86. v83 Earth Science Peer-Review Root-Cause Fixes (XYZF Declination Rotation, Mid-Lat MPB & Sq Guard, 24h Baseline, Mid-Cloud Alignment, Scorecard Rigor)', () => {
+  const nowMs = Date.parse('2026-12-06T00:15:00Z'); // 00:15 UTC midnight boundary!
+
+  // (a) Scott Base (SBA, X0=-9270, Y0=+10057, D ≈ +133°): XYZF westward electrojet weakens |H| by -300 nT
+  //     -> X rises (+203 nT) and Y drops (-221 nT); naive p[3] X-only parser would INVERT sign!
+  const sba = api.findNearestIntermagnetStation(-77.85, 166.78);
+  const h0 = Math.hypot(-9270, 10057);
+  const ux = -9270 / h0, uy = 10057 / h0;
+  const sbaLines = [
+    ' Format                 IAGA-2002                                    |',
+    ' Reported               XYZF                                         |',
+    'DATE       TIME         DOY     SBAX      SBAY      SBAZ      SBAF   |'
+  ];
+  // 20 hours of data: quiet for first 16h, then sustained 4h -300 nT storm (proves 24h baseline resists 4h storm!)
+  for (let m = 0; m < 1200; m += 2) {
+    const dt = new Date(nowMs - (1198 - m) * 60000);
+    const iso = dt.toISOString();
+    const dH = m >= 960 ? -300 : 0; // Last 4 hours sustained -300 nT along geomagnetic north
+    const x = -9270 + dH * ux;
+    const y = 10057 + dH * uy;
+    sbaLines.push(`${iso.slice(0, 10)} ${iso.slice(11, 23)} 340 ${x.toFixed(2).padStart(9)} ${y.toFixed(2).padStart(9)} -60673.67 62195.55`);
+  }
+  const sbaParsed = api.parseIntermagnetIaga2002(sbaLines.join('\n'), sba, nowMs);
+  assert.ok(sbaParsed, 'SBA 20h XYZF feed must parse cleanly');
+  assert.equal(sbaParsed.reportedFormat, 'XYZF');
+  assert.ok(sbaParsed.baselineHours >= 19, `Must preserve >=19h quiet baseline, got ${sbaParsed.baselineHours}h`);
+  assert.ok(sbaParsed.bayDropNt >= 270 && sbaParsed.bayDropNt <= 320, `SBA declination-rotated bayDropNt must be ~300 nT (NOT inverted 0!), got ${sbaParsed.bayDropNt}`);
+  assert.equal(sbaParsed.active, true);
+  assert.equal(sbaParsed.level, 'high');
+
+  // (b) Mid-latitude Eyrewell (EYR, regime='midlat-mpb'):
+  //     (i) Rapid +130 nT Mid-Latitude Positive Bay (MPB) in XYZF MUST trigger active=true with bayPolarity='positive-mpb'
+  const eyr = api.findNearestIntermagnetStation(-43.474, 172.393);
+  const eyrH0 = Math.hypot(19054, 8546);
+  const eux = 19054 / eyrH0, euy = 8546 / eyrH0;
+  const eyrMpb = [
+    ' Format                 IAGA-2002                                    |',
+    ' Reported               XYZF                                         |',
+    'DATE       TIME         DOY     EYRX      EYRY      EYRZ      EYRF   |'
+  ];
+  for (let m = 0; m < 240; m++) {
+    const dt = new Date(nowMs - (239 - m) * 60000);
+    const iso = dt.toISOString();
+    const dH = m >= 210 ? ((m - 209) / 30) * 130 : 0; // Rapid +130 nT positive MPB over 30 min
+    const x = 19054 + dH * eux, y = 8546 + dH * euy;
+    eyrMpb.push(`${iso.slice(0, 10)} ${iso.slice(11, 23)} 340 ${x.toFixed(2).padStart(9)} ${y.toFixed(2).padStart(9)} -53160.83 57120.89`);
+  }
+  const mpbRes = api.parseIntermagnetIaga2002(eyrMpb.join('\n'), eyr, nowMs);
+  assert.ok(mpbRes && mpbRes.active && mpbRes.bayPolarity === 'positive-mpb' && mpbRes.bayDropNt >= 110,
+    `Mid-lat EYR positive MPB (+130 nT) must trigger active=true & positive-mpb, got ${JSON.stringify(mpbRes)}`);
+
+  //     (ii) Slow 12-hour diurnal Sq tide (+45 nT peak-to-peak over 6h) MUST NOT false-trigger mid-lat EYR!
+  const eyrSq = [
+    ' Format                 IAGA-2002                                    |',
+    ' Reported               XYZF                                         |',
+    'DATE       TIME         DOY     EYRX      EYRY      EYRZ      EYRF   |'
+  ];
+  for (let m = 0; m < 720; m += 2) {
+    const dt = new Date(nowMs - (718 - m) * 60000);
+    const iso = dt.toISOString();
+    const dH = 45 * Math.sin((m / 720) * Math.PI); // Slow quiet-day Sq sinusoid (<=0.2 nT/min)
+    const x = 19054 + dH * eux, y = 8546 + dH * euy;
+    eyrSq.push(`${iso.slice(0, 10)} ${iso.slice(11, 23)} 340 ${x.toFixed(2).padStart(9)} ${y.toFixed(2).padStart(9)} -53160.83 57120.89`);
+  }
+  const sqRes = api.parseIntermagnetIaga2002(eyrSq.join('\n'), eyr, nowMs);
+  assert.ok(sqRes && !sqRes.active && sqRes.level === 'quiet',
+    `Slow 12h diurnal Sq tide (+45 nT) must remain quiet at EYR, got active=${sqRes?.active} level=${sqRes?.level} bay=${sqRes?.bayDropNt}`);
+
+  // (c) Mid-cloud optical operator alignment: METAR OVC100 (10,000 ft) == computeEffectiveCloud(0, 100, 0) == 100%
+  const ovcMid = api.parseMetarSkyCover(['OVC'], [10000], '', 'ENTC 060020Z 18005KT 9999 OVC100 M03/M06 Q1010');
+  const nwpMid = api.computeEffectiveCloud(0, 100, 0, 0, 100, 0);
+  assert.equal(ovcMid?.effCloud, 100, `METAR mid-level OVC100 must yield effCloud=100 matching NWP operator, got ${ovcMid?.effCloud}`);
+  assert.equal(ovcMid?.effCloud, nwpMid, 'parseMetarSkyCover and computeEffectiveCloud must share identical mid-cloud weight (1.00)');
+
+  // (d) Verification scorecard hygiene checks (AviationWeather branch preserves engineVersion, matched-cohort OI, >=10 episodes, PR-AUC)
+  const scSrc = fs.readFileSync(path.join(ROOT, 'scripts/generate-verification-scorecard.mjs'), 'utf8');
+  assert.ok(scSrc.includes('oiMatchedLayeredMaePct') && scSrc.includes('allSkyOiMaePct'), 'Scorecard must compute strictly matched-cohort OI & all-sky MAE');
+  assert.ok(scSrc.includes('countIndependentEpisodes') && scSrc.includes('l1IndependentEpisodes < 10'), 'Scorecard must enforce >=10 independent Hp30 episodes guard');
+  assert.ok(scSrc.includes('calcPrAuc') && scSrc.includes('l1PrAuc'), 'Scorecard must compute PR-AUC alongside ROC-AUC');
+  assert.ok(scSrc.includes("f0?.model !== 'met_meps'"), 'Scorecard must never apply Open-Meteo runningBias6h cross-model onto Nordic MEPS');
+  const awBlock = scSrc.slice(scSrc.indexOf('awHistByIcao.get(it.icao)'), scSrc.indexOf('if (needIemItems.length)'));
+  assert.ok(awBlock.includes('engineVersion: it.engineVersion') && awBlock.includes('runningBias6h: it.runningBias6h'),
+    'AviationWeather grading branch must preserve engineVersion and runningBias6h');
 });
 
 

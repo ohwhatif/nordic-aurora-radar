@@ -1,10 +1,11 @@
 /**
- * Nordic Aurora Radar — Independent Real-World Public-Data Validation Suite
+ * Nordic Aurora Radar — Public-Data Continuous Health & Regression Audit Suite
  *
- * Blind, out-of-sample scientific audit against FOUR independent official public archives
- * (ZERO hand-crafted scenarios, ZERO overfitting):
- *   1. NASA CDAWeb HAPI OMNI2_H0_MRG1HR (Full continuous 2024–2025: ~17,255 real hours of
- *      L1 solar wind + Arctic ground magnetometer Auroral Electrojet AE/AL + Kp + Dst)
+ * Automated scientific regression check against FOUR official public archives:
+ *   1. NASA CDAWeb HAPI OMNI2_H0_MRG1HR (Continuous 2024–2025: ~17,255 real hours of
+ *      L1 solar wind + Arctic ground magnetometer Auroral Electrojet AE/AL + Kp + Dst;
+ *      note: 2024–2025 was used during DEV/regression — for the untouched 10-year
+ *      2014–2023 Solar Cycle blind vault + 5 baselines, run `scripts/paper-benchmark.mjs`)
  *   2. GFZ Potsdam Hp30 (30-minute high-resolution planetary geomagnetic index)
  *   3. NOAA SWPC Official Propagated Solar Wind (bow-shock arrival ETA cross-check)
  *   4. AviationWeather.gov Official Airport METAR Ceilometers (9 Arctic & global aurora
@@ -18,7 +19,7 @@ import * as api from '../src/aurora-engine.js';
 
 try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 
-const UA = 'NordicAuroraRadar-Validation/2.1 (https://github.com/ohwhatif/nordic-aurora-radar)';
+const UA = 'NordicAuroraRadar-Validation/2.2 (https://github.com/ohwhatif/nordic-aurora-radar)';
 
 async function fetchJson(url, timeoutMs = 15000, retries = 2) {
   let lastErr = null;
@@ -121,7 +122,7 @@ function metarObservedCloudPct(m) {
 }
 
 console.log('\n====================================================================');
-console.log('  NORDIC AURORA RADAR — INDEPENDENT REAL-WORLD PUBLIC-DATA AUDIT');
+console.log('  NORDIC AURORA RADAR — PUBLIC-DATA CONTINUOUS REGRESSION AUDIT');
 console.log('====================================================================');
 
 let failed = false;
@@ -129,7 +130,7 @@ let failed = false;
 // ---------------------------------------------------------------------------
 // [1] NASA CDAWeb HAPI OMNI2_H0_MRG1HR — Full Continuous 2024–2025 (~17,255h)
 // ---------------------------------------------------------------------------
-console.log('\n[1] NASA CDAWeb OMNI2 Full 2024–2025 Continuous Blind Backtest (Zero Fitting)');
+console.log('\n[1] NASA CDAWeb OMNI2 Continuous 2024–2025 Regression Check (DEV/Inspected Solar Max)');
 const omniYears = [2024, 2025];
 const omniRows = [];
 const omniByIsoHour = new Map();

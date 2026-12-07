@@ -1,18 +1,26 @@
 /**
- * Nordic Aurora Radar — Demand-Weighted Real-World Human-Utility & Multi-Step Field Journey CI Gate
+ * Nordic Aurora Radar — Decision-Policy, Multi-Step Safety & Real-Earth Replay CI Gate
  *
- * Complementary to numerical MAE/AUC benchmarks: verifies that real travelers across 25 global hubs,
- * coupled weather/space-weather climatology, 3 mobility modes (car / on-foot / tour), 3 connectivity
- * states (healthy / partial NOAA outage / 90m offline fjord), and multi-step temporal chasing journeys
- * receive safe, stable, non-contradictory, practically helpful decisions.
+ * Deterministic policy-invariant regression fuzzer across 25 global hubs (coupled climatology,
+ * 3 mobility modes, 3 connectivity states) + unique multi-step safety/hysteresis journeys +
+ * live replay of real airport METAR & L1/GFZ Hp30 rows from `verification/ledger.json`.
  *
- * Deterministic (seeded Mulberry32), zero external network, zero npm deps (< 1.5s CI runtime).
+ * Methodological scope: verifies decision-policy invariants, safety guards, and copy consistency
+ * (NOT an empirical human-subjects study; for empirical Earth-science forecast skill and
+ * Richardson Cost-Loss Economic Value V(C/L), run `scripts/paper-benchmark.mjs`).
+ *
+ * Deterministic (seeded Mulberry32), zero external network, zero npm deps (< 2s CI runtime).
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as api from '../src/aurora-engine.js';
 import { buildHeroViewModel } from '../src/copy-formatters.js';
 import { mergePartialOutageNoaa } from '../src/data-client.js';
 import { hydrateOfflineState, buildSwrPayload } from '../src/storage.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -368,56 +376,62 @@ for (let i = 0; i < N; i++) {
 }
 
 // =========================================================================
-// PILLAR 2: MULTI-STEP TEMPORAL & ADVERSARIAL FIELD JOURNEYS (M = 1,500)
+// PILLAR 2: UNIQUE MULTI-STEP SAFETY JOURNEYS + REAL-EARTH LEDGER REPLAY
 // =========================================================================
 const journeys = {
-  uturnWhiplash:    { n: 300, fail: 0 },
-  dawnArrivalTrap:  { n: 250, fail: 0 },
-  blizzardPromo:    { n: 250, fail: 0 },
-  offline90mShift:  { n: 250, fail: 0 },
-  standbyHysteresis:{ n: 250, fail: 0 },
-  ridgeDemMask:     { n: 200, fail: 0 }
+  uturnWhiplash:    { n: 120, fail: 0 },
+  dawnArrivalTrap:  { n: 24,  fail: 0 },
+  blizzardPromo:    { n: 40,  fail: 0 },
+  offline90mShift:  { n: 75,  fail: 0 },
+  standbyHysteresis:{ n: 18,  fail: 0 },
+  ridgeDemMask:     { n: 5,   fail: 0 }
 };
 
-// 2A. Winter U-Turn Anti-Whiplash under ±6% NWP jitter (n = 300)
+// 2A. Winter U-Turn Anti-Whiplash under ±6% NWP jitter (120 unique cloud-margin / language cases)
 for (let k = 0; k < journeys.uturnWhiplash.n; k++) {
-  const eCloud = Math.round(randBetween(rng, 18, 28));
-  const nCloud = Math.max(12, eCloud - Math.round(randBetween(rng, 1, 6))); // Within <=10% margin!
+  const eCloud = Math.round(randBetween(rng, 16, 32));
+  const nCloud = Math.max(10, eCloud - Math.round(randBetween(rng, 1, 6))); // Within <=10% margin!
   const dirs = [
-    { key: 'here', label: '📍 目前位置', avg3h: 85, isOcean: false, unavailable: false },
-    { key: 'E', label: '往東 Skibotn', avg3h: eCloud, isOcean: false, unavailable: false, roadKm: 60, maxWind3h: 4, maxPrecip3h: 0, temp: -5 },
-    { key: 'N', label: '往北 Lyngen',  avg3h: nCloud, isOcean: false, unavailable: false, roadKm: 62, maxWind3h: 4, maxPrecip3h: 0, temp: -5 }
+    { key: 'here', label: '📍 目前位置', avg3h: 82 + (k % 15), isOcean: false, unavailable: false },
+    { key: 'E', label: '往東 Skibotn', avg3h: eCloud, isOcean: false, unavailable: false, roadKm: 50 + (k % 30), maxWind3h: 4, maxPrecip3h: 0, temp: -5 },
+    { key: 'N', label: '往北 Lyngen',  avg3h: nCloud, isOcean: false, unavailable: false, roadKm: 52 + (k % 30), maxWind3h: 4, maxPrecip3h: 0, temp: -5 }
   ];
   const comp = api.summarizeCompass(dirs, k % 2 ? 'en' : 'zh', { prevBestKey: 'E', travelMode: 'car' });
   if (!comp || comp.bestKey !== 'E') journeys.uturnWhiplash.fail++;
 }
 
-// 2B. Dawn-Arrival Driving Trap (n = 250)
+// 2B. Dawn-Arrival Driving Trap (24 unique origin-cloud × ETA × road-distance × language combinations)
 for (let k = 0; k < journeys.dawnArrivalTrap.n; k++) {
+  const etaHours = 1 + (k % 3);
+  const roadKm = 55 + (k % 4) * 20;
+  const origCloud = 75 + (k % 4) * 6;
+  const destCloud = 5 + (k % 3) * 6;
   const dirs = [
-    { key: 'here', label: '📍 目前位置', avg3h: 85, isOcean: false, unavailable: false },
-    { key: 'E', label: '往東 Inland', avg3h: 10, isOcean: false, unavailable: false, roadKm: 90, etaHours: 2, daylightArrival: true, maxWind3h: 3, maxPrecip3h: 0, temp: -4 }
+    { key: 'here', label: '📍 目前位置', avg3h: origCloud, isOcean: false, unavailable: false },
+    { key: 'E', label: '往東 Inland', avg3h: destCloud, isOcean: false, unavailable: false, roadKm, etaHours, daylightArrival: true, maxWind3h: 3, maxPrecip3h: 0, temp: -4 }
   ];
   const comp = api.summarizeCompass(dirs, k % 2 ? 'en' : 'zh', { travelMode: 'car' });
   if (!comp || comp.good !== false || !comp.daylightArrivalOnly) journeys.dawnArrivalTrap.fail++;
 }
 
-// 2C. Blizzard / Gale Hazardous Corridor Never Promoted (n = 250)
+// 2C. Blizzard / Gale Hazardous Corridor Never Promoted (40 unique wind × precip × temp × language combinations)
 for (let k = 0; k < journeys.blizzardPromo.n; k++) {
-  const wind = Math.round(randBetween(rng, 12, 22));
+  const wind = 12 + (k % 10) * 1.2;
+  const precip = +(0.25 + (k % 4) * 0.45).toFixed(2);
+  const temp = -16 + (k % 5) * 4;
   const dirs = [
     { key: 'here', label: '📍 目前位置', avg3h: 85, isOcean: false, unavailable: false },
-    { key: 'E', label: '往東 Pass', avg3h: 10, isOcean: false, unavailable: false, roadKm: 55, maxWind3h: wind, maxPrecip3h: 0.4, temp: -3 }
+    { key: 'E', label: '往東 Pass', avg3h: 10, isOcean: false, unavailable: false, roadKm: 55, maxWind3h: wind, maxPrecip3h: precip, temp }
   ];
   const comp = api.summarizeCompass(dirs, k % 2 ? 'en' : 'zh', { travelMode: 'car' });
   if (!comp || comp.good !== false || comp.bestKey !== null || !comp.hazardOnly) journeys.blizzardPromo.fail++;
 }
 
-// 2D. 90-Min Offline Fjord Tunnel Cache Time-Shift Integrity (n = 250)
+// 2D. 90-Min Offline Fjord Tunnel Cache Time-Shift Integrity (75 unique hub × start-hour × shift combinations)
 for (let k = 0; k < journeys.offline90mShift.n; k++) {
   const hub = HUBS[k % 15];
-  const baseMs = Date.UTC(2026, 2, 15, 22, 0, 0) + (k % 12) * 3600000;
-  const shiftMs = Math.round(randBetween(rng, 55, 130)) * 60000;
+  const baseMs = Date.UTC(2026, 2, 15, 19, 0, 0) + Math.floor(k / 15) * 3 * 3600000;
+  const shiftMs = (55 + ((k * 13) % 76)) * 60000;
   const hereHrs = Array.from({ length: 12 }, (_, h) => {
     const dt = new Date(baseMs + h * 3600000);
     const sa = api.computeSolarElevation(dt, hub.lat, hub.lon);
@@ -444,38 +458,40 @@ for (let k = 0; k < journeys.offline90mShift.n; k++) {
   if (badNan || daylightLeak) journeys.offline90mShift.fail++;
 }
 
-// 2E. 6-Hour Standby HUD Alert Hysteresis (Quiet 0% spam + Borderline no-spam + Storm 100% wake-up, n = 250)
+// 2E. Standby HUD Alert Hysteresis (18 unique regime × sensitivity × cadence combinations)
+const HYST_SENS = ['strong', 'standard', 'sensitive'];
 for (let k = 0; k < journeys.standbyHysteresis.n; k++) {
   const mode = k % 3;
+  const sensitivity = HYST_SENS[Math.floor(k / 3) % 3];
+  const cadenceMin = k < 9 ? 5 : 10;
+  const borderScore = sensitivity === 'strong' ? 65 : (sensitivity === 'sensitive' ? 20 : 40);
   let st = { armed: true, lastAlertMs: 0, lastSeverity: 0, lastScore: 0, active: false };
   let fires = 0;
   const startMs = Date.UTC(2026, 10, 20, 21, 0, 0);
-  for (let tick = 0; tick < 36; tick++) { // 3 hours @ 5-min cadence
-    const nowMs = startMs + tick * 5 * 60000;
+  for (let tick = 0; tick < 36; tick++) {
+    const nowMs = startMs + tick * cadenceMin * 60000;
     let sc;
     if (mode === 0) {
-      // Quiet night -> MUST fire 0 times
       sc = { total: 10, auroraScore: 15, skyScore: 80, isTooBright: false, outOfZone: null };
     } else if (mode === 1) {
-      // Oscillating borderline score 38 <-> 42 -> Schmitt hysteresis MUST fire AT MOST 1 time in 30m
-      sc = { total: tick % 2 === 0 ? 41 : 38, auroraScore: 45, skyScore: 80, isTooBright: false, outOfZone: null };
+      sc = { total: tick % 2 === 0 ? borderScore + 1 : borderScore - 2, auroraScore: 45, skyScore: 80, isTooBright: false, outOfZone: null };
     } else {
-      // Sudden G2 storm at tick 10 -> MUST wake user up!
       sc = tick >= 10
-        ? { total: 72, auroraScore: 80, skyScore: 90, isTooBright: false, outOfZone: null }
+        ? { total: 76, auroraScore: 84, skyScore: 90, isTooBright: false, outOfZone: null }
         : { total: 14, auroraScore: 18, skyScore: 85, isTooBright: false, outOfZone: null };
     }
-    const check = api.shouldTriggerAuroraAlert({ sc, sensitivity: 'standard' });
-    const tr = api.evaluateAlertTransition({ check, sc, sensitivity: 'standard', prevState: st, nowMs });
+    const check = api.shouldTriggerAuroraAlert({ sc, sensitivity });
+    const tr = api.evaluateAlertTransition({ check, sc, sensitivity, prevState: st, nowMs });
     st = tr.nextState;
     if (tr.shouldNotify) fires++;
   }
-  if ((mode === 0 && fires > 0) || (mode === 1 && fires > 4) || (mode === 2 && fires === 0)) {
+  const maxBorderFires = cadenceMin === 5 ? 4 : 7;
+  if ((mode === 0 && fires > 0) || (mode === 1 && fires > maxBorderFires) || (mode === 2 && fires === 0)) {
     journeys.standbyHysteresis.fail++;
   }
 }
 
-// 2F. Copernicus GLO-30 Mountain-Ridge Mask vs Open Plains (n = 200)
+// 2F. Copernicus GLO-30 Mountain-Ridge Mask vs Open Plains (5 distinct tri-country DEM checkpoints, zero duplicate padding)
 const DEM_SPOTS = [
   { lat: 51.2485, lon: -115.4979, az: 0, expectBlock: true },  // Canada: Banff Lake Minnewanka (minDeg 7–12°)
   { lat: 60.9425, lon: -149.1664, az: 0, expectBlock: true },  // Alaska: Girdwood Chugach wall (minDeg 8–16°)
@@ -483,11 +499,79 @@ const DEM_SPOTS = [
   { lat: 62.4540, lon: -114.3718, az: 0, expectBlock: false }, // Yellowknife open horizon
   { lat: 66.5039, lon: 25.7294,   az: 0, expectBlock: false }  // Rovaniemi open horizon
 ];
-for (let k = 0; k < journeys.ridgeDemMask.n; k++) {
-  const s = DEM_SPOTS[k % DEM_SPOTS.length];
+for (const s of DEM_SPOTS) {
   const hor = api.lookupCorridorHorizon({ lat: s.lat, lon: s.lon, azimuthDeg: s.az });
   const blocked = Boolean(hor && hor.matched && hor.blocksLow);
   if (blocked !== s.expectBlock) journeys.ridgeDemMask.fail++;
+}
+
+// 2G. Real-Earth Rolling Ledger Replay (replays actual recent global airport METAR cloud transitions & L1/GFZ Hp30 solar wind from verification/ledger.json)
+const LEDGER_AIRPORTS = {
+  ENTC: { name: 'Tromsø',      lat: 69.683, lon: 18.919,  tz: 'Europe/Oslo' },
+  ENAT: { name: 'Alta',        lat: 69.976, lon: 23.372,  tz: 'Europe/Oslo' },
+  ESNQ: { name: 'Kiruna',      lat: 67.822, lon: 20.337,  tz: 'Europe/Stockholm' },
+  EFRO: { name: 'Rovaniemi',   lat: 66.565, lon: 25.830,  tz: 'Europe/Helsinki' },
+  BIRK: { name: 'Reykjavik',   lat: 64.130, lon: -21.941, tz: 'Atlantic/Reykjavik' },
+  PAFA: { name: 'Fairbanks',   lat: 64.815, lon: -147.856, tz: 'America/Anchorage' },
+  CYZF: { name: 'Yellowknife', lat: 62.463, lon: -114.440, tz: 'America/Yellowknife' },
+  NZQN: { name: 'Queenstown',  lat: -45.021, lon: 168.739, tz: 'Pacific/Auckland' },
+  YMHB: { name: 'Hobart',      lat: -42.836, lon: 147.510, tz: 'Australia/Hobart' }
+};
+const ledgerPath = path.join(ROOT, 'verification', 'ledger.json');
+journeys.realEarthReplay = { n: 0, fail: 0 };
+if (fs.existsSync(ledgerPath)) {
+  const ledger = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
+  const cloudRows = Array.isArray(ledger.cloudGraded) ? ledger.cloudGraded : [];
+  const l1Rows = Array.isArray(ledger.l1Graded) ? ledger.l1Graded : [];
+  let actSum = 0, actN = 0, quietSum = 0, quietN = 0;
+
+  for (let i = 0; i < cloudRows.length; i++) {
+    const row = cloudRows[i];
+    const ap = LEDGER_AIRPORTS[row.icao];
+    if (!ap || !Number.isFinite(row.validMs)) continue;
+    journeys.realEarthReplay.n++;
+    const l1 = l1Rows.length ? l1Rows[i % l1Rows.length] : null;
+    const dt = new Date(row.validMs);
+    const sunAlt = api.computeSolarElevation(dt, ap.lat, ap.lon);
+    const moon = api.getMoonState(dt, ap.lat, ap.lon);
+    const mlt = api.computeMLT(dt, ap.lat, ap.lon);
+    const cloudUse = Number.isFinite(row.oiCloud) ? row.oiCloud : row.effCloud;
+    const sc = api.computeAuroraScore({
+      lat: ap.lat, lon: ap.lon, cloudNow: cloudUse, sunAlt,
+      speed: l1?.speed ?? 440, kp: l1?.hp30 ?? 2.3,
+      newell: l1?.newell ?? null, preconditionedNewell60: l1?.newell ?? null,
+      sigmaB: l1?.sigmaB ?? 0, pdyn: l1?.pdyn ?? null, mlt, effMoonPct: moon.effMoonPct
+    });
+    const darkWin = api.computeDarkWindow(dt, ap.lat, ap.lon, ap.tz);
+    const lang = i % 2 === 0 ? 'zh' : 'en';
+    const act = api.synthesizeTonightAction({
+      lat: ap.lat, lon: ap.lon, sc, darkWin, kp: l1?.hp30 ?? 2.3, mlt, effMoonPct: moon.effMoonPct, lang
+    });
+    const vm = buildHeroViewModel({ pos: ap, sc, kp: l1?.hp30 ?? 2.3, mltNow: mlt, darkWin, act, en: lang === 'en' });
+    const badBounds = !Number.isFinite(sc.total) || sc.total < 0 || sc.total > 99;
+    const badDayGo = sc.isTooBright && act.actionType === 'go';
+    const badOvcGo = cloudUse >= 75 && row.obsCloud >= 85 && act.actionType === 'go';
+    const badEmDash = lang === 'en' && `${vm.headline} ${vm.heroCue} ${vm.eyeText} ${vm.camText}`.includes('—');
+    if (badBounds || badDayGo || badOvcGo || badEmDash) journeys.realEarthReplay.fail++;
+  }
+
+  // Real-Earth L1 Solar Wind Discriminability Guard on actual GFZ Hp30 bins (clear dark Tromsø)
+  for (const b of l1Rows) {
+    if (!Number.isFinite(b.newell) || !Number.isFinite(b.hp30)) continue;
+    journeys.realEarthReplay.n++;
+    const scL1 = api.computeAuroraScore({
+      lat: 69.65, lon: 18.96, cloudNow: 0, sunAlt: -20,
+      speed: b.speed ?? 450, kp: null, ovation: null,
+      newell: b.newell, preconditionedNewell60: b.newell,
+      sigmaB: b.sigmaB ?? 0, pdyn: b.pdyn ?? null, mlt: 0
+    });
+    if (!Number.isFinite(scL1.total) || scL1.total < 0 || scL1.total > 99) journeys.realEarthReplay.fail++;
+    if (b.hp30 >= 4.0) { actSum += scL1.total; actN++; }
+    else if (b.hp30 < 2.0) { quietSum += scL1.total; quietN++; }
+  }
+  if (actN >= 5 && quietN >= 20 && (actSum / actN) <= (quietSum / quietN) + 15) {
+    journeys.realEarthReplay.fail++;
+  }
 }
 
 // =========================================================================
@@ -497,9 +581,9 @@ const overallRate = ((N - sessionsWithAnyPain) / N) * 100;
 const elapsedMs = Date.now() - t0Ms;
 
 console.log('========================================================================');
-console.log(`  DEMAND-WEIGHTED FIELD UTILITY & MULTI-STEP JOURNEY CI GATE (${elapsedMs}ms)`);
+console.log(`  DECISION-POLICY, SAFETY JOURNEY & REAL-EARTH REPLAY CI GATE (${elapsedMs}ms)`);
 console.log('========================================================================');
-console.log(`  Pillar 1 (25 Global Hubs, N=${N.toLocaleString()}): Pain-Free = ${overallRate.toFixed(2)}% (${(N - sessionsWithAnyPain).toLocaleString()}/${N.toLocaleString()})`);
+console.log(`  Pillar 1 (25 Global Hubs Synthetic Policy Sweep, N=${N.toLocaleString()}): Policy-Pass = ${overallRate.toFixed(2)}% (${(N - sessionsWithAnyPain).toLocaleString()}/${N.toLocaleString()})`);
 
 const ranked = Object.entries(pains)
   .map(([k, v]) => ({ key: k, ...v, globalPct: (v.failed / N) * 100, condPct: v.applicable ? (v.failed / v.applicable) * 100 : 0 }))
@@ -524,7 +608,8 @@ for (const [t, v] of Object.entries(byTier)) {
   if (pct < 97.0) cohortFailures.push(`Region ${t} utility ${pct.toFixed(2)}% < 97.0% floor`);
 }
 
-console.log('\n  Pillar 2 (Multi-Step Temporal & Safety Stress Journeys, M=1,500):');
+const totalJourneyN = Object.values(journeys).reduce((s, v) => s + v.n, 0);
+console.log(`\n  Pillar 2 (Multi-Step Journeys & Real-Earth Ledger Replay, M=${totalJourneyN.toLocaleString()}):`);
 const journeyFailures = [];
 for (const [k, v] of Object.entries(journeys)) {
   const status = v.fail === 0 ? 'PASS' : 'FAIL';

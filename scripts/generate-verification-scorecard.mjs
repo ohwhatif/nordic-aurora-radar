@@ -114,6 +114,39 @@ function calcRocAuc(pairs) {
   return +((sumRankPos - nPos * (nPos + 1) / 2) / (nPos * nNeg)).toFixed(3);
 }
 
+/** Step-wise Average Precision (PR-AUC) for imbalanced geomagnetic event verification */
+function calcPrAuc(pairs) {
+  if (!Array.isArray(pairs) || pairs.length < 10) return null;
+  const totalPos = pairs.reduce((a, p) => a + (p.y ? 1 : 0), 0);
+  if (totalPos < 5 || totalPos === pairs.length) return null;
+  const sorted = [...pairs].sort((a, b) => b.s - a.s);
+  let tp = 0, fp = 0, ap = 0;
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j < sorted.length && sorted[j].s === sorted[i].s) j++;
+    let grpPos = 0;
+    for (let k = i; k < j; k++) {
+      if (sorted[k].y) grpPos++;
+      else fp++;
+    }
+    tp += grpPos;
+    if (grpPos > 0) ap += (tp / (tp + fp)) * (grpPos / totalPos);
+    i = j;
+  }
+  return +ap.toFixed(3);
+}
+
+/** Count independent geomagnetic episodes separated by at least `gapBins` (24 × 30m = 12h) */
+function countIndependentEpisodes(activeBinIds, gapBins = 24) {
+  if (!Array.isArray(activeBinIds) || !activeBinIds.length) return 0;
+  const sorted = [...activeBinIds].sort((a, b) => a - b);
+  let episodes = 1;
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] - sorted[i - 1] >= gapBins) episodes++;
+  }
+  return episodes;
+}
+
 function loadLedger() {
   try {
     if (fs.existsSync(LEDGER_PATH)) {
@@ -227,25 +260,8 @@ async function fetchRawNwpForecasts(airports, nowMs) {
       console.warn(`[warn] MET Norway fetch failed for ${ap.icao}:`, e.message);
     }
   }
-  // Single batched Open-Meteo past_hours=6 for Nordic stations to compute causal 6h running bias (matching production v80 data-client.js)
-  if (nordicList.length) {
-    try {
-      const nordicSec = api.selectNordicSecondaryModels();
-      const lats = nordicList.map(a => a.lat.toFixed(4)).join(',');
-      const lons = nordicList.map(a => a.lon.toFixed(4)).join(',');
-      const raw = await fetchJson(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation&models=${nordicSec.join(',')}&past_hours=6&forecast_days=1&timezone=GMT`,
-        12000
-      );
-      const arr = Array.isArray(raw) ? raw : [raw];
-      for (let i = 0; i < nordicList.length && i < arr.length; i++) {
-        const pRows = toPastNwp(parseOpenMeteoDualForecast(arr[i], nordicSec));
-        if (pRows.length) pastByIcao.set(nordicList[i].icao, pRows);
-      }
-    } catch (e) {
-      console.warn('[warn] Nordic past_hours=6 Open-Meteo fetch failed:', e.message);
-    }
-  }
+  // Same-model discipline (v83): MET Norway locationforecast/2.0 does not expose past 6h forecast history,
+  // so we intentionally do NOT fetch Open-Meteo past_hours=6 to apply cross-model runningBias6h onto MEPS.
 
   // 2. Non-Nordic stations batched by production dual-model group (Iceland ICON vs Global ECMWF) with past_hours=6
   const omGroups = new Map();
@@ -351,24 +367,45 @@ function summarizeByLead(pool) {
   for (const leadH of [1, 3, 6, 12]) {
     const rows = pool.filter(r => r?.leadH === leadH && Number.isFinite(r.obsCloud) && Number.isFinite(r.effCloud));
     if (!rows.length) continue;
-    let sEff = 0, sRaw = 0, sPers = 0, nPers = 0, sOi = 0, nOi = 0, sBias = 0;
+    let sEff = 0, sRaw = 0, sPers = 0, nPers = 0, sBias = 0;
+    // Strictly matched-cohort accumulators (evaluated on the EXACT same rows where oiCloud exists!)
+    let sOi = 0, sOiMatchEff = 0, sOiMatchRaw = 0, sOiMatchPers = 0, nOi = 0, nOiPers = 0;
+    // All-sky stratified accumulators (excludes ceiling-blind CAVOK/NSC/NCD rows where Persistence scores 0%)
+    let sAllEff = 0, sAllPers = 0, nAllPers = 0, nAll = 0;
+    let sAllOi = 0, sAllOiEff = 0, sAllOiPers = 0, nAllOi = 0, nAllOiPers = 0;
     let brierEff = 0, brierOi = 0, nSky = 0, nSkyOi = 0, oiFcNum = 0, oiFcDen = 0;
     for (const r of rows) {
-      sEff += Math.abs(r.effCloud - r.obsCloud);
-      sRaw += Math.abs((Number.isFinite(r.rawTotal) ? r.rawTotal : r.effCloud) - r.obsCloud);
+      const eEff = Math.abs(r.effCloud - r.obsCloud);
+      const eRaw = Math.abs((Number.isFinite(r.rawTotal) ? r.rawTotal : r.effCloud) - r.obsCloud);
+      const hasPers = Number.isFinite(r.persistCloud);
+      const ePers = hasPers ? Math.abs(r.persistCloud - r.obsCloud) : 0;
+      const isAllSky = (r.obsClearScope || 'all-sky') === 'all-sky';
+      sEff += eEff;
+      sRaw += eRaw;
       sBias += (r.effCloud - r.obsCloud);
-      if (Number.isFinite(r.persistCloud)) { sPers += Math.abs(r.persistCloud - r.obsCloud); nPers++; }
+      if (hasPers) { sPers += ePers; nPers++; }
       const hasOi = Number.isFinite(r.oiCloud);
       if (hasOi) {
-        sOi += Math.abs(r.oiCloud - r.obsCloud);
+        const eOi = Math.abs(r.oiCloud - r.obsCloud);
+        sOi += eOi;
+        sOiMatchEff += eEff;
+        sOiMatchRaw += eRaw;
         nOi++;
+        if (hasPers) { sOiMatchPers += ePers; nOiPers++; }
         if (r.oiCloud <= 35) { oiFcDen++; if (r.obsCloud >= 75) oiFcNum++; }
       }
-      if ((r.obsClearScope || 'all-sky') === 'all-sky') {
+      if (isAllSky) {
+        nAll++;
+        sAllEff += eEff;
+        if (hasPers) { sAllPers += ePers; nAllPers++; }
         const yClr = r.obsCloud <= 30 ? 1 : 0;
         brierEff += (1 / (1 + Math.exp((r.effCloud - 30) / 15)) - yClr) ** 2;
         nSky++;
         if (hasOi) {
+          nAllOi++;
+          sAllOi += Math.abs(r.oiCloud - r.obsCloud);
+          sAllOiEff += eEff;
+          if (hasPers) { sAllOiPers += ePers; nAllOiPers++; }
           brierOi += (1 / (1 + Math.exp((r.oiCloud - 30) / 15)) - yClr) ** 2;
           nSkyOi++;
         }
@@ -381,7 +418,17 @@ function summarizeByLead(pool) {
       layeredMaePct: +(sEff / rows.length).toFixed(1),
       rawTotalMaePct: +(sRaw / rows.length).toFixed(1),
       oiMaePct: nOi >= 3 ? +(sOi / nOi).toFixed(1) : null,
+      oiMatchedLayeredMaePct: nOi >= 3 ? +(sOiMatchEff / nOi).toFixed(1) : null,
+      oiMatchedRawMaePct: nOi >= 3 ? +(sOiMatchRaw / nOi).toFixed(1) : null,
+      oiMatchedPersistMaePct: nOiPers >= 3 ? +(sOiMatchPers / nOiPers).toFixed(1) : null,
       persistenceMaePct: nPers >= 3 ? +(sPers / nPers).toFixed(1) : null,
+      allSkySamples: nAll,
+      allSkyLayeredMaePct: nAll >= 3 ? +(sAllEff / nAll).toFixed(1) : null,
+      allSkyPersistMaePct: nAllPers >= 3 ? +(sAllPers / nAllPers).toFixed(1) : null,
+      allSkyOiSamples: nAllOi,
+      allSkyOiMaePct: nAllOi >= 3 ? +(sAllOi / nAllOi).toFixed(1) : null,
+      allSkyOiMatchedLayeredMaePct: nAllOi >= 3 ? +(sAllOiEff / nAllOi).toFixed(1) : null,
+      allSkyOiMatchedPersistMaePct: nAllOiPers >= 3 ? +(sAllOiPers / nAllOiPers).toFixed(1) : null,
       layeredBrierClr: nSky >= 3 ? +(brierEff / nSky).toFixed(4) : null,
       oiBrierClr: nSkyOi >= 3 ? +(brierOi / nSkyOi).toFixed(4) : null,
       oiFalseClearPct: oiFcDen >= 5 ? +((oiFcNum / oiFcDen) * 100).toFixed(1) : null,
@@ -491,6 +538,8 @@ async function run() {
         effCloud: it.effCloud,
         rawTotal: it.rawTotal,
         ...(Number.isFinite(it.oiCloud) ? { oiCloud: it.oiCloud } : {}),
+        ...(Number.isFinite(it.runningBias6h) ? { runningBias6h: it.runningBias6h } : {}),
+        ...(it.engineVersion ? { engineVersion: it.engineVersion } : {}),
         persistCloud: it.persistCloud,
         ...(it.model ? { model: it.model } : {})
       });
@@ -564,7 +613,7 @@ async function run() {
       });
     }
 
-    // Causal v79 Post-METAR-OI + Front-Gated 6h Running Bias computed strictly at t0 across +0h..+6h (+7/+8h handoff)
+    // Causal Post-METAR-OI + Front-Gated 6h Running Bias computed strictly at t0 across +0h..+6h (+7/+8h handoff)
     const oiByDt = new Map();
     let runningBias6h = null;
     if (obs.rawObs) {
@@ -579,7 +628,10 @@ async function run() {
       }
       const hist6h = [...byHr.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v.obs).slice(-6);
       const pastNwp = pastNwpByIcao.get(ap.icao) || [];
-      runningBias6h = api.matchStationHistory6hToNwp(hist6h, pastNwp);
+      // Same-model guard: only compute runningBias6h when pastNwp comes from the same NWP model family (never cross-model onto MEPS)
+      if (f0?.model !== 'met_meps' && pastNwp.length >= 2) {
+        runningBias6h = api.matchStationHistory6hToNwp(hist6h, pastNwp);
+      }
 
       const ageMin = Math.max(0, Math.round((nowMs - obs.obsMs) / 60000));
       const baseSlice = fc.slice(f0Idx, f0Idx + 9).map(h => ({
@@ -611,7 +663,7 @@ async function run() {
         stillPending.push({
           icao: ap.icao, leadH, issuedMs: nowMs, validMs: hit.dtMs,
           effCloud: hit.effCloud, rawTotal: hit.rawTotal, persistCloud: obs.cloud,
-          engineVersion: 'v80',
+          engineVersion: 'v83',
           ...(Number.isFinite(oiCloud) ? { oiCloud } : {}),
           ...(Number.isFinite(runningBias6h) ? { runningBias6h } : {}),
           ...(hit.model ? { model: hit.model } : {})
@@ -654,7 +706,7 @@ async function run() {
   }
   const byStation = summarizeByStation(cloudPool);
   const byLead = useProspective ? summarizeByLead(cloudPool) : [];
-  const v79Pool = ledger.cloudGraded.filter(r => r?.engineVersion === 'v79' || r?.engineVersion === 'v80');
+  const v79Pool = ledger.cloudGraded.filter(r => r?.engineVersion === 'v79' || r?.engineVersion === 'v80' || r?.engineVersion === 'v83');
   const v79ByLead = v79Pool.length >= 3 ? summarizeByLead(v79Pool) : [];
   const byClearScope = summarizeByClearScope(cloudPool);
 
@@ -696,7 +748,7 @@ async function run() {
       if (Number.isFinite(mKey)) windByMin.set(mKey, { speed: w.speed, density: w.density });
     }
     const existingBins = new Set(ledger.l1Graded.map(x => x.bin30));
-    // Group L1 Newell, speed, Pdyn, and Borovsky transverse magnetic turbulence sigmaB by arrival 30-min bin
+    // Group L1 Newell, Bz, speed, Pdyn, and Borovsky transverse magnetic turbulence sigmaB by arrival 30-min bin
     const arrivalBuckets = new Map();
     for (const pt of mag) {
       const ms = Date.parse(pt.time_tag + (pt.time_tag.endsWith('Z') ? '' : 'Z'));
@@ -732,6 +784,7 @@ async function run() {
         bin30,
         ts: bin30 * 1800000,
         newell: +avgNewell.toFixed(0),
+        bz: +meanBz.toFixed(2),
         speed: +avgSpeed.toFixed(0),
         ...(avgPdyn !== null ? { pdyn: +avgPdyn.toFixed(2) } : {}),
         sigmaB: +sigmaB.toFixed(2),
@@ -770,29 +823,46 @@ async function run() {
   const l1Precond120Pairs = ledger.l1Graded.map(x => ({ s: calcGapAwarePre(x, [0.35, 0.25, 0.18, 0.13, 0.09]), y: x.hp30 >= 4.0 ? 1 : 0 }));
   const l1Precond360Pairs = ledger.l1Graded.map(x => ({ s: calcExpIntegral(x, 12, 6.0), y: x.hp30 >= 4.0 ? 1 : 0 }));
   const l1Precond720Pairs = ledger.l1Graded.map(x => ({ s: calcExpIntegral(x, 24, 14.0), y: x.hp30 >= 4.0 ? 1 : 0 }));
-  const l1V79ScorePairs = ledger.l1Graded.map((x, idx) => {
+
+  // Complete-feature cohort ONLY: never evaluate computeAuroraScore on rows missing speed/sigmaB (avoids silent zero-imputation bias)
+  const l1CompleteRows = [];
+  const l1V79ScorePairs = [];
+  ledger.l1Graded.forEach((x, idx) => {
+    if (!Number.isFinite(x.speed) || !Number.isFinite(x.sigmaB)) return;
+    l1CompleteRows.push(x);
     const sc = api.computeAuroraScore({
-      lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: 0,
-      speed: Number.isFinite(x.speed) ? x.speed : 420,
+      lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20,
+      bz: Number.isFinite(x.bz) ? x.bz : 0,
+      speed: x.speed,
       kp: 0, ovation: null, newell: x.newell,
       preconditionedNewell60: l1Precond120Pairs[idx].s,
       preconditionedNewell360: l1Precond360Pairs[idx].s,
       preconditionedNewell720: l1Precond720Pairs[idx].s,
-      sigmaB: Number.isFinite(x.sigmaB) ? x.sigmaB : 0,
+      sigmaB: x.sigmaB,
       pdyn: Number.isFinite(x.pdyn) ? x.pdyn : null,
       mlt: 0
     });
-    return { s: sc.total, y: x.hp30 >= 4.0 ? 1 : 0 };
+    l1V79ScorePairs.push({ s: sc.total, y: x.hp30 >= 4.0 ? 1 : 0 });
   });
-  const l1PosCount = l1Pairs.reduce((a, p) => a + p.y, 0);
+
+  const l1PosBins = ledger.l1Graded.filter(x => x.hp30 >= 4.0).map(x => x.bin30);
+  const l1PosCount = l1PosBins.length;
+  const l1IndependentEpisodes = countIndependentEpisodes(l1PosBins, 24);
+  const l1CompleteEpisodes = countIndependentEpisodes(l1CompleteRows.filter(x => x.hp30 >= 4.0).map(x => x.bin30), 24);
+  const l1BaseRatePct = l1Pairs.length ? +((l1PosCount / l1Pairs.length) * 100).toFixed(2) : null;
   const l1RocAuc = calcRocAuc(l1Pairs);
+  const l1PrAuc = calcPrAuc(l1Pairs);
   const l1PrecondRocAuc = calcRocAuc(l1Precond60Pairs);
   const l1Precond90RocAuc = calcRocAuc(l1Precond90Pairs);
   const l1Precond120RocAuc = calcRocAuc(l1Precond120Pairs);
+  const l1Precond120PrAuc = calcPrAuc(l1Precond120Pairs);
   const l1Precond360RocAuc = calcRocAuc(l1Precond360Pairs);
   const l1Precond720RocAuc = calcRocAuc(l1Precond720Pairs);
-  const l1V79ScoreRocAuc = calcRocAuc(l1V79ScorePairs);
-  const l1SmallSample = l1PosCount < 5 || l1Pairs.length < 24;
+  const l1V79ScoreReady = l1CompleteEpisodes >= 10 && l1V79ScorePairs.length >= 96;
+  const l1V79ScoreRocAuc = l1V79ScoreReady ? calcRocAuc(l1V79ScorePairs) : null;
+  const l1V79ScorePrAuc = l1V79ScoreReady ? calcPrAuc(l1V79ScorePairs) : null;
+  // Statistical independence guard: require >=10 independent storm episodes (>=12h separation) & >=96 matched bins
+  const l1SmallSample = l1IndependentEpisodes < 10 || l1PosCount < 15 || l1Pairs.length < 96;
 
   // Validate before writing (atomic guardrail: never write corrupted / NaN JSON!)
   const hasValidCloud = Number.isFinite(layeredMae);
@@ -803,8 +873,8 @@ async function run() {
   }
 
   const latest = {
-    version: 2,
-    engineVersion: 'v80',
+    version: 3,
+    engineVersion: 'v83',
     generatedAt: nowIso,
     windowDays: 30,
     cloudAudit: {
@@ -813,12 +883,13 @@ async function run() {
       prospectiveSamples: ledger.cloudGraded.length,
       pendingProspective: ledger.cloudPending.length,
       v79ProspectiveSamples: v79Pool.length,
-      v79PendingSamples: ledger.cloudPending.filter(x => x?.engineVersion === 'v79' || x?.engineVersion === 'v80').length,
+      v79PendingSamples: ledger.cloudPending.filter(x => x?.engineVersion === 'v79' || x?.engineVersion === 'v80' || x?.engineVersion === 'v83').length,
       airportsCheckedNow,
       layeredMaePct: layeredMae,
       rawTotalMaePct: rawTotalMae,
       persistenceMaePct: persistMae,
       falseClearRatePct: falseClearRate,
+      falseClearDefinition: 'P(obs>=75% | pred<=35%)',
       uniqueFalseClearEvents,
       byLead,
       ...(v79ByLead.length ? { v79ByLead } : {}),
@@ -830,14 +901,21 @@ async function run() {
       activeEvents30d: gfzActive,
       stormEvents30d: gfzStorm,
       l1MatchedBins: l1Pairs.length,
+      l1CompleteFeatureBins: l1CompleteRows.length,
       l1ActiveEvents: l1PosCount,
+      l1IndependentEpisodes,
+      l1CompleteEpisodes,
+      l1BaseRatePct,
       l1RocAuc: l1SmallSample ? null : l1RocAuc,
+      l1PrAuc: l1SmallSample ? null : l1PrAuc,
       l1PrecondRocAuc: l1SmallSample ? null : l1PrecondRocAuc,
       l1Precond90RocAuc: l1SmallSample ? null : l1Precond90RocAuc,
       l1Precond120RocAuc: l1SmallSample ? null : l1Precond120RocAuc,
+      l1Precond120PrAuc: l1SmallSample ? null : l1Precond120PrAuc,
       l1Precond360RocAuc: l1SmallSample ? null : l1Precond360RocAuc,
       l1Precond720RocAuc: l1SmallSample ? null : l1Precond720RocAuc,
-      l1V79ScoreRocAuc: l1SmallSample ? null : l1V79ScoreRocAuc,
+      l1V79ScoreRocAuc: (l1SmallSample || !l1V79ScoreReady) ? null : l1V79ScoreRocAuc,
+      l1V79ScorePrAuc: (l1SmallSample || !l1V79ScoreReady) ? null : l1V79ScorePrAuc,
       smallSampleGuard: l1SmallSample
     },
     sources: [
@@ -845,8 +923,8 @@ async function run() {
       'GFZ Potsdam 30-min Hp30 Geomagnetic Index',
       'NOAA SWPC DSCOVR/ACE Real-Time L1 Solar Wind'
     ],
-    disclaimerZh: '僅驗證數值預報與當地氣象觀測站同化雲量（含 v79 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照當地氣象觀測站雷射測雲儀與 GFZ Hp30），非單點肉眼極光保證。',
-    disclaimerEn: 'Verifies raw NWP & causal METAR-assimilated cloud forecasts (v79 6h bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 — not a local naked-eye visibility guarantee.'
+    disclaimerZh: '僅驗證數值預報與當地氣象觀測站同化雲量（含同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照機場雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。',
+    disclaimerEn: 'Verifies raw NWP & causal METAR-assimilated cloud forecasts (matched-cohort same-model bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 (unlocks AUC/PR-AUC at >=10 independent episodes) — not a local naked-eye visibility guarantee.'
   };
 
   const jsonStr = JSON.stringify(latest, null, 2);
@@ -882,22 +960,25 @@ async function run() {
     const cloudBaseTxt = `${baseTxt}${fcTxt}`;
     const stationsTxt = `${ca.samples ?? 0} checks (${ca.airportsCheckedNow ?? '--'} live)`;
     const v79Tag = Number.isFinite(ca.v79ProspectiveSamples)
-      ? ` · v79/v80: ${ca.v79ProspectiveSamples} graded / ${ca.v79PendingSamples ?? 0} locked`
+      ? ` · v79–v83: ${ca.v79ProspectiveSamples} graded / ${ca.v79PendingSamples ?? 0} locked`
       : '';
     const prospTxt = `Prospective +1/+3/+6/+12h: ${ca.prospectiveSamples ?? 0} graded · ${ca.pendingProspective ?? 0} locked${v79Tag}`;
     const hpBinsTxt = Number.isFinite(ga.gfzHp30Bins30d) ? `${ga.gfzHp30Bins30d.toLocaleString('en-US')}` : '--';
     const hpEvTxt = `Active (≥4): ${ga.activeEvents30d ?? 0} · Storm (≥5): ${ga.stormEvents30d ?? 0}`;
     let l1AucTxt = 'Accumulating';
-    let l1NoteTxt = `${ga.l1MatchedBins ?? 0} bins matched · unlocks at ≥5 active Hp30 events`;
+    let l1NoteTxt = `${ga.l1MatchedBins ?? 0} bins (${ga.l1IndependentEpisodes ?? 0}/10 independent Hp30≥4 episodes) · unlocks at ≥10 episodes`;
     if (!ga.smallSampleGuard && Number.isFinite(ga.l1RocAuc)) {
       const heroAuc = Number.isFinite(ga.l1V79ScoreRocAuc)
         ? ga.l1V79ScoreRocAuc
         : (Number.isFinite(ga.l1Precond120RocAuc) ? ga.l1Precond120RocAuc : ga.l1RocAuc);
-      l1AucTxt = `${heroAuc}`;
+      const heroPr = Number.isFinite(ga.l1V79ScorePrAuc)
+        ? ga.l1V79ScorePrAuc
+        : (Number.isFinite(ga.l1Precond120PrAuc) ? ga.l1Precond120PrAuc : ga.l1PrAuc);
+      l1AucTxt = Number.isFinite(heroPr) ? `ROC ${heroAuc} · PR ${heroPr}` : `${heroAuc}`;
       const preParts = [`Inst ${ga.l1RocAuc}`];
       if (Number.isFinite(ga.l1Precond120RocAuc)) preParts.push(`120m ${ga.l1Precond120RocAuc}`);
       if (Number.isFinite(ga.l1Precond360RocAuc)) preParts.push(`6h ${ga.l1Precond360RocAuc}`);
-      l1NoteTxt = `${ga.l1MatchedBins ?? 0} bins (${ga.l1ActiveEvents ?? 0} active) · ${preParts.join(' → ')}`;
+      l1NoteTxt = `${ga.l1MatchedBins ?? 0} bins (${ga.l1IndependentEpisodes ?? 0} episodes, base ${ga.l1BaseRatePct ?? '--'}%) · ${preParts.join(' → ')}`;
     }
     const discTxt = [latest.disclaimerEn, latest.disclaimerZh].filter(Boolean).join(' / ');
 
