@@ -48,7 +48,7 @@ export async function hydrateVerificationPage() {
     set('vCloudBase', `${baseTxt}${fcTxt}`);
     set('vStations', `${ca.samples ?? 0} checks (${ca.airportsCheckedNow ?? '--'} live)`);
     const v79Tag = Number.isFinite(ca.v79ProspectiveSamples)
-      ? ` · v79–v83: ${ca.v79ProspectiveSamples} graded / ${ca.v79PendingSamples ?? 0} locked`
+      ? ` · v79+: ${ca.v79ProspectiveSamples} graded / ${ca.v79PendingSamples ?? 0} locked`
       : '';
     set('vProspCount', `Prospective +1/+3/+6/+12h: ${ca.prospectiveSamples ?? 0} graded · ${ca.pendingProspective ?? 0} locked${v79Tag}`);
     set('vHp30Bins', Number.isFinite(ga.gfzHp30Bins30d) ? `${ga.gfzHp30Bins30d.toLocaleString()}` : '--');

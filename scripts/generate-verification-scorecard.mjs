@@ -663,7 +663,7 @@ async function run() {
         stillPending.push({
           icao: ap.icao, leadH, issuedMs: nowMs, validMs: hit.dtMs,
           effCloud: hit.effCloud, rawTotal: hit.rawTotal, persistCloud: obs.cloud,
-          engineVersion: 'v83',
+          engineVersion: 'v85',
           ...(Number.isFinite(oiCloud) ? { oiCloud } : {}),
           ...(Number.isFinite(runningBias6h) ? { runningBias6h } : {}),
           ...(hit.model ? { model: hit.model } : {})
@@ -706,7 +706,8 @@ async function run() {
   }
   const byStation = summarizeByStation(cloudPool);
   const byLead = useProspective ? summarizeByLead(cloudPool) : [];
-  const v79Pool = ledger.cloudGraded.filter(r => r?.engineVersion === 'v79' || r?.engineVersion === 'v80' || r?.engineVersion === 'v83');
+  const isV79Plus = (ver) => typeof ver === 'string' && /^v\d+$/.test(ver) && Number(ver.slice(1)) >= 79;
+  const v79Pool = ledger.cloudGraded.filter(r => isV79Plus(r?.engineVersion));
   const v79ByLead = v79Pool.length >= 3 ? summarizeByLead(v79Pool) : [];
   const byClearScope = summarizeByClearScope(cloudPool);
 
@@ -874,7 +875,7 @@ async function run() {
 
   const latest = {
     version: 3,
-    engineVersion: 'v83',
+    engineVersion: 'v85',
     generatedAt: nowIso,
     windowDays: 30,
     cloudAudit: {
@@ -883,7 +884,7 @@ async function run() {
       prospectiveSamples: ledger.cloudGraded.length,
       pendingProspective: ledger.cloudPending.length,
       v79ProspectiveSamples: v79Pool.length,
-      v79PendingSamples: ledger.cloudPending.filter(x => x?.engineVersion === 'v79' || x?.engineVersion === 'v80' || x?.engineVersion === 'v83').length,
+      v79PendingSamples: ledger.cloudPending.filter(x => isV79Plus(x?.engineVersion)).length,
       airportsCheckedNow,
       layeredMaePct: layeredMae,
       rawTotalMaePct: rawTotalMae,
@@ -960,7 +961,7 @@ async function run() {
     const cloudBaseTxt = `${baseTxt}${fcTxt}`;
     const stationsTxt = `${ca.samples ?? 0} checks (${ca.airportsCheckedNow ?? '--'} live)`;
     const v79Tag = Number.isFinite(ca.v79ProspectiveSamples)
-      ? ` · v79–v83: ${ca.v79ProspectiveSamples} graded / ${ca.v79PendingSamples ?? 0} locked`
+      ? ` · v79+: ${ca.v79ProspectiveSamples} graded / ${ca.v79PendingSamples ?? 0} locked`
       : '';
     const prospTxt = `Prospective +1/+3/+6/+12h: ${ca.prospectiveSamples ?? 0} graded · ${ca.pendingProspective ?? 0} locked${v79Tag}`;
     const hpBinsTxt = Number.isFinite(ga.gfzHp30Bins30d) ? `${ga.gfzHp30Bins30d.toLocaleString('en-US')}` : '--';
