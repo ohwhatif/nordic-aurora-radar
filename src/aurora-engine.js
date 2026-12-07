@@ -5137,7 +5137,7 @@ export function isAuroraWorthViewing({ sc, scNext = null, bal = null, goesSub = 
 
 export function synthesizeTonightAction({
   lat = 69.97, lon = 23.27, sc, scNext = null, bal = null, goesSub = null, fmiMag = null,
-  bestDark = null, dirResults = null, nights3 = null, darkWin = null,
+  substormPhase = null, bestDark = null, dirResults = null, nights3 = null, darkWin = null,
   kp = null, mlt = null, effMoonPct = 0, compassOpts = null, nowHour = null, lang
 } = {}) {
   const en = isEn(lang);
@@ -5348,6 +5348,32 @@ export function synthesizeTonightAction({
       ? `Forecast peaks around ${bestDark.time} (${bestDark.clear}% clear, score ${bestDark.score}). Check back later tonight.`
       : `預計 ${bestDark.time} 晴空率 ${bestDark.clear}%（指數 ${bestDark.score}），今晚稍後仍有機會。`;
     return { ...base, title, lead, actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: '' };
+  }
+
+  // 4b. Midnight Stay-or-Sleep Advisor (clear/usable skies, score < 40):
+  //     Uses live magnetotail phase to answer the #1 field question: "Stay 30-45m more, or head back to warm up?"
+  if (sc.skyScore >= 45 && sc.total < 40 && substormPhase && typeof substormPhase === 'object') {
+    const freshSouthWave = Boolean((Number.isFinite(bal?.nextBz) && bal.nextBz <= -4) || bal?.shockActive);
+    if (substormPhase.phase === 'loading') {
+      return {
+        ...base,
+        title: en ? 'Geomagnetic energy building: worth staying 30 to 45 min' : '地磁正在蓄能，建議多留守 30–45 分鐘',
+        lead: en
+          ? 'Magnetotail energy is loading; substorm bursts often erupt within 30 to 45 min under clear skies.'
+          : '磁尾能量累積中，這類蓄能常在 30–45 分鐘內觸發突然爆發，天空條件不錯值得再等等。',
+        actionType: 'wait', auroraWorthDriving: true, ctaView: null, ctaLabel: ''
+      };
+    }
+    if (substormPhase.phase === 'recovery' && sc.total < 35 && !freshSouthWave) {
+      return {
+        ...base,
+        title: en ? 'This burst is fading: good time to warm up or rest' : '這波爆發已進尾聲，可先回暖或休息',
+        lead: en
+          ? 'Substorm activity is tapering off with no fresh southward surge upstream. Warm up and let alerts watch for the next wave.'
+          : '地磁擾動正在衰退，且上游暫無新一波南向太陽風；建議先回車內保暖或開啟提醒休息。',
+        actionType: sc.total >= 18 ? 'wait' : 'sleep', auroraWorthDriving, ctaView: null, ctaLabel: ''
+      };
+    }
   }
 
   // 5. SLEEP (overcast/quiet here + no near-term clearing window -> point to best future night)

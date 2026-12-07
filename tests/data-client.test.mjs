@@ -5,6 +5,7 @@ import {
   fetchNoaaBundle,
   fetchWeatherBundle,
   computeLiveSnapshot,
+  mergePartialOutageNoaa,
   geocodeCityCandidates,
   reverseGeocodeBilingual
 } from '../src/data-client.js';
@@ -318,3 +319,67 @@ test('data-client 4: geocodeCityCandidates & reverseGeocodeBilingual parse mocke
     assert.ok((rev.zhName || '').includes('Tromsø') || (rev.zhName || '').includes('特羅姆瑟') || (rev.enName || '').includes('Tromsø'));
   });
 });
+
+test('data-client 5: v81 3-layer Open-Meteo rescue, 90m stale omCache survival & mergePartialOutageNoaa zero-wipeout continuity', async () => {
+  _resetCachesForTest();
+  const nowMs = Date.parse('2026-11-24T22:00:00Z');
+  const pos = { lat: -45.0312, lon: 168.6626, tz: 'Pacific/Auckland' }; // Queenstown (non-Nordic)
+
+  // (a) Layer 1 (4-model) returns HTTP 500 -> Layer 2 lightweight best_match rescue succeeds!
+  let primaryFails = true;
+  let allFail = false;
+  let rescueHits = 0;
+  const mockFetch = (url) => {
+    const s = String(url);
+    if (s.includes('api.open-meteo.com/v1/forecast')) {
+      if (allFail) return jsonRes({ error: true }, 503);
+      if (s.includes('models=') && primaryFails) return jsonRes({ error: true }, 500);
+      if (!s.includes('models=')) rescueHits++;
+      const count = (s.match(/latitude=([^&]+)/)?.[1] || '').split(',').length;
+      const item = makeOmPoint(nowMs, { low: 15, mid: 10, high: 5, total: 20, currentCloud: 15, currentPrecip: 0 });
+      return jsonRes(count > 1 ? Array.from({ length: count }, () => item) : item);
+    }
+    return jsonRes({}, 404);
+  };
+
+  await withMockFetch(mockFetch, async () => {
+    const wRescue = await fetchWeatherBundle({ pos, now: new Date(nowMs) });
+    assert.equal(wRescue.metOk, true, 'Lightweight rescue must keep weather online when 4-model endpoint returns 500');
+    assert.ok(wRescue.hereHrs.length >= 12, 'Rescued forecast must populate >=12 hourly points');
+    assert.equal(rescueHits, 1, 'Expected exactly 1 lightweight rescue call');
+
+    // (b) Layer 3: Now ALL Open-Meteo endpoints fail (fjord tunnel) -> 90m stale omCache survives!
+    allFail = true;
+    const wStale = await fetchWeatherBundle({ pos, now: new Date(nowMs + 20 * 60000) });
+    assert.equal(wStale.metOk, true, 'Within 90m tunnel outage, in-memory omCache must keep weather online');
+    assert.ok(wStale.hereHrs.length >= 12);
+
+    // Beyond 90m expiration -> fails cleanly without lying
+    const wExpired = await fetchWeatherBundle({ pos, now: new Date(nowMs + 100 * 60000) });
+    assert.equal(wExpired.metOk, false, 'Stale omCache >90m must expire cleanly');
+  });
+
+  // (c) mergePartialOutageNoaa: zero-wipeout continuity when NOAA temporarily fails mid-storm
+  const emptyNoaa = {
+    magSeries: [], windSeries: [], kpForecast: [], bz: null, speed: null, kp: null,
+    ovation: null, hpiGw: null, goesSub: null, fmiMag: null, noaaScales: null,
+    geo1h: null, noaaAlert: null, kyotoDst: null, geoDst1h: null, noaaOk: false, noaaLagMin: null
+  };
+  const recentGood = {
+    fetchedAt: new Date(nowMs - 12 * 60000),
+    kp: 5.7, bz: -11.2, speed: 620, ovation: 65, hpiGw: 88, noaaLagMin: 4,
+    magSeries: [{ time_tag: '2026-11-24 21:44:00.000', bz: -11.2, by: 2 }],
+    windSeries: [{ time_tag: '2026-11-24 21:44:00.000', speed: 620, density: 10 }]
+  };
+  const merged = mergePartialOutageNoaa(emptyNoaa, recentGood, nowMs);
+  assert.equal(merged.noaaOk, false, 'Merged fallback must honestly keep noaaOk=false');
+  assert.equal(merged.noaaStaleFallback, true);
+  assert.equal(merged.kp, 5.7, 'Merged fallback must preserve storm Kp 5.7 instead of zeroing out');
+  assert.equal(merged.bz, -11.2);
+  assert.ok(merged.noaaLagMin >= 12, `Merged fallback must reflect elapsed lag >=12m, got ${merged.noaaLagMin}`);
+
+  // Expired (>90m) fallback must NOT be resurrected
+  const expired = mergePartialOutageNoaa(emptyNoaa, { ...recentGood, fetchedAt: new Date(nowMs - 110 * 60000) }, nowMs);
+  assert.equal(expired.kp, null, 'NOAA fallback older than 90m must not be resurrected');
+});
+

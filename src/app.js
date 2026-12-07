@@ -26,7 +26,7 @@ import {
 import { SKY_CAMS, renderSkyCamCaption, renderTrustStatGrid, applyStaticI18n as applyStaticI18nDom } from './i18n.js';
 import {
   fetchEnlilBackground, fetchNoaaBundle, fetchWeatherBundle,
-  computeLiveSnapshot, reverseGeocodeBilingual, reverseGeocodeSingle, geocodeCityCandidates
+  computeLiveSnapshot, mergePartialOutageNoaa, reverseGeocodeBilingual, reverseGeocodeSingle, geocodeCityCandidates
 } from './data-client.js';
 
 const {
@@ -1313,6 +1313,7 @@ function renderSyncAge() {
         ? (en ? `Updated ${mins} min ago` : `${mins} 分鐘前更新`)
         : (en ? `Updated ${Math.floor(mins / 60)} h ago` : `${Math.floor(mins / 60)} 小時前更新`));
   el.textContent = state.syncPartial ? (en ? `${fresh} (partial)` : `${fresh}（部分資料）`) : fresh;
+  el.style.color = mins >= 25 ? 'var(--amber)' : '';
 }
 
 function updateClockAndPhoto() {
@@ -2208,7 +2209,7 @@ function renderFromState(st) {
   if (Array.isArray(st.scoredHours) && st.scoredHours.length) state.scoredHours = st.scoredHours;
 
   const act = synthesizeTonightAction({
-    lat: pos.lat, lon: pos.lon, sc, scNext, bal: safeBal, goesSub, fmiMag,
+    lat: pos.lat, lon: pos.lon, sc, scNext, bal: safeBal, goesSub, fmiMag, substormPhase,
     bestDark, dirResults, nights3: localizedNights3, darkWin,
     kp, mlt: mltNow ?? null, effMoonPct: moon.effMoonPct, compassOpts,
     nowHour: Array.isArray(hereHrs) && hereHrs.length ? hereHrs[0] : null
@@ -2315,10 +2316,10 @@ function renderFromState(st) {
 }
 
 // ====== Live Data Orchestration & Offline Recovery ======
-async function refreshAll(manual, { forceNoaa = false } = {}) {
+async function refreshAll(manual, { forceNoaa = false, bypassThrottle = false } = {}) {
   const nowMs = Date.now();
   if (!manual && state.isRefreshing) return;
-  if (!manual && nowMs - state.lastAttemptMs < 15000) return;
+  if (!manual && !bypassThrottle && nowMs - state.lastAttemptMs < 15000) return;
 
   try { state.activeRefreshCtrl?.abort(); } catch {}
   const ctrl = new AbortController();
@@ -2381,13 +2382,13 @@ async function refreshAll(manual, { forceNoaa = false } = {}) {
 
   let noaaOk = false, metOk = false;
   try {
-    const [noaa, wx] = await Promise.all([
+    const [noaaRaw, wx] = await Promise.all([
       fetchNoaaBundle({ pos, now, signal: ctrl.signal, cachedEnlil, force: Boolean(forceNoaa), isCurrent, onProgress: renderNoaaSection }),
       fetchWeatherBundle({ pos, now, signal: ctrl.signal, isCurrent })
     ]);
     if (!isCurrent()) return;
 
-    noaaOk = noaa.noaaOk;
+    noaaOk = noaaRaw.noaaOk;
     metOk = wx.metOk;
     if (wx.resolvedTz && wx.resolvedTz !== 'auto') {
       pos.tz = wx.resolvedTz;
@@ -2395,6 +2396,13 @@ async function refreshAll(manual, { forceNoaa = false } = {}) {
     }
 
     if (metOk && wx.hereHrs.length) {
+      // Zero-Wipeout Continuity: if NOAA temporarily hiccuped (503 / 1-bar timeout), keep valid <=90m space-weather telemetry
+      // instead of zeroing out auroraScore mid-storm, while honestly leaving noaaOk=false for the confidence badge.
+      const swrNoaaFb = !noaaOk ? findMatchingOfflineCache(pos, nowMs, null, { maxFallbackKm: 150 }) : null;
+      const noaa = !noaaOk
+        ? mergePartialOutageNoaa(noaaRaw, state.renderState?.noaaOk ? state.renderState : (state.renderState?.kp != null ? state.renderState : swrNoaaFb), nowMs)
+        : noaaRaw;
+
       state.bannerState.offline = false;
       syncBannerBudget();
       renderLocationHeader();
@@ -2410,19 +2418,61 @@ async function refreshAll(manual, { forceNoaa = false } = {}) {
       updateClockAndPhoto();
       maybeTriggerAlert(snap.renderState.sc, snap.renderState.goesSub, snap.renderState.scNext, snap.renderState.bal, pos, snap.renderState.fmiMag);
 
-      const verdict = evaluateVerdict({
-        lat: pos.lat, lon: pos.lon, bestDark: snap.renderState.bestDark, kp: snap.renderState.kp,
-        mlt: snap.renderState.mltNow, effMoonPct: moon.effMoonPct, scoreObj: snap.renderState.sc
-      });
-      writeSwrCacheEntry(pos, buildSwrPayload({
-        pos, lang: getLang(), posName: getPosDisplayName(pos),
-        snapshot: snap.renderState, verdict,
-        skySub: $('fSkySub')?.textContent || '',
-        aurSub: $('fAurSub')?.textContent || '',
-        darkSub: $('fDarkSub')?.textContent || ''
-      }));
+      // Only persist SWR cache when NOAA is live OR no valid cached NOAA exists (never overwrite good cached NOAA with empty nulls)
+      if (noaaOk || noaa.noaaStaleFallback || !swrNoaaFb) {
+        const verdict = evaluateVerdict({
+          lat: pos.lat, lon: pos.lon, bestDark: snap.renderState.bestDark, kp: snap.renderState.kp,
+          mlt: snap.renderState.mltNow, effMoonPct: moon.effMoonPct, scoreObj: snap.renderState.sc
+        });
+        writeSwrCacheEntry(pos, buildSwrPayload({
+          pos, lang: getLang(), posName: getPosDisplayName(pos),
+          snapshot: snap.renderState, verdict,
+          skySub: $('fSkySub')?.textContent || '',
+          aurSub: $('fAurSub')?.textContent || '',
+          darkSub: $('fDarkSub')?.textContent || ''
+        }));
+      }
+    } else if (noaaOk) {
+      // Weather API down, but NOAA LIVE! Fuse brand-new live space weather onto cached/in-memory clouds so live storms still alert.
+      const cached = findMatchingOfflineCache(pos, nowMs, null, { maxFallbackKm: 150 });
+      const hydrated = cached ? hydrateOfflineState(cached, pos, nowMs) : null;
+      const rescuedHere = (sameCityRendered && state.renderState?.hereHrs?.length)
+        ? state.renderState.hereHrs
+        : (hydrated?.renderState?.hereHrs || []);
+      if (rescuedHere.length) {
+        const rescuedWx = {
+          metOk: false,
+          hereHrs: rescuedHere,
+          multiDayPts: (sameCityRendered && state.renderState?.multiDayPts?.length) ? state.renderState.multiDayPts : (hydrated?.renderState?.multiDayPts || []),
+          dirResults: (sameCityRendered && state.renderState?.dirResults?.length) ? state.renderState.dirResults : (hydrated?.renderState?.dirResults || []),
+          weatherSourceLabel: en ? 'Cached sky' : '快取雲量',
+          usedMet: Boolean(sameCityRendered ? state.renderState?.usedMet : hydrated?.renderState?.usedMet),
+          cloudConsensus: sameCityRendered ? state.renderState?.cloudConsensus : (hydrated?.renderState?.cloudConsensus || null),
+          metarObs: sameCityRendered ? state.renderState?.metarObs : null,
+          metarFusion: sameCityRendered ? state.renderState?.metarFusion : null,
+          nowcastObs: null,
+          ensMeta: sameCityRendered ? state.renderState?.ensMeta : null,
+          bmaWeight2: null
+        };
+        const snap = computeLiveSnapshot({ pos, now, noaa: noaaRaw, wx: rescuedWx, moon });
+        state.scoredHours = snap.scoredHours;
+        state.bestAurora = snap.bestAurora;
+        state.selectedHourIdx = snap.selectedHourIdx;
+        state.renderState = snap.renderState;
+        state.bannerState.offline = true;
+        setText('pMet', en ? 'Weather Cached' : '雲量快取');
+        setText('offlineTxt', en
+          ? 'Weather feed offline: showing cached clouds with live NOAA space weather.'
+          : '氣象連線中斷：已套用快取雲量並結合最新即時 NOAA 太空天氣。');
+        syncBannerBudget();
+        renderFromState(state.renderState);
+        updateClockAndPhoto();
+        maybeTriggerAlert(snap.renderState.sc, snap.renderState.goesSub, snap.renderState.scNext, snap.renderState.bal, pos, snap.renderState.fmiMag);
+      } else {
+        handleOfflineFallback(pos, { sameCityRendered });
+      }
     } else {
-      handleOfflineFallback(pos);
+      handleOfflineFallback(pos, { sameCityRendered });
     }
   } catch {
     if (isCurrent()) {
@@ -2448,12 +2498,25 @@ async function refreshAll(manual, { forceNoaa = false } = {}) {
   }
 }
 
-function handleOfflineFallback(pos) {
+function handleOfflineFallback(pos, { sameCityRendered = false } = {}) {
   const en = isEn();
   document.body.classList.remove('is-loading');
   setText('pMet', en ? 'Weather Offline' : '氣象離線');
-  const cached = findMatchingOfflineCache(pos, Date.now(), null, { maxFallbackKm: 150 });
   state.bannerState.offline = true;
+
+  // Tunnel / brief dead-zone continuity: if the user ALREADY has richer live data for this exact city on screen
+  // (including live METAR, FMI/INTERMAGNET, radar nowcast), keep it intact instead of downgrading to stripped localStorage!
+  if (sameCityRendered && state.renderState?.hereHrs?.length && state.syncedAtMs) {
+    const minsAgo = Math.max(1, Math.round((Date.now() - state.syncedAtMs) / 60000));
+    setText('offlineTxt', en
+      ? `Offline: keeping ${minsAgo}m old live data (${getPosDisplayName(pos)}).`
+      : `訊號暫時中斷：保留 ${minsAgo} 分鐘前（${getPosDisplayName(pos)}）即時資料。`);
+    syncBannerBudget();
+    renderSyncAge();
+    return;
+  }
+
+  const cached = findMatchingOfflineCache(pos, Date.now(), null, { maxFallbackKm: 150 });
   if (!cached) {
     setText('offlineTxt', en
       ? `Offline: no cached forecast for ${getPosDisplayName(pos)} yet.`
@@ -4029,7 +4092,9 @@ function registerServiceWorker() {
         }
       };
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController || swReloading || state.standbyOpen) return;
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        const sheetOpen = document.body.classList.contains('sheet-open');
+        if (!hadController || swReloading || state.standbyOpen || state.alertEnabled || sheetOpen || offline) return;
         swReloading = true;
         location.reload();
       });
@@ -4082,7 +4147,9 @@ document.addEventListener('visibilitychange', () => {
     checkSilentGpsUpdate(false);
   }
 });
-window.addEventListener('online', () => { if (!document.hidden) refreshAll(false); });
+window.addEventListener('online', () => {
+  if (!document.hidden || state.alertEnabled) refreshAll(false, { bypassThrottle: true });
+});
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) {
     updateClockAndPhoto();

@@ -4746,6 +4746,55 @@ test('83. v80 Real-World Human-Centered Scenarios: 4-Center Disagreement Honesty
     `Unexpected local-clearing Hero title: ${localClearAct.title}`);
 });
 
+test('84. v81 Midnight Stay-or-Sleep Advisor & Field Stability Contracts', () => {
+  const clearFairSc = { total: 24, skyScore: 78, auroraScore: 28, darkScore: 100, isTooBright: false, outOfZone: null, effKp: 2.3 };
+  const clearQuietSc = { total: 12, skyScore: 82, auroraScore: 14, darkScore: 100, isTooBright: false, outOfZone: null, effKp: 1.7 };
+
+  // (a) Magnetotail loading under clear sky -> stay 30-45 min (prevents quitting 15 min before eruption!)
+  const stayZh = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96, sc: clearQuietSc,
+    substormPhase: { phase: 'loading', groundTriggered: false },
+    lang: 'zh'
+  });
+  const stayEn = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96, sc: clearFairSc,
+    substormPhase: { phase: 'loading', groundTriggered: false },
+    lang: 'en'
+  });
+  assert.equal(stayZh.actionType, 'wait');
+  assert.ok(stayZh.title.includes('30–45'), `Loading phase ZH must advise staying 30-45 min, got: ${stayZh.title}`);
+  assert.ok(stayEn.title.includes('30 to 45 min') && !stayEn.title.includes('—') && !stayEn.lead.includes('—'),
+    `Loading phase EN must advise staying with zero em-dash, got: ${stayEn.title} | ${stayEn.lead}`);
+
+  // (b) Substorm recovery with NO fresh southward wave -> warm up or rest
+  const fadeZh = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96, sc: clearQuietSc,
+    substormPhase: { phase: 'recovery', groundTriggered: true },
+    bal: { nextBz: 2.0, shockActive: false },
+    lang: 'zh'
+  });
+  const fadeEn = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96, sc: clearFairSc,
+    substormPhase: { phase: 'recovery', groundTriggered: true },
+    bal: { nextBz: 1.5, shockActive: false },
+    lang: 'en'
+  });
+  assert.equal(fadeZh.actionType, 'sleep');
+  assert.ok(fadeZh.title.includes('尾聲') && fadeZh.lead.includes('保暖'), `Recovery ZH must advise warming up/resting, got: ${fadeZh.title}`);
+  assert.ok(fadeEn.title.includes('fading') && !fadeEn.title.includes('—') && !fadeEn.lead.includes('—'),
+    `Recovery EN must advise warming up with zero em-dash, got: ${fadeEn.title}`);
+
+  // (c) Recovery WITH fresh southward solar wind wave (nextBz = -7.5 nT) -> MUST NOT tell user burst is over!
+  const secondWaveEn = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96, sc: clearFairSc,
+    substormPhase: { phase: 'recovery', groundTriggered: true },
+    bal: { nextBz: -7.5, shockActive: false },
+    lang: 'en'
+  });
+  assert.ok(!secondWaveEn.title.includes('fading'), `Fresh southward nextBz=-7.5 must NOT say burst is fading, got: ${secondWaveEn.title}`);
+});
+
+
 
 
 

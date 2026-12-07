@@ -53,6 +53,9 @@ const ensCache = new Map();
 const ENS_CACHE_TTL_MS = 15 * 60 * 1000;
 const nowcastCache = new Map();
 const NOWCAST_CACHE_TTL_MS = 4 * 60 * 1000;
+const OM_CACHE_MAX = 20;
+const OM_STALE_MAX_MS = 90 * 60 * 1000;
+const omCache = new Map();
 
 /** Deterministic cache reset for unit/fault-injection tests (never called in production runtime) */
 export function _resetCachesForTest() {
@@ -64,8 +67,10 @@ export function _resetCachesForTest() {
   fmiMagCache = null;
   usgsMagCache.clear();
   awukMagCache = null;
+  interMagCache.clear();
   ensCache.clear();
   nowcastCache.clear();
+  omCache.clear();
   noaaRawCache = null;
 }
 
@@ -299,7 +304,7 @@ export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, fo
         if (k3J) kpObj = parseLatestKp(k3J);
       }
 
-      const prevRaw = (noaaRawCache && (nowMs - noaaRawCache.ts) <= 15 * 60 * 1000) ? noaaRawCache.raw : null;
+      const prevRaw = (noaaRawCache && (nowMs - noaaRawCache.ts) <= 60 * 60 * 1000) ? noaaRawCache.raw : null;
       const freshMag = mJ ? parseMagSeries(mJ, 780) : [];
       const freshWind = wJ ? parseWindSeries(wJ, 780) : [];
       const freshKfc = kfcJ ? parseKpForecast(kfcJ) : [];
@@ -574,29 +579,58 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       return null;
     };
 
-    // v80 4-Center Independent Super-Ensemble:
-    // - Outside Nordics: best_match + ecmwf_ifs025 + ukmo_seamless + icon_seamless (4 dynamical cores, 1 request)
-    // - Inside Nordics: ecmwf_ifs025 + ukmo_seamless + icon_seamless complementing MET Norway 2.5km MEPS
+    // v81 3-Layer Open-Meteo Field Resilience:
+    //   1) Primary: 4-Center Independent Super-Ensemble (best_match + ECMWF + UKMO + ICON; 3 centers inside Nordics)
+    //   2) Rescue:  Fast lightweight single-model best_match (forecast_days=2, 4.5s) if primary fails on 1-bar cellular or upstream 500
+    //   3) Cache:   90-min stale-on-error in-memory omCache so fjord dead zones never blank the forecast
     const omModels = dualModels || (inNordic ? selectNordicSecondaryModels() : null);
     const modelParam = omModels ? `&models=${omModels.join(',')}` : '';
-    const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${pts.map(p => p.lat).join(',')}&longitude=${pts.map(p => p.lon).join(',')}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility&timezone=auto&timeformat=unixtime&past_hours=6&forecast_days=4${modelParam}`;
+    const omCoordParams = `latitude=${pts.map(p => p.lat).join(',')}&longitude=${pts.map(p => p.lon).join(',')}`;
+    const omHourlyFields = 'temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility';
+    const omUrl = `https://api.open-meteo.com/v1/forecast?${omCoordParams}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=${omHourlyFields}&timezone=auto&timeformat=unixtime&past_hours=6&forecast_days=4${modelParam}`;
+    const omRescueUrl = `https://api.open-meteo.com/v1/forecast?${omCoordParams}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=${omHourlyFields}&timezone=auto&timeformat=unixtime&past_hours=6&forecast_days=2`;
+    const omKey = `${pos.lat.toFixed(2)},${pos.lon.toFixed(2)}`;
+    const nowMs = now.getTime();
+    const fetchOpenMeteoResilient = async () => {
+      const primary = await fetchWithTimeout(omUrl, { timeoutMs: 7500, signal }).then(safeJson).catch(() => null);
+      if (primary && (Array.isArray(primary) ? primary[0]?.hourly : primary.hourly)) {
+        if (omCache.size >= OM_CACHE_MAX) omCache.delete(omCache.keys().next().value);
+        omCache.set(omKey, { ts: nowMs, data: primary, rescue: false });
+        return { data: primary, rescue: false };
+      }
+      if (signal?.aborted) return { data: null, rescue: false };
+      // Lightweight fallback if 4-model or 4-day request timed out / errored upstream
+      const rescue = await fetchWithTimeout(omRescueUrl, { timeoutMs: 4500, signal }).then(safeJson).catch(() => null);
+      if (rescue && (Array.isArray(rescue) ? rescue[0]?.hourly : rescue.hourly)) {
+        if (omCache.size >= OM_CACHE_MAX) omCache.delete(omCache.keys().next().value);
+        omCache.set(omKey, { ts: nowMs, data: rescue, rescue: true });
+        return { data: rescue, rescue: true };
+      }
+      const stale = omCache.get(omKey);
+      if (stale && (nowMs - stale.ts) <= OM_STALE_MAX_MS) {
+        return { data: stale.data, rescue: stale.rescue, stale: true };
+      }
+      return { data: null, rescue: false };
+    };
     const elevPromise = needElev
-      ? fetchWithTimeout(`https://api.open-meteo.com/v1/elevation?latitude=${pts.map(p => p.lat).join(',')}&longitude=${pts.map(p => p.lon).join(',')}`, { timeoutMs: 3500, signal }).then(safeJson).catch(() => null)
+      ? fetchWithTimeout(`https://api.open-meteo.com/v1/elevation?${omCoordParams}`, { timeoutMs: 3500, signal }).then(safeJson).catch(() => null)
       : Promise.resolve(null);
-    const omPromise = fetchWithTimeout(omUrl, { timeoutMs: 7500, signal }).then(safeJson).catch(() => null);
+    const omPromise = fetchOpenMeteoResilient();
     const metPromise = inNordic
       ? Promise.all(pts.map(p => fetchMetNorwayPoint(p.lat, p.lon, signal)))
       : Promise.resolve(null);
     const stationPromise = (nearMetar || nearSmhi || inFinland) ? fetchGroundStation() : Promise.resolve(null);
     const nowcastPromise = inRadar
-      ? fetchMetNorwayNowcast(pos.lat, pos.lon, now.getTime(), signal).catch(() => null)
+      ? fetchMetNorwayNowcast(pos.lat, pos.lon, nowMs, signal).catch(() => null)
       : Promise.resolve(null);
     const ensPromise = fetchEcmwfEnsemble(pos.lat, pos.lon, now, signal).catch(() => null);
 
-    const [elJson, omData, metList, stationRes, radarNowcast, ensHrs] = await Promise.all([
+    const [elJson, omRes, metList, stationRes, radarNowcast, ensHrs] = await Promise.all([
       elevPromise, omPromise, metPromise, stationPromise, nowcastPromise, ensPromise
     ]);
     if (!isCurrent()) return out;
+    const omData = omRes?.data || null;
+    const omRescueUsed = Boolean(omRes?.rescue);
 
     const metarRaw = stationRes?.obs || null;
     const activeStation = stationRes?.station || null;
@@ -617,10 +651,11 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
         : ((pos.lon >= 20.6 && pos.lat < 69.15 && pos.lat >= 59.5) ? 'Europe/Helsinki' : 'Europe/Oslo');
     }
 
+    const activeOmModels = omRescueUsed ? null : omModels;
     const parseOmPoint = (omObj, lat, lon, ptTz, horizon = 12, pointEnsHrs = null, useObsBma = false) => {
       if (!omObj?.hourly) return { hrs: [], multiDay: [], hrs1: [], hrs2: [], hrsLists: [], bmaW2: null, modelCount: 0 };
-      if (omModels && omModels.length >= 2) {
-        const extracted = omModels.map(m => extractOpenMeteoModelHourly(omObj.hourly, m)).filter(Boolean);
+      if (activeOmModels && activeOmModels.length >= 2) {
+        const extracted = activeOmModels.map(m => extractOpenMeteoModelHourly(omObj.hourly, m)).filter(Boolean);
         const hrsLists = extracted.map(h => parseOpenMeteoHourly12(h, lat, lon, ptTz, now, omObj.utc_offset_seconds, horizon)).filter(a => a.length > 0);
         if (hrsLists.length >= 2) {
           const hrs1 = hrsLists[0];
@@ -811,8 +846,8 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       let runningBias6h = Number.isFinite(metarRaw.runningBias6h) ? metarRaw.runningBias6h : null;
       if (runningBias6h === null && Array.isArray(metarRaw.history6h) && metarRaw.history6h.length >= 2 && omList[0]?.hourly) {
         let pastNwpHrs = [];
-        if (omModels && omModels.length >= 2) {
-          const pastLists = omModels
+        if (activeOmModels && activeOmModels.length >= 2) {
+          const pastLists = activeOmModels
             .map(m => extractOpenMeteoModelHourly(omList[0].hourly, m))
             .filter(Boolean)
             .map(h => parseOpenMeteoPastHourly(h, now, omList[0].utc_offset_seconds, 6))
@@ -918,6 +953,54 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
     }
   } catch {}
   return out;
+}
+
+/**
+ * Zero-Wipeout Partial-Outage Continuity Merge:
+ * When Weather succeeds but NOAA temporarily fails (SWPC 503 or 1-bar cellular timeout),
+ * preserves valid recent space-weather telemetry (<= maxAgeMs, default 90m) from memory or SWR cache
+ * while honestly keeping noaaOk=false and updating noaaLagMin to elapsed minutes — preventing a fake 0 score mid-storm!
+ */
+export function mergePartialOutageNoaa(freshNoaa, fallbackState, nowMs = Date.now(), maxAgeMs = 90 * 60 * 1000) {
+  if (!freshNoaa || freshNoaa.noaaOk) return freshNoaa;
+  if (!fallbackState || typeof fallbackState !== 'object') return freshNoaa;
+  const fbTs = fallbackState.fetchedAt instanceof Date
+    ? fallbackState.fetchedAt.getTime()
+    : (Number.isFinite(fallbackState.ts) ? fallbackState.ts : Number(fallbackState.fetchedAt));
+  if (!Number.isFinite(fbTs) || (nowMs - fbTs) > maxAgeMs || (nowMs - fbTs) < -5 * 60 * 1000) {
+    return freshNoaa;
+  }
+  const hasUsableNoaa = Boolean(
+    Number.isFinite(fallbackState.kp) ||
+    Number.isFinite(fallbackState.bz) ||
+    (Array.isArray(fallbackState.magSeries) && fallbackState.magSeries.length > 0) ||
+    Number.isFinite(fallbackState.ovation)
+  );
+  if (!hasUsableNoaa) return freshNoaa;
+  const ageMin = Math.max(1, Math.round((nowMs - fbTs) / 60000));
+  const baseLag = Number.isFinite(fallbackState.noaaLagMin) ? fallbackState.noaaLagMin : 0;
+  return {
+    ...freshNoaa,
+    magSeries: (freshNoaa.magSeries?.length ? freshNoaa.magSeries : fallbackState.magSeries) || [],
+    windSeries: (freshNoaa.windSeries?.length ? freshNoaa.windSeries : fallbackState.windSeries) || [],
+    kpForecast: (freshNoaa.kpForecast?.length ? freshNoaa.kpForecast : fallbackState.kpForecast) || [],
+    bz: freshNoaa.bz ?? fallbackState.bz ?? null,
+    speed: freshNoaa.speed ?? fallbackState.speed ?? null,
+    kp: freshNoaa.kp ?? fallbackState.kp ?? null,
+    ovation: freshNoaa.ovation ?? fallbackState.ovation ?? null,
+    hpiGw: freshNoaa.hpiGw ?? fallbackState.hpiGw ?? null,
+    goesSub: freshNoaa.goesSub || fallbackState.goesSub || null,
+    fmiMag: freshNoaa.fmiMag || fallbackState.fmiMag || null,
+    noaaScales: freshNoaa.noaaScales || fallbackState.noaaScales || null,
+    geo1h: freshNoaa.geo1h || fallbackState.geo1h || (Number.isFinite(fallbackState.predKp1h) ? { nowPredKp: fallbackState.predKp1h, predKp1h: fallbackState.predKp1h } : null),
+    noaaAlert: freshNoaa.noaaAlert || fallbackState.noaaAlert || null,
+    kyotoDst: freshNoaa.kyotoDst || fallbackState.kyotoDst || null,
+    geoDst1h: freshNoaa.geoDst1h || fallbackState.geoDst1h || null,
+    enlilForecast: freshNoaa.enlilForecast || fallbackState.enlilForecast || null,
+    noaaOk: false,
+    noaaStaleFallback: true,
+    noaaLagMin: Math.max(ageMin, baseLag + ageMin)
+  };
 }
 
 /**
