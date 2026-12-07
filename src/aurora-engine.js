@@ -1772,7 +1772,10 @@ export function explainAuroraScore(params = {}) {
   const reasons = [];
   let confLevel = 'high';
   let primaryReason = 'consensus-high';
-  if (sc.outOfZone && (!scNext || scNext.outOfZone)) {
+  const noaaStaleOrOffline = !noaaOk || (Number.isFinite(noaaLagMin) && noaaLagMin > 45);
+  const deterministicLatGate = sc.outOfZone === 'low-lat'
+    || (sc.outOfZone === 'need-storm' && !noaaStaleOrOffline);
+  if (deterministicLatGate && (!scNext || scNext.outOfZone)) {
     confLevel = 'high';
     primaryReason = 'latitude-gate';
     reasons.push('latitude-gate');
@@ -5318,8 +5321,8 @@ export function synthesizeTonightAction({
 
   const auroraWorthDriving = isAuroraWorthViewing({ sc, scNext, bal, goesSub, fmiMag });
 
-  // 2. GO NOW (good/prime score or active GOES/FMI substorm with usable sky) + extreme cold / ice-fog practical safety
-  if (sc.total >= 40 || ((goesSub?.active || fmiMag?.active) && sc.skyScore >= 25)) {
+  // 2. GO NOW (good/prime score or active GOES/FMI substorm with usable sky & >=18 viewing score) + extreme cold / ice-fog practical safety
+  if (sc.total >= 40 || ((goesSub?.active || fmiMag?.active) && sc.skyScore >= 25 && sc.total >= 18)) {
     let lead = base.lead;
     const wc = Number(nowHour?.windChill);
     if (Number.isFinite(wc) && wc <= -20) {
@@ -5421,7 +5424,7 @@ export function synthesizeTonightAction({
       actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: ''
     };
   }
-  if (sc.skyScore < 35 && auroraWorthDriving && comp && !comp.good && !comp.daylightArrivalOnly && Number.isFinite(comp.bestClear) && comp.bestClear < 50) {
+  if (sc.skyScore < 45 && auroraWorthDriving && comp && !comp.good && !comp.daylightArrivalOnly && Number.isFinite(comp.bestClear) && comp.bestClear < 50) {
     return {
       ...base,
       title: en ? 'Aurora active above, but nearby areas are also overcast' : '高空極光活躍，但周邊同樣多雲',

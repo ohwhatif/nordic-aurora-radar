@@ -505,7 +505,11 @@ export function buildHeroViewModel({
           ? (isOverhead && !inStrongGlare
               ? (lookSouth ? '適合出門，留意頭頂與南方天空' : '適合出門，留意頭頂與北方天空')
               : `適合出門，避開光害，留意${isOverhead ? dirZh : `${dirZh}低空`}`)
-          : '極光活動轉強，留意雲縫變化');
+          : (skyScore >= 55
+              ? (inStrongGlare
+                  ? `天空偏晴但市區光害會吃掉微光 · 避開路燈朝${dirZh}${isOverhead ? '' : '低空'}觀察`
+                  : `天空偏晴，朝${dirZh}${isOverhead ? '' : '低空'}留意微弱極光`)
+              : '極光活動轉強，留意雲縫變化'));
     const dirCueEn = total >= 65
       ? (isOverhead && !inStrongGlare
           ? (lookSouth ? 'Go out now · look overhead and south' : 'Go out now · look overhead and north')
@@ -514,7 +518,11 @@ export function buildHeroViewModel({
           ? (isOverhead && !inStrongGlare
               ? (lookSouth ? 'Good time to head out · watch the southern sky' : 'Good time to head out · watch the northern sky')
               : `Good time to head out · look ${dirEn} away from city lights`)
-          : 'Aurora active · watch for cloud gaps');
+          : (skyScore >= 55
+              ? (inStrongGlare
+                  ? `Clear sky · step away from city lights, look ${dirEn}${isOverhead ? '' : ' low on horizon'}`
+                  : `Clear sky · watch ${dirEn}${isOverhead ? '' : ' low on horizon'} for faint aurora`)
+              : 'Aurora active · watch for cloud gaps'));
     heroCue = en ? dirCueEn : dirCueZh;
   } else if (act.actionType === 'wait' && total >= 18 && total < 40) {
     const { isOverhead, dirZh, dirEn } = resolveViewDir();
@@ -553,8 +561,9 @@ export function buildHeroViewModel({
       const futureBest = (localizedNights3 || []).slice(1)
         .filter(n => n && (n.tone === 'good' || n.tone === 'warn') && (n.bestNightScore || 0) > tonightScore + 5)
         .sort((a, b) => (b.bestNightScore || 0) - (a.bestNightScore || 0))[0];
-      heroCue = futureBest
-        ? (en ? `Low chance tonight · ${futureBest.dayLabel} looks better` : `今晚機率偏低，${futureBest.dayLabel}機會較佳`)
+      const nextLbl = String(futureBest?.dayLabel || futureBest?.label || '').trim();
+      heroCue = futureBest && nextLbl
+        ? (en ? `Low chance tonight · ${nextLbl} looks better` : `今晚機率偏低，${nextLbl}機會較佳`)
         : (en ? 'Low chance right now · check back later' : '目前機率偏低，可先休息稍後再看');
     }
   }

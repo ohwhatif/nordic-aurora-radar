@@ -4949,6 +4949,84 @@ test('86. v83 Earth Science Peer-Review Root-Cause Fixes (XYZF Declination Rotat
     'AviationWeather grading branch must preserve engineVersion and runningBias6h');
 });
 
+test('87. v84 100k-Session Mega Global UX Stress Fixes (Zero undefined Leak, Fair Clear-Sky Glare Cue, Low-Score Go Guard, Stale Mid-Lat Confidence & Pre-Dawn Offline Daylight Gate)', async () => {
+  const { buildHeroViewModel } = await import('../src/copy-formatters.js');
+  const { hydrateOfflineState, buildSwrPayload } = await import('../src/storage.js');
+
+  // (a) Sleep Hero cue must fall back to futureBest.label (NEVER emit literal "undefined" when dayLabel is absent!)
+  const sleepVmZh = buildHeroViewModel({
+    pos: { lat: 78.22, lon: 15.63 },
+    sc: { total: 1, skyScore: 28, auroraScore: 5, darkScore: 100, isTooBright: false, outOfZone: null },
+    kp: 0.4, mltNow: 23,
+    act: { actionType: 'sleep', title: '目前機率偏低，建議先休息' },
+    localizedNights3: [
+      { label: '今晚', tone: '', bestNightScore: 5 },
+      { label: '明晚', tone: 'good', bestNightScore: 58 }
+    ],
+    en: false
+  });
+  assert.ok(!sleepVmZh.heroCue.includes('undefined') && sleepVmZh.heroCue.includes('明晚'),
+    `Sleep Hero cue must never leak undefined, got: ${sleepVmZh.heroCue}`);
+
+  // (b) Fair-tier (18-39) clear-sky + actionType='go' in strong urban glare must NOT say "watch for cloud gaps" and MUST warn about city lights
+  const fairClearGoEn = buildHeroViewModel({
+    pos: { lat: -37.81, lon: 144.96 },
+    sc: { total: 35, skyScore: 66, auroraScore: 55, darkScore: 100, isTooBright: false, outOfZone: null, magLat: -46.8 },
+    kp: 5.8, mltNow: 23,
+    act: { actionType: 'go', title: 'Clear skies — worth keeping watch' },
+    urbanGlare: { level: 'strong', stormPierces: false, cityName: 'Melbourne' },
+    en: true
+  });
+  assert.ok(!/cloud gaps/i.test(fairClearGoEn.heroCue) && /city lights/i.test(fairClearGoEn.heroCue),
+    `Clear-sky Fair-tier go must warn about city lights instead of cloud gaps, got: ${fairClearGoEn.heroCue}`);
+
+  // (c) Low-score (<18) twilight/overcast active magnetometer must NOT issue actionType='go' or dead-end Find clear skies when all corridors overcast
+  const lowDuskAct = api.synthesizeTonightAction({
+    lat: 59.91, lon: 10.75,
+    sc: { total: 10, skyScore: 34, auroraScore: 72, darkScore: 25, isTooBright: false, outOfZone: null, grade: '⚡ 雲縫極光' },
+    fmiMag: { active: true, level: 'high', bayDropNt: 220 },
+    dirResults: [
+      { key: 'here', label: '📍 目前位置', avg3h: 66, isOcean: false, unavailable: false },
+      { key: 'N', label: '往北', avg3h: 82, isOcean: false, unavailable: false, roadKm: 60, maxWind3h: 4, maxPrecip3h: 0, temp: -2 }
+    ],
+    lang: 'en'
+  });
+  assert.notEqual(lowDuskAct.actionType, 'go', 'Score < 18 must never issue actionType=go even during active magnetometer');
+  assert.ok(/also overcast/i.test(lowDuskAct.title), `All-overcast active storm (skyScore=34) must report nearby areas also overcast, got: ${lowDuskAct.title}`);
+
+  // (d) Mid-lat need-storm with stale NOAA (>45m lag) must downgrade confidence to medium (sat-lag), NOT high (latitude-gate)
+  const expStaleMid = api.explainAuroraScore({
+    lat: 51.18, lon: -115.57, cloudNow: 15, sunAlt: -25, bz: 1.0, speed: 360, kp: 1.3,
+    usedMet: false, noaaOk: true, noaaLagMin: 110, lang: 'en'
+  });
+  assert.equal(expStaleMid.confidence.level, 'medium', `Mid-lat need-storm with 110m NOAA lag must downgrade confidence to medium, got ${expStaleMid.confidence.level}`);
+
+  // (e) Offline cache aged 25 min (<45m) crossing sunrise MUST immediately zero out stale nighttime aurora score!
+  const pos = { name: 'Oslo', nameEn: 'Oslo', lat: 59.9139, lon: 10.7522, tz: 'Europe/Oslo' };
+  // Find exact minute where sun crosses from <-4° (dark) to >-3.5° (daylight) in Oslo on Feb 14, 2026
+  const preDawnMs = Date.UTC(2026, 1, 14, 6, 20, 0);
+  const postDawnMs = preDawnMs + 25 * 60000; // Only 25 minutes later (< 45m shift threshold!)
+  const sunBefore = api.computeSolarElevation(new Date(preDawnMs), pos.lat, pos.lon);
+  const sunAfter = api.computeSolarElevation(new Date(postDawnMs), pos.lat, pos.lon);
+  assert.ok(sunBefore < -4 && sunAfter > -3.5, `Test setup must cross -4° dawn: before=${sunBefore.toFixed(2)}°, after=${sunAfter.toFixed(2)}°`);
+  const hereHrs = Array.from({ length: 6 }, (_, h) => {
+    const dt = new Date(preDawnMs + h * 3600000);
+    return { dtMs: dt.getTime(), time: dt.toISOString().slice(11, 16), block: 10, clear: 90, temp: -3, windMs: 3, precip: 0 };
+  });
+  const snap = {
+    pos, kp: 6.0, bz: -12, speed: 600, ovation: 65, hpiGw: 70,
+    bal: { etaMin: 40, nowBz: -12, nextBz: -12, energy120: [70], arrivingIdx: 0 },
+    sc: api.computeAuroraScore({ lat: pos.lat, lon: pos.lon, cloudNow: 10, sunAlt: sunBefore, bz: -12, speed: 600, kp: 6.0 }),
+    scNext: api.computeAuroraScore({ lat: pos.lat, lon: pos.lon, cloudNow: 10, sunAlt: sunAfter, bz: -12, speed: 600, kp: 6.0 }),
+    hereHrs, dirResults: [], nights3: [], multiDayPts: [], kpForecast: [], mltNow: 7, sunAltNow: sunBefore, moon: { effMoonPct: 0 }
+  };
+  const payload = buildSwrPayload({ pos, lang: 'en', posName: 'Oslo', snapshot: snap, verdict: { title: 't', lead: 'l' }, skySub: '', aurSub: '', darkSub: '' });
+  payload.ts = preDawnMs;
+  const hyd = hydrateOfflineState(payload, pos, postDawnMs);
+  assert.ok(hyd && hyd.renderState.sc.total === 0 && hyd.renderState.sc.isTooBright === true,
+    `Pre-dawn (<45m) offline cache crossing sunrise must zero out score, got total=${hyd?.renderState?.sc?.total}, sunAlt=${hyd?.renderState?.sunAltNow}`);
+});
+
 
 
 

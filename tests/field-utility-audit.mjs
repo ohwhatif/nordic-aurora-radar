@@ -427,11 +427,11 @@ for (let k = 0; k < journeys.blizzardPromo.n; k++) {
   if (!comp || comp.good !== false || comp.bestKey !== null || !comp.hazardOnly) journeys.blizzardPromo.fail++;
 }
 
-// 2D. 90-Min Offline Fjord Tunnel Cache Time-Shift Integrity (75 unique hub × start-hour × shift combinations)
+// 2D. Offline Fjord Tunnel Cache Time-Shift & Pre-Dawn Sunrise Integrity (75 unique hub × start-hour × 15..130m shift combinations)
 for (let k = 0; k < journeys.offline90mShift.n; k++) {
   const hub = HUBS[k % 15];
   const baseMs = Date.UTC(2026, 2, 15, 19, 0, 0) + Math.floor(k / 15) * 3 * 3600000;
-  const shiftMs = (55 + ((k * 13) % 76)) * 60000;
+  const shiftMs = (15 + ((k * 17) % 116)) * 60000;
   const hereHrs = Array.from({ length: 12 }, (_, h) => {
     const dt = new Date(baseMs + h * 3600000);
     const sa = api.computeSolarElevation(dt, hub.lat, hub.lon);

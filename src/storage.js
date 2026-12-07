@@ -238,14 +238,17 @@ export function hydrateOfflineState(cached, pos, nowMs = Date.now()) {
   }
   const shifted = startIdx > 0 && (nowMs - cached.ts) >= 45 * 60000;
   const activeHereHrs = shifted ? cached.hereHrs.slice(startIdx) : cached.hereHrs;
-  const refDate = shifted ? new Date(nowMs) : new Date(cached.ts);
-  const liveSunAlt = shifted
-    ? computeSolarElevation(refDate, cachedPos.lat, cachedPos.lon)
-    : (cached.sunAltNow ?? -15);
-  const liveMlt = shifted
+  const liveNowDate = new Date(nowMs);
+  // Deterministic astronomical solar elevation needs zero network: ALWAYS evaluate at actual nowMs
+  // so an offline cache aged 15–44 min across sunrise never displays a stale nighttime aurora score in broad daylight!
+  const liveSunAlt = computeSolarElevation(liveNowDate, cachedPos.lat, cachedPos.lon);
+  const crossedIntoDaylight = Number.isFinite(liveSunAlt) && liveSunAlt > -4 && !cached.score?.isTooBright;
+  const needRescoreNow = shifted || crossedIntoDaylight;
+  const refDate = needRescoreNow ? liveNowDate : new Date(cached.ts);
+  const liveMlt = needRescoreNow
     ? computeMLT(refDate, cachedPos.lat, cachedPos.lon)
     : (cached.mlt ?? null);
-  const cachedMoon = shifted
+  const cachedMoon = needRescoreNow
     ? getMoonState(refDate, cachedPos.lat, cachedPos.lon)
     : (cached.moon || getMoonState(refDate, cachedPos.lat, cachedPos.lon));
 
@@ -272,9 +275,9 @@ export function hydrateOfflineState(cached, pos, nowMs = Date.now()) {
       : null
   });
 
-  // When offline cache aged >=45m into a later forecast hour, advance the hero score to that forecast hour!
+  // When offline cache aged >=45m OR crossed sunrise into daylight, recompute the hero score at actual nowMs!
   const h0 = activeHereHrs[0];
-  const shiftedSc = shifted && h0
+  const shiftedSc = needRescoreNow && h0
     ? computeAuroraScore({
         lat: cachedPos.lat, lon: cachedPos.lon,
         cloudNow: h0.block, sunAlt: liveSunAlt,
@@ -283,7 +286,7 @@ export function hydrateOfflineState(cached, pos, nowMs = Date.now()) {
         precipMm: h0.precip ?? 0
       })
     : cached.score;
-  const shiftedScNext = shifted && activeHereHrs[1]
+  const shiftedScNext = needRescoreNow && activeHereHrs[1]
     ? computeAuroraScore({
         lat: cachedPos.lat, lon: cachedPos.lon,
         cloudNow: activeHereHrs[1].block,
