@@ -212,6 +212,8 @@ export function buildSwrPayload({ pos, lang, posName, snapshot, verdict, skySub,
       nextAvgNewell360: bal.nextAvgNewell360 ?? null,
       avgNewell720: bal.avgNewell720 ?? null,
       nextAvgNewell720: bal.nextAvgNewell720 ?? null,
+      nowDstStarL1: bal.nowDstStarL1 ?? null,
+      nextDstStarL1: bal.nextDstStarL1 ?? null,
       nowSigmaB: bal.nowSigmaB ?? 0,
       nextSigmaB: bal.nextSigmaB ?? 0,
       preconditioned: bal.preconditioned, nowPdyn: bal.nowPdyn,
@@ -270,6 +272,8 @@ export function hydrateOfflineState(cached, pos, nowMs = Date.now()) {
     pdyn: cached.bal?.nowPdyn ?? null, nextPdyn: cached.bal?.pdyn ?? null,
     shockJumpNpa: cached.bal?.nowShockJumpNpa ?? 0, nextShockJumpNpa: cached.bal?.shockJumpNpa ?? 0,
     dst: cached.kyotoDst?.dst ?? null,
+    estDstStar: cached.bal?.nowDstStarL1 ?? null,
+    nextEstDstStar: cached.bal?.nextDstStarL1 ?? cached.bal?.nowDstStarL1 ?? null,
     nowOverride: Number.isFinite(liveSunAlt)
       ? { sunAlt: liveSunAlt, moon: cachedMoon, mlt: liveMlt }
       : null

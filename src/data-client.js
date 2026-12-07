@@ -1052,6 +1052,8 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
     pdyn: bal.nowPdyn, nextPdyn: bal.pdyn,
     shockJumpNpa: bal.nowShockJumpNpa, nextShockJumpNpa: bal.shockJumpNpa,
     dst: effectiveDst.dstNow, nextDst: effectiveDst.dstNext,
+    estDstStar: bal.nowDstStarL1 ?? null,
+    nextEstDstStar: bal.nextDstStarL1 ?? bal.nowDstStarL1 ?? null,
     nowOverride: { sunAlt: sunAltNow, moon: moonObj, mlt: mltNow }
   });
   const bestDark = scored12.bestTonight || scored12.bestAurora || findBestDarkWindow(hereHrs);
@@ -1059,7 +1061,7 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
     ? Math.max(0, scored12.hours.findIndex(h => (Number.isFinite(bestDark.dtMs) && Number.isFinite(h.dtMs)) ? h.dtMs === bestDark.dtMs : h.time === bestDark.time))
     : 0;
 
-  // NOW score uses Earth-arriving window + overhead FMI/GOES substorm + resolved Kyoto/MHD Dst ring current
+  // NOW score uses Earth-arriving window + overhead FMI/GOES substorm + resolved Kyoto/MHD Dst (with pure-L1 Dst* fallback)
   const sc = computeAuroraScore({
     lat: pos.lat, lon: pos.lon,
     cloudNow: c0, sunAlt: sunAltNow,
@@ -1071,6 +1073,7 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
     preconditionedNewell720: bal.avgNewell720 ?? null,
     sigmaB: bal.nowSigmaB ?? 0,
     dst: effectiveDst.dstNow,
+    estDstStar: bal.nowDstStarL1 ?? null,
     mlt: mltNow, effMoonPct: moonObj.effMoonPct
   });
 
@@ -1111,6 +1114,7 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
     preconditionedNewell720: bal.nextAvgNewell720 ?? bal.avgNewell720 ?? null,
     sigmaB: bal.nextSigmaB ?? bal.nowSigmaB ?? 0,
     dst: effectiveDst.dstNext,
+    estDstStar: bal.nextDstStarL1 ?? bal.nowDstStarL1 ?? null,
     mlt: mltNext, effMoonPct: moonNext.effMoonPct
   });
 

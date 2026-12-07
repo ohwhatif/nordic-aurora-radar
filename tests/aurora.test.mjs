@@ -5027,8 +5027,72 @@ test('87. v84 100k-Session Mega Global UX Stress Fixes (Zero undefined Leak, Fai
     `Pre-dawn (<45m) offline cache crossing sunrise must zero out score, got total=${hyd?.renderState?.sc?.total}, sunAlt=${hyd?.renderState?.sunAltNow}`);
 });
 
+test('88. v85 Pure-L1 O\'Brien-McPherron (2000) Ring-Current Dst* ODE: Analytical Invariance, Ballistic Integration, Mid-Lat Fallback & Arctic Non-Interference', () => {
+  // (a) Analytical exponential integrator invariance: 60 x 1-minute steps === 1 x 1-hour step (machine precision)
+  const oneHour = api.computeBurtonDstStep(-30, 580, -10, 1);
+  let sixtyMin = -30;
+  for (let m = 0; m < 60; m++) sixtyMin = api.computeBurtonDstStep(sixtyMin, 580, -10, 1 / 60);
+  assert.ok(Math.abs(oneHour - sixtyMin) < 1e-9, `1h step (${oneHour}) must equal 60x1m steps (${sixtyMin})`);
+  assert.ok(oneHour < -45, `Sustained V=580 Bz=-10 must deepen Dst* below -45 nT, got ${oneHour}`);
+  const quietDecay = api.computeBurtonDstStep(-100, 380, 2, 1);
+  assert.ok(quietDecay > -100 && quietDecay < -80, `Northward Bz must decay Dst* smoothly over ~7.7h tau, got ${quietDecay}`);
 
+  // (b) computeBallisticCoupling: short <6h series returns null (prevents un-spun-up bias); >=6h storm integrates causal nowDstStarL1 & nextDstStarL1
+  const nowMs = Date.UTC(2026, 2, 20, 22, 0, 0);
+  const shortMag = Array.from({ length: 120 }, (_, i) => ({
+    time_tag: new Date(nowMs - (120 - i) * 60000).toISOString(), bz: -10, by: 2
+  }));
+  const balShort = api.computeBallisticCoupling(shortMag, 550, nowMs);
+  assert.equal(balShort.nowDstStarL1, null, 'Short 2h L1 series (<6h) must keep nowDstStarL1=null');
 
+  const stormMag = Array.from({ length: 600 }, (_, i) => ({
+    time_tag: new Date(nowMs - (600 - i) * 60000).toISOString(),
+    bz: i < 540 ? -11 : -2, by: 3
+  }));
+  const balStorm = api.computeBallisticCoupling(stormMag, 560, nowMs);
+  assert.ok(Number.isFinite(balStorm.nowDstStarL1) && balStorm.nowDstStarL1 < -80,
+    `9h sustained Bz=-11 V=560 storm must deepen nowDstStarL1 < -80 nT, got ${balStorm.nowDstStarL1}`);
+  assert.ok(Number.isFinite(balStorm.nextDstStarL1) && balStorm.nextDstStarL1 > balStorm.nowDstStarL1,
+    `Recent Bz=-2 recovery at L1 must make nextDstStarL1 (${balStorm.nextDstStarL1}) slightly less negative than Earth-arriving nowDstStarL1 (${balStorm.nowDstStarL1})`);
 
+  // (c) High-latitude Arctic oval (Alta neededKp < 2.5): estDstStar MUST have zero interference (preserves #1 AE/Kp skill!)
+  const altaBase = {
+    lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: -4, speed: 500, kp: 0,
+    ovation: null, newell: 6000, preconditionedNewell60: 5000, preconditionedNewell360: 4000,
+    preconditionedNewell720: 3500, sigmaB: 2.0, pdyn: 2.5, dst: null, mlt: 0
+  };
+  assert.equal(
+    api.computeAuroraScore({ ...altaBase, estDstStar: null }).total,
+    api.computeAuroraScore({ ...altaBase, estDstStar: -180 }).total,
+    'Arctic oval (Alta) must be 100% invariant to estDstStar'
+  );
 
+  // (d) Mid-latitude Oslo pure-L1 fallback: suppresses brief 1h non-storm blip, tracks deep ring-current storm,
+  //     and keeps moderate storm dead recovery below Green (>=40) alert threshold
+  const osloBlip = api.computeAuroraScore({
+    lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20, bz: -8, speed: 600, kp: 0,
+    ovation: null, newell: 14000, preconditionedNewell60: 7000, preconditionedNewell360: 3000,
+    preconditionedNewell720: 2000, sigmaB: 2.0, pdyn: 3.0, dst: null, estDstStar: -12, mlt: 0
+  });
+  const osloStorm = api.computeAuroraScore({
+    lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20, bz: -8, speed: 600, kp: 0,
+    ovation: null, newell: 14000, preconditionedNewell60: 12000, preconditionedNewell360: 11000,
+    preconditionedNewell720: 9500, sigmaB: 3.5, pdyn: 4.5, dst: null, estDstStar: -135, mlt: 0
+  });
+  const osloModRec = api.computeAuroraScore({
+    lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20, bz: 3, speed: 420, kp: 0,
+    ovation: null, newell: 200, preconditionedNewell60: 500, preconditionedNewell360: 3000,
+    preconditionedNewell720: 4500, sigmaB: 0.5, pdyn: 2.0, dst: null, estDstStar: -70, mlt: 0
+  });
+  assert.ok(osloStorm.total >= 65 && osloStorm.total > osloBlip.total + 30,
+    `Oslo intense Dst*=-135 storm (${osloStorm.total}) must cleanly separate from brief Dst*=-12 blip (${osloBlip.total})`);
+  assert.ok(osloModRec.total < 40,
+    `Oslo moderate-storm dead recovery (Dst*=-70, Bz=+3) must never trigger Green >=40 alert, got ${osloModRec.total}`);
 
+  // (e) Live observed Kyoto/MHD dst precedence: when dst !== null, estDstStar must not override observed Dst
+  const withLiveDst = api.computeAuroraScore({
+    lat: 55.95, lon: -3.19, cloudNow: 0, sunAlt: -20, bz: 6.0, speed: 380, kp: 1.5, ovation: 1,
+    newell: 300, preconditionedNewell60: 400, pdyn: 1.5, dst: -110, estDstStar: -180, mlt: 0
+  });
+  assert.equal(withLiveDst.total, 0, 'Live observed Dst dead-recovery guard must take strict precedence over estDstStar');
+});

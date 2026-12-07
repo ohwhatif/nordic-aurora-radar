@@ -491,31 +491,25 @@ function extractSpaceFeatures(rows) {
     const pre720 = (gap >= 1 && gap <= 2 && mem720 !== null) ? mem720 : nw;
 
     // Burton / O'Brien-McPherron (2000) physical Dst ODE (pure L1, zero target leakage)
-    const bs = Math.max(0, -r.bz);
-    const ey = r.v * bs * 1e-3; // mV/m
-    const q = ey > 0.49 ? -4.4 * (ey - 0.49) : 0;
-    const tauH = 2.40 * Math.exp(9.74 / (4.69 + ey));
-    if (gap === 1) {
-      burtonDst = burtonDst * Math.exp(-1 / tauH) + q * tauH * (1 - Math.exp(-1 / tauH));
-    } else if (gap === 2) {
-      burtonDst = burtonDst * Math.exp(-2 / tauH) + q * tauH * (1 - Math.exp(-2 / tauH));
+    if (gap === 1 || gap === 2) {
+      burtonDst = api.computeBurtonDstStep(burtonDst, r.v, r.bz, gap);
     } else {
-      burtonDst = q * tauH * (1 - Math.exp(-1 / tauH));
+      burtonDst = api.computeBurtonDstStep(0, r.v, r.bz, 1);
     }
     const burtonScore = -(burtonDst + 7.26 * Math.sqrt(Math.max(0, r.pdyn)) - 11); // higher = more disturbed
 
-    // Production v83 computeAuroraScore (Pure L1, ZERO Kp/Dst/OVATION, exact 1h r.sigB)
+    // Production v85 computeAuroraScore (Pure L1, ZERO Kp/Dst/OVATION, exact 1h r.sigB + O'Brien-McPherron Dst* ODE)
     const v83Alta = api.computeAuroraScore({
       lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: r.bz, speed: r.v, kp: 0,
       ovation: null, hpiGw: null, newell: nw, preconditionedNewell60: pre120,
       preconditionedNewell360: pre360, preconditionedNewell720: pre720, sigmaB: r.sigB,
-      pdyn: r.pdyn, mlt: 0, effMoonPct: 0
+      pdyn: r.pdyn, estDstStar: burtonDst, mlt: 0, effMoonPct: 0
     }).total;
     const v83Oslo = api.computeAuroraScore({
       lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20, bz: r.bz, speed: r.v, kp: 0,
       ovation: null, hpiGw: null, newell: nw, preconditionedNewell60: pre120,
       preconditionedNewell360: pre360, preconditionedNewell720: pre720, sigmaB: r.sigB,
-      pdyn: r.pdyn, dst: null, mlt: 0, effMoonPct: 0
+      pdyn: r.pdyn, dst: null, estDstStar: burtonDst, mlt: 0, effMoonPct: 0
     }).total;
 
     const glmFeat = [
@@ -613,7 +607,7 @@ async function runTrack1SpaceWeather() {
       { id: 'ovation4h', name: 'OVATION-4h (2009)',   fn: r => r.ovation4h },
       { id: 'burtonOde', name: 'Burton/OBM Dst ODE',  fn: r => r.burtonOde },
       { id: 'ridgeGlm',  name: '5-Feat Ridge GLM',    fn: r => glm.predictScore(r.glmFeat) },
-      { id: 'v83',       name: 'Nordic Radar v83',    fn: r => r[tgt.v83Key] }
+      { id: 'v83',       name: 'Nordic Radar v85',    fn: r => r[tgt.v83Key] }
     ];
 
     console.log(`\n  --- Target: ${tgt.label} (Untouched 2014–2023 N=${blindSub.length.toLocaleString()}, Base=${basePct}%) ---`);

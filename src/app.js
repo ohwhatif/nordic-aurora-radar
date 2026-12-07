@@ -2077,6 +2077,7 @@ function renderFromState(st) {
     preconditionedNewell720: safeBal.avgNewell720 ?? null,
     sigmaB: safeBal.nowSigmaB ?? 0,
     dst: st.effectiveDst?.dstNow ?? kyotoDst?.dst ?? null,
+    estDstStar: safeBal.nowDstStarL1 ?? null,
     mlt: mltNow, effMoonPct: moon.effMoonPct,
     moonPct: moon.pct, moonAltDeg: moon.altDeg,
     scNext, noaaOk, noaaLagMin, usedMet, cloudConsensus, hereHrs, noaaAlert, predKp1h, metarCalibrated
@@ -2102,6 +2103,8 @@ function renderFromState(st) {
   const effDstNow = st.effectiveDst?.dstNow ?? kyotoDst?.dst ?? null;
   if (effDstNow !== null && Number.isFinite(effDstNow)) {
     rawParts.push(`${st.effectiveDst?.usedMhd ? 'MHD Dst' : 'Dst'} ${effDstNow} nT`);
+  } else if (Number.isFinite(safeBal.nowDstStarL1) && safeBal.nowDstStarL1 <= -20) {
+    rawParts.push(`L1 Dst* ${Math.round(safeBal.nowDstStarL1)} nT`);
   }
   if (fmiMag && Number.isFinite(fmiMag.bayDropNt)) {
     const magMetric = fmiMag.unsigned
@@ -3362,7 +3365,10 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
     const cityLabel = getPosDisplayName(stLive?.pos || state.pos);
     const clkTxt = $('clk')?.textContent?.trim() || '';
     const locStr = `${cityLabel}${clkTxt ? ` · ${clkTxt}` : ''} (${Number(state.pos.lat).toFixed(2)}, ${Number(state.pos.lon).toFixed(2)})`;
-    const snapStr = `v69 | Score ${sc?.total ?? '--'}/99 | Clear ${sc?.skyScore ?? '--'}% | Kp ${Number.isFinite(stLive?.kp) ? stLive.kp.toFixed(1) : '--'} | Bz ${Number.isFinite(stLive?.bz) ? stLive.bz.toFixed(1) : '--'} nT`;
+    const dstTag = Number.isFinite(stLive?.effectiveDst?.dstNow)
+      ? ` | Dst ${Math.round(stLive.effectiveDst.dstNow)} nT`
+      : (Number.isFinite(stLive?.bal?.nowDstStarL1) && stLive.bal.nowDstStarL1 <= -20 ? ` | Dst* ${Math.round(stLive.bal.nowDstStarL1)} nT` : '');
+    const snapStr = `v85 | Score ${sc?.total ?? '--'}/99 | Clear ${sc?.skyScore ?? '--'}% | Kp ${Number.isFinite(stLive?.kp) ? stLive.kp.toFixed(1) : '--'} | Bz ${Number.isFinite(stLive?.bz) ? stLive.bz.toFixed(1) : '--'} nT${dstTag}`;
     if (fbLink) {
       fbLink.href = `https://github.com/ohwhatif/nordic-aurora-radar/issues/new?template=field-sky-report.yml&location=${encodeURIComponent(locStr)}&telemetry=${encodeURIComponent(snapStr)}`;
     }

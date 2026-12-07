@@ -1109,10 +1109,30 @@ export function bzToEnergy(bz, speed = 420) {
 }
 
 /**
- * Split L1 telemetry (up to 13h) into Earth-arriving (now) vs incoming (+ETA) windows using per-parcel ballistic
+ * First-principles O'Brien & McPherron (2000, JGR 105, 7707-7719) ring-current Dst* ODE step.
+ * Exact analytical exponential integrator over dtHours using zero fitted parameters:
+ *   Ey = V * max(0, -Bz) * 1e-3 (mV/m), Q = -4.4 * max(0, Ey - 0.49) (nT/h),
+ *   tau = 2.40 * exp(9.74 / (4.69 + Ey)) (hours).
+ * Strictly monotonic in prevDstStar (more negative), speedKms (higher), and bzNt (more negative).
+ */
+export function computeBurtonDstStep(prevDstStar = 0, speedKms = 400, bzNt = 0, dtHours = 1) {
+  const prev = Number.isFinite(prevDstStar) ? Math.max(-1000, Math.min(200, prevDstStar)) : 0;
+  const v = Number.isFinite(speedKms) ? Math.max(100, Math.min(3000, speedKms)) : 400;
+  const bz = Number.isFinite(bzNt) ? bzNt : 0;
+  const dt = Number.isFinite(dtHours) && dtHours > 0 ? Math.min(24, dtHours) : 1;
+  const ey = v * Math.max(0, -bz) * 1e-3;
+  const q = ey > 0.49 ? -4.4 * (ey - 0.49) : 0;
+  const tauH = 2.40 * Math.exp(9.74 / (4.69 + ey));
+  const decay = Math.exp(-dt / tauH);
+  return Math.max(-1000, Math.min(200, prev * decay + q * tauH * (1 - decay)));
+}
+
+/**
+ * Split L1 telemetry (up to 24h) into Earth-arriving (now) vs incoming (+ETA) windows using per-parcel ballistic
  * advection, 3-point causal median spike rejection (mag + solar wind), 30-min capped epoch-minute wind
  * alignment, multi-timescale causal exponential integrals (120m substorm + 360m/720m Burton ring-current),
- * Borovsky (2003) 60m RMS magnetic field turbulence (sigmaB), and separate Earth-arriving vs L1 shock states.
+ * O'Brien & McPherron (2000) causal L1 ring-current Dst* ODE, Borovsky (2003) 60m RMS magnetic field
+ * turbulence (sigmaB), and separate Earth-arriving vs L1 shock states.
  */
 export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = null, noaaPropEtaMin = null) {
   if (!Array.isArray(magSeries) || !magSeries.length) {
@@ -1122,6 +1142,7 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
       avgNewell360: null, avgNewell720: null,
       nextAvgNewell60: null, nextAvgNewell90: null, nextAvgNewell120: null,
       nextAvgNewell360: null, nextAvgNewell720: null,
+      nowDstStarL1: null, nextDstStarL1: null,
       nowSigmaB: 0, nextSigmaB: 0,
       precondCoverage: 0, preconditioned: false,
       nowPdyn: null, nowShockJumpNpa: 0,
@@ -1315,11 +1336,32 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
     if (bestDiff > 20 * 60000) arrivingIdx = -1;
   }
 
+  // O'Brien & McPherron (2000) causal pure-L1 ring-current Dst* ODE (requires >= 6h / 180 samples to spin up cleanly)
+  let nowDstStarL1 = null, nextDstStarL1 = null;
+  const chrono = enriched.filter(r => Number.isFinite(r.ts)).sort((a, b) => a.ts - b.ts);
+  if (chrono.length >= 180 && (chrono[chrono.length - 1].ts - chrono[0].ts) >= 360 * 60000) {
+    let dstStar = 0;
+    let earthDstStar = null;
+    let prevTs = chrono[0].ts;
+    for (let i = 0; i < chrono.length; i++) {
+      const r = chrono[i];
+      const dtH = i > 0 ? Math.max(1 / 120, Math.min(2, (r.ts - prevTs) / 3600000)) : (1 / 60);
+      dstStar = computeBurtonDstStep(dstStar, r.v, r.bz, dtH);
+      if (Number.isFinite(r.arrTs) && Number.isFinite(refNowMs) && r.arrTs <= refNowMs) {
+        earthDstStar = dstStar;
+      }
+      prevTs = r.ts;
+    }
+    nextDstStarL1 = +dstStar.toFixed(1);
+    nowDstStarL1 = Number.isFinite(earthDstStar) ? +earthDstStar.toFixed(1) : nextDstStarL1;
+  }
+
   return {
     etaMin, nowBz: nowW.bz, nowNewell: nowW.newell, nextBz: inc.bz, nextNewell: inc.newell,
     cleanLatestBz: enriched.length ? +enriched[enriched.length - 1].bz.toFixed(2) : null,
     avgNewell60, avgNewell90, avgNewell120, avgNewell360, avgNewell720,
     nextAvgNewell60, nextAvgNewell90, nextAvgNewell120, nextAvgNewell360, nextAvgNewell720,
+    nowDstStarL1, nextDstStarL1,
     nowSigmaB, nextSigmaB,
     precondCoverage, preconditioned,
     nowPdyn, nowShockJumpNpa,
@@ -1335,7 +1377,7 @@ function computeAuroraScoreInternal({
   hpiGw = null, substormJumpNt = 0, pdyn = null, shockJumpNpa = 0,
   newell = null, preconditionedNewell60 = null, preconditionedNewell360 = null,
   preconditionedNewell720 = null, sigmaB = null, mlt = null, effMoonPct = 0,
-  dst = null
+  dst = null, estDstStar = null
 } = {}) {
   const validCoord = Number.isFinite(lat) && Number.isFinite(lon);
   const safeLat = validCoord ? Math.max(-90, Math.min(90, lat)) : 0;
@@ -1360,6 +1402,7 @@ function computeAuroraScoreInternal({
   const pJump = (shockJumpNpa !== null && Number.isFinite(shockJumpNpa)) ? Math.max(0, shockJumpNpa) : 0;
   const moonEff = Number.isFinite(effMoonPct) ? Math.max(0, Math.min(100, effMoonPct)) : 0;
   const dstVal = (dst !== null && Number.isFinite(dst)) ? Math.max(-1000, Math.min(200, dst)) : null;
+  const estDstStarVal = (estDstStar !== null && Number.isFinite(estDstStar)) ? Math.max(-1000, Math.min(200, estDstStar)) : null;
   const preVal = (preconditionedNewell60 !== null && Number.isFinite(preconditionedNewell60))
     ? Math.max(0, preconditionedNewell60)
     : null;
@@ -1405,6 +1448,17 @@ function computeAuroraScoreInternal({
   const kpFromNewell = stormNewell !== null
     ? Math.min(9, Math.max(0, 2.35 * Math.pow(Math.max(0, stormNewell - 800) / 4000, 0.45)))
     : (bzVal < -4 ? Math.min(8, (-bzVal - 2) * 0.35 + Math.max(0, (spdVal - 400) / 150)) : 0);
+  // v85 Pure-L1 Mid-Latitude Ring-Current Fallback (O'Brien & McPherron 2000 Dst* ODE):
+  // When live ground Dst is unavailable (dstVal === null) at mid/sub-auroral latitudes (neededKp >= 2.5),
+  // blend the physical ring-current depression (75%) with instantaneous reconnection (25%) so brief Arctic
+  // pulses do not trigger false mid-lat storms while sustained CME ring-current depression stays tracked.
+  // Zero interference on high-latitude auroral oval (neededKp < 2.5) or when live Kyoto/MHD Dst is available.
+  const kpFromEstDst = (dstVal === null && estDstStarVal !== null && neededKp >= 2.5)
+    ? Math.min(9.0, 1.85 * Math.pow(Math.max(0, -estDstStarVal - 5) / 10, 0.45))
+    : null;
+  const kpL1Eff = kpFromEstDst !== null
+    ? (0.25 * kpFromNewell + 0.75 * kpFromEstDst)
+    : kpFromNewell;
   // Ring-current storm depression (Gonzalez et al. 1994) with strict recovery-phase guard:
   // even deep Dst <= -100 nT requires active solar wind or elevated Kp so dead post-storm recovery never fires false alarms
   const dstActive = dstVal !== null && (
@@ -1415,7 +1469,7 @@ function computeAuroraScoreInternal({
     ? Math.min(9.0, 5.0 + 4.0 * Math.log1p((-dstVal - 50) / 75) / Math.log1p(300 / 75))
     : 0;
   const subBonusKp = (subJump >= 15 ? 1.0 : 0) + (hasRealShock ? 0.6 : 0);
-  const effKp = Math.min(9.5, Math.max(curKp, kpFromHpi, kpFromNewell, kpFromDst) + subBonusKp);
+  const effKp = Math.min(9.5, Math.max(curKp, kpFromHpi, kpL1Eff, kpFromDst) + subBonusKp);
 
   // Twilight darkness baseline (strict -4° threshold; full astronomical contrast reached at -12°)
   const moonDarkFactor = Math.max(0.58, 1 - moonEff * 0.0038);
@@ -1578,6 +1632,8 @@ function computeAuroraScoreInternal({
       reachFactor: +reachFactor.toFixed(2), swAdj: +scaledSwAdj.toFixed(1),
       precondAdj: +precondAdj.toFixed(1), substormAdj: +substormAdj.toFixed(1), pdynAdj: +pdynAdj.toFixed(1),
       dst: dstVal !== null ? Math.round(dstVal) : null, kpFromDst: +kpFromDst.toFixed(1),
+      estDstStar: estDstStarVal !== null ? Math.round(estDstStarVal) : null,
+      kpFromEstDst: kpFromEstDst !== null ? +kpFromEstDst.toFixed(1) : null,
       mltFactor: +mltFactor.toFixed(3), sunAlt: +sunAltVal.toFixed(1),
       rawTw: +rawTw.toFixed(2), twilightExp, twilightFactor: +twilightFactor.toFixed(3),
       effMoonPct: Math.round(moonEff), moonDarkFactor: +moonDarkFactor.toFixed(3),
@@ -1643,7 +1699,13 @@ export function explainAuroraScore(params = {}) {
     boostPartsEn.push(gLbl ? `${gLbl[1]} +${bd.substormAdj}` : `GOES substorm +${bd.substormAdj}`);
   }
   if (bd.pdynAdj >= 0.5) { boostPartsZh.push(`動壓衝擊 +${bd.pdynAdj}`); boostPartsEn.push(`pressure shock +${bd.pdynAdj}`); }
-  if (bd.kpFromDst >= 5.0 && bd.dst !== null) { boostPartsZh.push(`環電流 Dst ${bd.dst} nT`); boostPartsEn.push(`ring current Dst ${bd.dst} nT`); }
+  if (bd.kpFromDst >= 5.0 && bd.dst !== null) {
+    boostPartsZh.push(`環電流 Dst ${bd.dst} nT`);
+    boostPartsEn.push(`ring current Dst ${bd.dst} nT`);
+  } else if (bd.dst === null && bd.estDstStar !== null && bd.estDstStar <= -40 && (bd.kpFromEstDst ?? 0) >= 3.0) {
+    boostPartsZh.push(`L1 環電流估算 Dst* ${bd.estDstStar} nT`);
+    boostPartsEn.push(`L1 ring current Dst* ${bd.estDstStar} nT`);
+  }
   const boostSuffixZh = boostPartsZh.length ? `（已計入：${boostPartsZh.join('、')}）` : '';
   const boostSuffixEn = boostPartsEn.length ? ` (boosts: ${boostPartsEn.join(', ')})` : '';
 
@@ -4724,7 +4786,7 @@ export function scoreHourlyForecast12(hrs, {
   preconditionedNewell720 = null, nextPreconditionedNewell720 = null,
   sigmaB = null, nextSigmaB = null,
   substormJumpNt = 0, pdyn = null, nextPdyn = null, shockJumpNpa = 0, nextShockJumpNpa = null,
-  dst = null, nextDst = null, nowOverride = null
+  dst = null, nextDst = null, estDstStar = null, nextEstDstStar = null, nowOverride = null
 } = {}) {
   if (!Array.isArray(hrs) || !hrs.length) return { hours: [], bestAurora: null };
   const absMag = Math.abs(computeGeomagneticLat(lat, lon));
@@ -4758,12 +4820,14 @@ export function scoreHourlyForecast12(hrs, {
     const rawPdyn = i === 0 ? pdyn : effNextPdyn;
     const rawShock = i === 0 ? shockJumpNpa : effNextShock;
     const rawDst = i === 0 ? dst : (Number.isFinite(nextDst) ? nextDst : dst);
+    const rawEstDst = i === 0 ? estDstStar : (Number.isFinite(nextEstDstStar) ? nextEstDstStar : estDstStar);
     const bzH = liveW > 0 && Number.isFinite(rawBz) ? rawBz * liveW : 0;
     const spdH = liveW > 0 && Number.isFinite(speed) ? Math.round(speed * liveW + 400 * (1 - liveW)) : 400;
     const nwH = liveW > 0 && Number.isFinite(rawNw) ? Math.round(rawNw * liveW + 1500 * (1 - liveW)) : null;
     const hpiH = liveW > 0 && Number.isFinite(hpiGw) ? Math.round(hpiGw * liveW + 15 * (1 - liveW)) : null;
     const pdynH = liveW > 0 && Number.isFinite(rawPdyn) ? +(rawPdyn * liveW + 2.0 * (1 - liveW)).toFixed(2) : null;
     const dstH = liveW > 0 && Number.isFinite(rawDst) ? Math.round(rawDst * liveW) : null;
+    const estDstStarH = liveW > 0 && Number.isFinite(rawEstDst) ? +(rawEstDst * liveW).toFixed(1) : null;
     const precondH = i === 0
       ? preconditionedNewell60
       : (i === 1 ? (Number.isFinite(nextPreconditionedNewell60) ? nextPreconditionedNewell60 : preconditionedNewell60) : null);
@@ -4789,7 +4853,7 @@ export function scoreHourlyForecast12(hrs, {
       preconditionedNewell720: precond720H, sigmaB: sigBH,
       substormJumpNt: liveW > 0 ? Math.round((substormJumpNt || 0) * liveW) : 0,
       pdyn: pdynH, shockJumpNpa: liveW > 0 ? +((rawShock || 0) * liveW).toFixed(2) : 0,
-      dst: dstH,
+      dst: dstH, estDstStar: estDstStarH,
       mlt: mltH, effMoonPct: moonH.effMoonPct
     };
     const scH = computeAuroraScore(baseParams);

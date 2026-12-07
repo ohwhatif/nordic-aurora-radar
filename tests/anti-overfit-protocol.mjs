@@ -294,7 +294,7 @@ function runGateD() {
   const violations = [];
   const rng = makeRng(0x4d040701);
 
-  // D1. 1,000-trial 8D strict monotonicity sweep over (newell, pre120, pre360, pre720, sigmaB, pdyn, speed, shockJumpNpa)
+  // D1. 1,000-trial 9D strict monotonicity sweep over (newell, pre120, pre360, pre720, sigmaB, pdyn, speed, shockJumpNpa, estDstStar)
   for (let i = 0; i < 1000; i++) {
     const lat = 55 + rng() * 18;
     const lon = -150 + rng() * 300;
@@ -314,10 +314,12 @@ function runGateD() {
     const sp2 = sp1 + Math.round(50 + rng() * 250);
     const sj1 = +(rng() * 4).toFixed(2);
     const sj2 = +(sj1 + 1.0 + rng() * 4).toFixed(2);
+    const dst1 = -Math.round(rng() * 120);
+    const dst2 = dst1 - Math.round(10 + rng() * 100);
     const base = {
       lat, lon, cloudNow: 10, sunAlt: -20, bz: -5, speed: sp1, kp: 1.5, ovation: null,
       newell: nw1, preconditionedNewell60: pre1, preconditionedNewell360: p360_1, preconditionedNewell720: p720_1,
-      sigmaB: sb1, pdyn: pd1, shockJumpNpa: sj1, mlt: 0, effMoonPct: 0
+      sigmaB: sb1, pdyn: pd1, shockJumpNpa: sj1, dst: null, estDstStar: dst1, mlt: 0, effMoonPct: 0
     };
     const sBase = api.computeAuroraScore(base).total;
     const sNw = api.computeAuroraScore({ ...base, newell: nw2 }).total;
@@ -328,6 +330,7 @@ function runGateD() {
     const sPd = api.computeAuroraScore({ ...base, pdyn: pd2 }).total;
     const sSp = api.computeAuroraScore({ ...base, speed: sp2 }).total;
     const sSj = api.computeAuroraScore({ ...base, shockJumpNpa: sj2 }).total;
+    const sDst = api.computeAuroraScore({ ...base, estDstStar: dst2 }).total;
     if (sNw < sBase) violations.push(`newell non-monotonic (${nw1}->${nw2}: ${sBase}->${sNw})`);
     if (sPre < sBase) violations.push(`preVal non-monotonic (${pre1}->${pre2}, nw=${nw1}: ${sBase}->${sPre})`);
     if (sPre360 < sBase) violations.push(`pre360 non-monotonic (${p360_1}->${p360_2}: ${sBase}->${sPre360})`);
@@ -336,6 +339,7 @@ function runGateD() {
     if (sPd < sBase) violations.push(`pdyn non-monotonic (${pd1}->${pd2}: ${sBase}->${sPd})`);
     if (sSp < sBase) violations.push(`speed non-monotonic (${sp1}->${sp2}: ${sBase}->${sSp})`);
     if (sSj < sBase) violations.push(`shockJump non-monotonic (${sj1}->${sj2}: ${sBase}->${sSj})`);
+    if (sDst < sBase) violations.push(`estDstStar non-monotonic (${dst1}->${dst2}: ${sBase}->${sDst})`);
   }
 
   // D2. Sudden CME step-onset & interplanetary shock responsiveness (no lag blindness)
@@ -367,15 +371,15 @@ function runGateD() {
     violations.push(`Per-hour CAVOK incoming-altostratus guard failed: t0=${cavokFus.hours[0]?.block}%, t+2h=${cavokFus.hours[2]?.block}%`);
   }
 
-  // D4. 120m / 360m / 720m magnetospheric integrals + Borovsky 60m sigmaB
+  // D4. 120m / 360m / 720m magnetospheric integrals + O'Brien-McPherron Dst* ODE + Borovsky 60m sigmaB
   const nowMs = Date.UTC(2026, 1, 15, 22, 0, 0);
   const mag780 = Array.from({ length: 780 }, (_, i) => ({
     time_tag: new Date(nowMs - (780 - i) * 60000).toISOString(),
     bz: i % 4 < 2 ? -9 : -5, by: i % 4 < 2 ? 4 : -2
   }));
   const bal = api.computeBallisticCoupling(mag780, 520, nowMs);
-  if (!Number.isFinite(bal.avgNewell120) || bal.avgNewell120 < 6000 || !Number.isFinite(bal.avgNewell720) || bal.avgNewell720 < 6000 || !(bal.nowSigmaB >= 1.5)) {
-    violations.push(`120m/720m/sigmaB ballistic coupling invalid: 120=${bal.avgNewell120}, 720=${bal.avgNewell720}, sigB=${bal.nowSigmaB}`);
+  if (!Number.isFinite(bal.avgNewell120) || bal.avgNewell120 < 6000 || !Number.isFinite(bal.avgNewell720) || bal.avgNewell720 < 6000 || !(bal.nowSigmaB >= 1.5) || !Number.isFinite(bal.nowDstStarL1) || bal.nowDstStarL1 > -30) {
+    violations.push(`120m/720m/Dst*/sigmaB ballistic coupling invalid: 120=${bal.avgNewell120}, 720=${bal.avgNewell720}, dst*=${bal.nowDstStarL1}, sigB=${bal.nowSigmaB}`);
   }
 
   // D5. Live Rolling Ledger (verification/ledger.json) Inst -> Pre60 -> Pre90 -> Pre120 audit
@@ -404,10 +408,10 @@ function runGateD() {
     }
   }
 
-  console.log(`  8D Monotonicity Sweep (1,000 trials × 8 drivers) : ${violations.filter(v => v.includes('non-monotonic')).length} violations`);
+  console.log(`  9D Monotonicity Sweep (1,000 trials × 9 drivers) : ${violations.filter(v => v.includes('non-monotonic')).length} violations`);
   console.log(`  Sudden CME Onset / Shock Responsiveness          : noShock=${onsetNoShock.total} (effKp ${onsetNoShock.effKp}) | shock=${onsetWithShock.total} (effKp ${onsetWithShock.effKp})`);
   console.log(`  Per-Hour CAVOK Incoming-Altostratus Guard        : t0=${cavokFus.hours[0].block}% (cleared low) | t+2h=${cavokFus.hours[2].block}% (altostratus preserved)`);
-  console.log(`  120m/360m/720m Coupling & Borovsky sigmaB        : 120m=${bal.avgNewell120} | 360m=${bal.avgNewell360} | 720m=${bal.avgNewell720} | sigmaB=${bal.nowSigmaB} nT`);
+  console.log(`  120m/360m/720m Coupling, Dst* ODE & sigmaB       : 120m=${bal.avgNewell120} | 360m=${bal.avgNewell360} | 720m=${bal.avgNewell720} | Dst*=${bal.nowDstStarL1} nT | sigmaB=${bal.nowSigmaB} nT`);
   console.log(`  2026 Live Rolling Ledger L1 AUC                  : ${ledgerLine}`);
   return violations;
 }
@@ -438,12 +442,12 @@ function evaluateSpaceWeatherYear(rows) {
   const p76Oslo = [], p77Oslo = [];
 
   // Strictly causal prior-hours magnetospheric memories (zero overlap with current hour nw(t)):
-  // v76: 90m (tau=45m); production v83: 120m substorm + 360m/720m Burton ring-current + instantaneous 1h Borovsky sigmaB.
+  // v76: 90m (tau=45m); production v85: 120m substorm + 360m/720m Burton + O'Brien-McPherron Dst* ODE + 1h Borovsky sigmaB.
   const decay76 = Math.exp(-60 / 45);
   const decay120 = Math.exp(-60 / 60);
   const decay360 = Math.exp(-60 / 180);
   const decay720 = Math.exp(-60 / 420);
-  let mem76 = null, mem120 = null, mem360 = null, mem720 = null;
+  let mem76 = null, mem120 = null, mem360 = null, mem720 = null, dstStar = 0;
   let prevHourId = -999;
 
   for (const r of rows) {
@@ -454,6 +458,9 @@ function evaluateSpaceWeatherYear(rows) {
     const pre120 = (gap >= 1 && gap <= 2 && mem120 !== null) ? mem120 : nw;
     const pre360 = (gap >= 1 && gap <= 2 && mem360 !== null) ? mem360 : nw;
     const pre720 = (gap >= 1 && gap <= 2 && mem720 !== null) ? mem720 : nw;
+    dstStar = (gap === 1 || gap === 2)
+      ? api.computeBurtonDstStep(dstStar, r.v, r.bz, gap)
+      : api.computeBurtonDstStep(0, r.v, r.bz, 1);
     const sigEff = r.sigB; // Matches production 60-min instantaneous sigmaB (no rejected 3h EMA!)
 
     // Pure L1-only (ZERO Kp/Dst/OVATION leakage!)
@@ -462,7 +469,7 @@ function evaluateSpaceWeatherYear(rows) {
       lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: r.bz, speed: r.v, kp: 0,
       ovation: null, hpiGw: null, newell: nw, preconditionedNewell60: pre120,
       preconditionedNewell360: pre360, preconditionedNewell720: pre720, sigmaB: sigEff,
-      pdyn: r.pdyn, mlt: 0, effMoonPct: 0
+      pdyn: r.pdyn, estDstStar: dstStar, mlt: 0, effMoonPct: 0
     }).total;
 
     // Oslo Mid-Latitude Pure-L1 Moderate/Intense Storm (Dst <= -50 nT, ZERO Kp/Dst input!)
@@ -471,7 +478,7 @@ function evaluateSpaceWeatherYear(rows) {
       lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20, bz: r.bz, speed: r.v, kp: 0,
       ovation: null, hpiGw: null, newell: nw, preconditionedNewell60: pre120,
       preconditionedNewell360: pre360, preconditionedNewell720: pre720, sigmaB: sigEff,
-      pdyn: r.pdyn, dst: null, mlt: 0, effMoonPct: 0
+      pdyn: r.pdyn, dst: null, estDstStar: dstStar, mlt: 0, effMoonPct: 0
     }).total;
 
     // Oslo Mid-Latitude Fused (Kp+L1, NO Dst input!) vs Intense Storm (Dst <= -100 nT)
@@ -480,7 +487,7 @@ function evaluateSpaceWeatherYear(rows) {
       lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20, bz: r.bz, speed: r.v, kp: r.kp,
       ovation: null, hpiGw: null, newell: nw, preconditionedNewell60: pre120,
       preconditionedNewell360: pre360, preconditionedNewell720: pre720, sigmaB: sigEff,
-      pdyn: r.pdyn, dst: null, mlt: 0, effMoonPct: 0
+      pdyn: r.pdyn, dst: null, estDstStar: dstStar, mlt: 0, effMoonPct: 0
     }).total;
 
     if (gap === 1 && mem76 !== null) {
