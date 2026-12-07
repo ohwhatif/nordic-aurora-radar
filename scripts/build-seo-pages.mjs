@@ -17,7 +17,8 @@ import {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE_URL = 'https://ohwhatif.com/nordic-aurora-radar';
-const LASTMOD = '2026-11-26';
+const MAIN_SITE = 'https://ohwhatif.com';
+const LASTMOD = new Date().toISOString().slice(0, 10);
 
 const SPOTS = [
   {
@@ -461,7 +462,7 @@ for (const s of spotRecords) {
       <div id="spotLiveBox" class="spot-live" data-lat="${s.lat}" data-lon="${s.lon}" aria-live="polite">
         <div>
           <div class="spot-live-lbl">Live Now｜即時觀測</div>
-          <div id="spotLiveScore" class="spot-live-score">Loading live sky &amp; Kp…</div>
+          <div id="spotLiveScore" class="spot-live-score">Geomagnetic ${s.magLat}°${s.hemi} · Typical threshold ${esc(s.kpTextEn)}（${esc(s.kpTextZh)}）</div>
         </div>
         <div id="spotLiveMeta" class="spot-live-meta">NOAA SWPC · Open-Meteo</div>
       </div>
@@ -469,6 +470,12 @@ for (const s of spotRecords) {
       <div class="spot-cta-row">
         <a class="spot-cta primary" href="${appUrlEn}">Open Live ${esc(s.cityEn)} Radar (EN) →</a>
         <a class="spot-cta secondary" href="${appUrlZh}">開啟即時${esc(s.cityZh)}雷達（繁體中文）→</a>
+      </div>
+      <div class="spot-chips" aria-label="24-hour pre-rendered hourly tables and 2026 aurora guides">
+        <a class="spot-chip" href="${MAIN_SITE}/aurora-tonight/${s.slug}/">24h Hourly Table (EN) ↗</a>
+        <a class="spot-chip" href="${MAIN_SITE}/zh/aurora-tonight/${s.slug}/">24 小時逐時靜態表（繁中）↗</a>
+        <a class="spot-chip" href="${MAIN_SITE}/aurora-guide/">2026 Aurora Guide (EN) ↗</a>
+        <a class="spot-chip" href="${MAIN_SITE}/zh/aurora-guide/">2026 極光預報攻略（繁中）↗</a>
       </div>
     </section>
 
@@ -504,8 +511,10 @@ for (const s of spotRecords) {
       <p style="margin:12px 0 0;font-size:0.76rem;color:var(--muted);">
         Free, open-source, no ads &amp; cookieless · Supports °C / °F &amp; scotopic red-light night-vision mode ·
         <a href="../../verification/" style="color:var(--green);">Live 30-Day Instrument Verification｜每日實測驗證 ↗</a> ·
+        <a href="${MAIN_SITE}/aurora-tonight/" style="color:var(--text-soft);">Global 24h Hourly Index (EN) ↗</a> ·
+        <a href="${MAIN_SITE}/zh/aurora-tonight/" style="color:var(--text-soft);">全球 24 小時逐時總覽（繁中）↗</a> ·
         <a href="mailto:hello@ohwhatif.com?subject=${encodeURIComponent(`[Aurora Radar] ${s.cityEn} feedback`)}" style="color:var(--text-soft);">Email Feedback｜免登入回報 ↗</a> ·
-        <a href="https://ohwhatif.com/" style="color:var(--text-soft);">More free tools · OhWhatIf ↗</a>
+        <a href="${MAIN_SITE}/" style="color:var(--text-soft);">More free tools · OhWhatIf ↗</a>
       </p>
     </section>
   </div>
@@ -573,7 +582,9 @@ const llmsFull = `# Nordic Aurora Radar (極光即時雷達) — Full Technical 
 - Live App (繁體中文): ${BASE_URL}/
 - Live App (English): ${BASE_URL}/?lang=en
 - Live 30-Day Instrument Verification Scorecard: ${BASE_URL}/verification/
-- Studio Hub: https://ohwhatif.com/
+- Pre-Rendered 24h Hourly Forecasts (EN / 繁中): ${MAIN_SITE}/aurora-tonight/ | ${MAIN_SITE}/zh/aurora-tonight/
+- 2026 Aurora Forecast Guide & Model Comparison (EN / 繁中): ${MAIN_SITE}/aurora-guide/ | ${MAIN_SITE}/zh/aurora-guide/
+- Studio Hub: ${MAIN_SITE}/
 - Source Repository & Field Reports: https://github.com/ohwhatif/nordic-aurora-radar
 - Validation & Known Limitations: https://github.com/ohwhatif/nordic-aurora-radar/blob/main/VALIDATION.md
 - Last Updated: ${LASTMOD}
@@ -587,16 +598,17 @@ const llmsFull = `# Nordic Aurora Radar (極光即時雷達) — Full Technical 
 2. **True 360° Continuous Polar Clear-Sky Radar**:
    - Plots winter-road-verified backup destinations at their exact spherical compass bearing and proportional road distance.
    - Flags gale wind (\`>=12 m/s\`), blowing snow, and ice hazards in red while keeping ordinary cloudy directions muted grey.
-3. **14 Live NOAA SWPC Space-Weather Feeds + Layered Clouds + METAR Ceilometers**:
-   - L1 solar wind (\`Bz\`, \`By\`, \`Bt\`, speed, density) with ballistic Earth-arrival ETA, Newell coupling, 60-min substorm preconditioning, Geospace 1h MHD Kp, 1m Kp, 72h Kp forecast, G1–G5 scales, SWPC warnings/CME shocks, OVATION grid, HPI (GW), dual GOES-East/West magnetometers, Kyoto Dst, Propagated Solar Wind, and WSA-ENLIL 96h.
-   - Official MET Norway (Yr.no) 2.5 km MEPS layered clouds in the Nordics + Dual-Model Open-Meteo (\`ICON\` in Iceland, \`ECMWF IFS\` globally) + live 61-airport METAR laser ceilometer Optimal Interpolation (\`+0..3h\`, \`<=55 km\`).
+3. **14 Live NOAA SWPC Space-Weather Feeds + 4-Center Super-Ensemble NWP + METAR/INTERMAGNET**:
+   - L1 solar wind (\`Bz\`, \`By\`, \`Bt\`, speed, density) with ballistic Earth-arrival ETA, Newell coupling, 120m–12h preconditioning, Borovsky turbulence, Geospace 1h MHD Kp, 1m Kp, 72h Kp forecast, G1–G5 scales, SWPC warnings/CME shocks, OVATION grid, HPI (GW), dual GOES-East/West magnetometers, Kyoto Dst, Propagated Solar Wind, WSA-ENLIL 96h, and global ground magnetometers (FMI, USGS, AuroraWatch UK, INTERMAGNET BGS GIN).
+   - Official MET Norway (Yr.no) 2.5 km MEPS layered clouds in the Nordics + 4-Center Open-Meteo Super-Ensemble (\`best_match + ECMWF IFS + UKMO + ICON\`) + live airport METAR / SMHI / FMI 6h bias-corrected Optimal Interpolation (\`+0..6h\`, \`<=55 km\`).
 4. **Field-Ready Design**:
-   - Auto \`°C / °F\` by locale with manual toggle, zero-leak deep-red scotopic night-vision mode, Wake Lock alert monitor, offline SWR PWA cache, zero cookies (lightweight cookieless aggregate pageview counting on production only), and automated unit, E2E, and visual QA tests.
+   - Auto \`°C / °F\` by locale with manual toggle, Driving / On-foot travel mode toggle, zero-leak deep-red scotopic night-vision mode, Wake Lock alert monitor, offline SWR PWA cache, zero cookies (lightweight cookieless aggregate pageview counting on production only), and automated unit, E2E, and visual QA tests.
 
 ## Supported Key Aurora Destinations (Direct Landing Pages)
 
 ${spotRecords.map(s => `### ${s.cityEn}, ${s.countryEn} (${s.cityZh})
 - Guide & Direct Launch: ${BASE_URL}/spots/${s.slug}/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): ${MAIN_SITE}/aurora-tonight/${s.slug}/ | ${MAIN_SITE}/zh/aurora-tonight/${s.slug}/
 - Coordinates: \`${s.lat}, ${s.lon}\` | Geomagnetic Latitude (IGRF-14): \`${s.magLat}°${s.hemi}\`
 - Typical Activity Threshold: ${s.kpTextEn}
 - Best Season: ${s.seasonEn}
@@ -608,4 +620,4 @@ ${spotRecords.map(s => `### ${s.cityEn}, ${s.countryEn} (${s.cityZh})
 `;
 fs.writeFileSync(path.join(ROOT, 'llms-full.txt'), llmsFull, 'utf8');
 
-console.log(`SEO_BUILD_OK: ${spotRecords.length} spot pages, ${urls.length} sitemap URLs, robots.txt, llms-full.txt`);
+console.log(`SEO_BUILD_OK: ${spotRecords.length} spot pages, ${urls.length} sitemap URLs, robots.txt, llms-full.txt (lastmod=${LASTMOD})`);

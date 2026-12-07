@@ -60,7 +60,7 @@
     }
     .spot-chip:hover { border-color: var(--green-border); color: var(--text); }
   </style>
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"Rovaniemi Aurora Forecast Tonight｜羅瓦涅米北極光即時預報","url":"https://ohwhatif.com/nordic-aurora-radar/spots/rovaniemi/","inLanguage":["en","zh-Hant"],"dateModified":"2026-11-26","isPartOf":{"@type":"WebApplication","name":"Nordic Aurora Radar","url":"https://ohwhatif.com/nordic-aurora-radar/"},"about":{"@type":"Place","name":"Rovaniemi, Finland","geo":{"@type":"GeoCoordinates","latitude":66.5039,"longitude":25.7294}}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What Kp index is needed to see aurora in Rovaniemi?","acceptedAnswer":{"@type":"Answer","text":"Rovaniemi sits at 64°N geomagnetic latitude (IGRF-14 Apex-110). Typical viewing threshold is Kp ≥ 1.1, combined with dark sky and clear local cloud cover."}},{"@type":"Question","name":"How do I check live clouds and aurora in Rovaniemi tonight?","acceptedAnswer":{"@type":"Answer","text":"Nordic Aurora Radar combines MET Norway (Yr.no) 2.5 km MEPS layered clouds + Open-Meteo cross-check and live EFRO weather station ceilometer readings with 14 NOAA SWPC live solar wind feeds into a single 0–99 hourly viewing score and an ETA arrival-time 360° clear-sky driving radar."}},{"@type":"Question","name":"羅瓦涅米北極光需要 Kp 幾才看得到？如果雲厚要開車去哪裡？","acceptedAnswer":{"@type":"Answer","text":"羅瓦涅米地磁緯度為 64°N，一般需 Kp ≥ 1.1 並搭配暗空與晴空。羅瓦涅米位於北極圈上，市區光害較明顯，建議往北或西北開 15–30 分鐘至湖畔暗空處；平靜夜（Kp 2）請優先留意北方低空。"}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"Rovaniemi Aurora Forecast Tonight｜羅瓦涅米北極光即時預報","url":"https://ohwhatif.com/nordic-aurora-radar/spots/rovaniemi/","inLanguage":["en","zh-Hant"],"dateModified":"2026-12-07","isPartOf":{"@type":"WebApplication","name":"Nordic Aurora Radar","url":"https://ohwhatif.com/nordic-aurora-radar/"},"about":{"@type":"Place","name":"Rovaniemi, Finland","geo":{"@type":"GeoCoordinates","latitude":66.5039,"longitude":25.7294}}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What Kp index is needed to see aurora in Rovaniemi?","acceptedAnswer":{"@type":"Answer","text":"Rovaniemi sits at 64°N geomagnetic latitude (IGRF-14 Apex-110). Typical viewing threshold is Kp ≥ 1.1, combined with dark sky and clear local cloud cover."}},{"@type":"Question","name":"How do I check live clouds and aurora in Rovaniemi tonight?","acceptedAnswer":{"@type":"Answer","text":"Nordic Aurora Radar combines MET Norway (Yr.no) 2.5 km MEPS layered clouds + Open-Meteo cross-check and live EFRO weather station ceilometer readings with 14 NOAA SWPC live solar wind feeds into a single 0–99 hourly viewing score and an ETA arrival-time 360° clear-sky driving radar."}},{"@type":"Question","name":"羅瓦涅米北極光需要 Kp 幾才看得到？如果雲厚要開車去哪裡？","acceptedAnswer":{"@type":"Answer","text":"羅瓦涅米地磁緯度為 64°N，一般需 Kp ≥ 1.1 並搭配暗空與晴空。羅瓦涅米位於北極圈上，市區光害較明顯，建議往北或西北開 15–30 分鐘至湖畔暗空處；平靜夜（Kp 2）請優先留意北方低空。"}}]}]}</script>
 </head>
 <body>
   <div class="spot-wrap">
@@ -74,7 +74,7 @@
       <div id="spotLiveBox" class="spot-live" data-lat="66.5039" data-lon="25.7294" aria-live="polite">
         <div>
           <div class="spot-live-lbl">Live Now｜即時觀測</div>
-          <div id="spotLiveScore" class="spot-live-score">Loading live sky &amp; Kp…</div>
+          <div id="spotLiveScore" class="spot-live-score">Geomagnetic 64°N · Typical threshold Kp ≥ 1.1（Kp ≥ 1.1）</div>
         </div>
         <div id="spotLiveMeta" class="spot-live-meta">NOAA SWPC · Open-Meteo</div>
       </div>
@@ -82,6 +82,12 @@
       <div class="spot-cta-row">
         <a class="spot-cta primary" href="../../?lat=66.5039&lon=25.7294&name=Finland%20%C2%B7%20Rovaniemi&lang=en">Open Live Rovaniemi Radar (EN) →</a>
         <a class="spot-cta secondary" href="../../?lat=66.5039&lon=25.7294&name=%E8%8A%AC%E8%98%AD%20%C2%B7%20Rovaniemi&lang=zh">開啟即時羅瓦涅米雷達（繁體中文）→</a>
+      </div>
+      <div class="spot-chips" aria-label="24-hour pre-rendered hourly tables and 2026 aurora guides">
+        <a class="spot-chip" href="https://ohwhatif.com/aurora-tonight/rovaniemi/">24h Hourly Table (EN) ↗</a>
+        <a class="spot-chip" href="https://ohwhatif.com/zh/aurora-tonight/rovaniemi/">24 小時逐時靜態表（繁中）↗</a>
+        <a class="spot-chip" href="https://ohwhatif.com/aurora-guide/">2026 Aurora Guide (EN) ↗</a>
+        <a class="spot-chip" href="https://ohwhatif.com/zh/aurora-guide/">2026 極光預報攻略（繁中）↗</a>
       </div>
     </section>
 
@@ -149,6 +155,8 @@
       <p style="margin:12px 0 0;font-size:0.76rem;color:var(--muted);">
         Free, open-source, no ads &amp; cookieless · Supports °C / °F &amp; scotopic red-light night-vision mode ·
         <a href="../../verification/" style="color:var(--green);">Live 30-Day Instrument Verification｜每日實測驗證 ↗</a> ·
+        <a href="https://ohwhatif.com/aurora-tonight/" style="color:var(--text-soft);">Global 24h Hourly Index (EN) ↗</a> ·
+        <a href="https://ohwhatif.com/zh/aurora-tonight/" style="color:var(--text-soft);">全球 24 小時逐時總覽（繁中）↗</a> ·
         <a href="mailto:hello@ohwhatif.com?subject=%5BAurora%20Radar%5D%20Rovaniemi%20feedback" style="color:var(--text-soft);">Email Feedback｜免登入回報 ↗</a> ·
         <a href="https://ohwhatif.com/" style="color:var(--text-soft);">More free tools · OhWhatIf ↗</a>
       </p>

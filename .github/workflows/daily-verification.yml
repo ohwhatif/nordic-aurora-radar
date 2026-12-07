@@ -32,14 +32,52 @@ jobs:
             if ((j.cloudAudit?.samples ?? 0) < 3 && (j.geomagAudit?.gfzHp30Bins30d ?? 0) < 200) throw new Error('Insufficient data');
             console.log('Validated verification/latest.json:', j.generatedAt);
           "
-      - name: Commit updated scorecard (only if changed)
+      - name: Commit updated scorecard & static SEO mirrors (only if changed)
+        id: commit_step
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add verification/latest.json verification/ledger.json
+          git add verification/latest.json verification/ledger.json verification/index.html sitemap.xml
           if git diff --cached --quiet; then
             echo "No changes to commit."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
           else
             git commit -m "chore(verify): daily independent 30d instrument scorecard [skip ci]"
             git push origin HEAD:main
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Notify IndexNow after GitHub Pages propagation
+        if: steps.commit_step.outputs.pushed == 'true'
+        run: |
+          sleep 35
+          STATUS=$(curl -sS -o /tmp/indexnow.out -w "%{http_code}" \
+            -X POST "https://api.indexnow.org/indexnow" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            -d '{
+              "host": "ohwhatif.com",
+              "key": "4f9b2c8e1a6d4370b5c9e2f8a1d3076e",
+              "keyLocation": "https://ohwhatif.com/4f9b2c8e1a6d4370b5c9e2f8a1d3076e.txt",
+              "urlList": [
+                "https://ohwhatif.com/nordic-aurora-radar/",
+                "https://ohwhatif.com/nordic-aurora-radar/verification/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/tromso/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/lofoten/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/alta/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/abisko/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/rovaniemi/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/reykjavik/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/akureyri/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/fairbanks/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/yellowknife/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/queenstown/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/vik/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/levi/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/saariselka/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/anchorage/",
+                "https://ohwhatif.com/nordic-aurora-radar/spots/banff/"
+              ]
+            }')
+          echo "IndexNow HTTP $STATUS: $(cat /tmp/indexnow.out)"
+          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
+            echo "::warning::IndexNow returned HTTP $STATUS (non-fatal)"
           fi

@@ -5,10 +5,12 @@
 - Live App (繁體中文): https://ohwhatif.com/nordic-aurora-radar/
 - Live App (English): https://ohwhatif.com/nordic-aurora-radar/?lang=en
 - Live 30-Day Instrument Verification Scorecard: https://ohwhatif.com/nordic-aurora-radar/verification/
+- Pre-Rendered 24h Hourly Forecasts (EN / 繁中): https://ohwhatif.com/aurora-tonight/ | https://ohwhatif.com/zh/aurora-tonight/
+- 2026 Aurora Forecast Guide & Model Comparison (EN / 繁中): https://ohwhatif.com/aurora-guide/ | https://ohwhatif.com/zh/aurora-guide/
 - Studio Hub: https://ohwhatif.com/
 - Source Repository & Field Reports: https://github.com/ohwhatif/nordic-aurora-radar
 - Validation & Known Limitations: https://github.com/ohwhatif/nordic-aurora-radar/blob/main/VALIDATION.md
-- Last Updated: 2026-11-26
+- Last Updated: 2026-12-07
 
 ## Core Architecture & User Experience
 
@@ -19,16 +21,17 @@
 2. **True 360° Continuous Polar Clear-Sky Radar**:
    - Plots winter-road-verified backup destinations at their exact spherical compass bearing and proportional road distance.
    - Flags gale wind (`>=12 m/s`), blowing snow, and ice hazards in red while keeping ordinary cloudy directions muted grey.
-3. **14 Live NOAA SWPC Space-Weather Feeds + Layered Clouds + METAR Ceilometers**:
-   - L1 solar wind (`Bz`, `By`, `Bt`, speed, density) with ballistic Earth-arrival ETA, Newell coupling, 60-min substorm preconditioning, Geospace 1h MHD Kp, 1m Kp, 72h Kp forecast, G1–G5 scales, SWPC warnings/CME shocks, OVATION grid, HPI (GW), dual GOES-East/West magnetometers, Kyoto Dst, Propagated Solar Wind, and WSA-ENLIL 96h.
-   - Official MET Norway (Yr.no) 2.5 km MEPS layered clouds in the Nordics + Dual-Model Open-Meteo (`ICON` in Iceland, `ECMWF IFS` globally) + live 61-airport METAR laser ceilometer Optimal Interpolation (`+0..3h`, `<=55 km`).
+3. **14 Live NOAA SWPC Space-Weather Feeds + 4-Center Super-Ensemble NWP + METAR/INTERMAGNET**:
+   - L1 solar wind (`Bz`, `By`, `Bt`, speed, density) with ballistic Earth-arrival ETA, Newell coupling, 120m–12h preconditioning, Borovsky turbulence, Geospace 1h MHD Kp, 1m Kp, 72h Kp forecast, G1–G5 scales, SWPC warnings/CME shocks, OVATION grid, HPI (GW), dual GOES-East/West magnetometers, Kyoto Dst, Propagated Solar Wind, WSA-ENLIL 96h, and global ground magnetometers (FMI, USGS, AuroraWatch UK, INTERMAGNET BGS GIN).
+   - Official MET Norway (Yr.no) 2.5 km MEPS layered clouds in the Nordics + 4-Center Open-Meteo Super-Ensemble (`best_match + ECMWF IFS + UKMO + ICON`) + live airport METAR / SMHI / FMI 6h bias-corrected Optimal Interpolation (`+0..6h`, `<=55 km`).
 4. **Field-Ready Design**:
-   - Auto `°C / °F` by locale with manual toggle, zero-leak deep-red scotopic night-vision mode, Wake Lock alert monitor, offline SWR PWA cache, zero cookies/analytics, and 50 automated unit tests (including bilingual zh-TW/EN copy & chart-clarity lint gate).
+   - Auto `°C / °F` by locale with manual toggle, Driving / On-foot travel mode toggle, zero-leak deep-red scotopic night-vision mode, Wake Lock alert monitor, offline SWR PWA cache, zero cookies (lightweight cookieless aggregate pageview counting on production only), and automated unit, E2E, and visual QA tests.
 
 ## Supported Key Aurora Destinations (Direct Landing Pages)
 
 ### Tromsø, Norway (特羅姆瑟)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/tromso/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/tromso/ | https://ohwhatif.com/zh/aurora-tonight/tromso/
 - Coordinates: `69.6492, 18.9553` | Geomagnetic Latitude (IGRF-14): `67°N`
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Sep – early Apr (darkest Nov – Feb)
@@ -39,6 +42,7 @@
 
 ### Lofoten Islands, Norway (羅浮敦群島)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/lofoten/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/lofoten/ | https://ohwhatif.com/zh/aurora-tonight/lofoten/
 - Coordinates: `68.2342, 14.5683` | Geomagnetic Latitude (IGRF-14): `66°N`
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Sep – early Apr (polar night Dec – Jan)
@@ -49,6 +53,7 @@
 
 ### Alta, Norway (阿爾塔)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/alta/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/alta/ | https://ohwhatif.com/zh/aurora-tonight/alta/
 - Coordinates: `69.9689, 23.2716` | Geomagnetic Latitude (IGRF-14): `67°N`
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Sep – early Apr
@@ -59,6 +64,7 @@
 
 ### Abisko, Sweden (阿比斯庫)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/abisko/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/abisko/ | https://ohwhatif.com/zh/aurora-tonight/abisko/
 - Coordinates: `68.3495, 18.8312` | Geomagnetic Latitude (IGRF-14): `66°N`
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Sep – early Apr
@@ -69,6 +75,7 @@
 
 ### Rovaniemi, Finland (羅瓦涅米)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/rovaniemi/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/rovaniemi/ | https://ohwhatif.com/zh/aurora-tonight/rovaniemi/
 - Coordinates: `66.5039, 25.7294` | Geomagnetic Latitude (IGRF-14): `64°N`
 - Typical Activity Threshold: Kp ≥ 1.1
 - Best Season: Sep – early Apr
@@ -79,6 +86,7 @@
 
 ### Reykjavik, Iceland (雷克雅維克)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/reykjavik/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/reykjavik/ | https://ohwhatif.com/zh/aurora-tonight/reykjavik/
 - Coordinates: `64.1466, -21.9426` | Geomagnetic Latitude (IGRF-14): `64°N`
 - Typical Activity Threshold: Kp ≥ 0.9
 - Best Season: Sep – mid Apr
@@ -89,6 +97,7 @@
 
 ### Akureyri, Iceland (阿克雷里)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/akureyri/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/akureyri/ | https://ohwhatif.com/zh/aurora-tonight/akureyri/
 - Coordinates: `65.6885, -18.1262` | Geomagnetic Latitude (IGRF-14): `65°N`
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Sep – mid Apr
@@ -99,16 +108,18 @@
 
 ### Fairbanks, Alaska, USA (費爾班克斯)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/fairbanks/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/fairbanks/ | https://ohwhatif.com/zh/aurora-tonight/fairbanks/
 - Coordinates: `64.8378, -147.7164` | Geomagnetic Latitude (IGRF-14): `65°N`
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Late Aug – mid Apr
-- Weather & Airport METAR: Dual-Model Open-Meteo (best_match + ECMWF IFS) + live PAFA airport METAR + PAFA (7 km)
+- Weather & Airport METAR: Dual-Model Open-Meteo (best_match + ECMWF IFS) + live PAFA airport METAR + PAFB (5 km)
 - Field Note: Fairbanks sits directly beneath the auroral oval in an interior continental climate with frequent clear sub-zero nights. Murphy Dome, Cleary Summit, and Chena Hot Springs offer dark horizons — prepare for extreme cold (°F supported).
 - Road-Verified Corridors: North Cleary Summit (~34 km); East Chena Springs (~96 km); South Salcha (~55 km); West Murphy Dome (~34 km)
 - Official Road Authority: Alaska 511 Road Conditions (https://511.alaska.gov/)
 
 ### Yellowknife, Canada (黃刀鎮)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/yellowknife/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/yellowknife/ | https://ohwhatif.com/zh/aurora-tonight/yellowknife/
 - Coordinates: `62.454, -114.3718` | Geomagnetic Latitude (IGRF-14): `68°N`
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Mid Aug – mid Apr
@@ -119,6 +130,7 @@
 
 ### Queenstown, New Zealand (皇后鎮)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/queenstown/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/queenstown/ | https://ohwhatif.com/zh/aurora-tonight/queenstown/
 - Coordinates: `-45.0312, 168.6626` | Geomagnetic Latitude (IGRF-14): `52°S`
 - Typical Activity Threshold: Kp ≥ 6.2
 - Best Season: Mar – Oct (southern autumn/winter storms)
@@ -129,6 +141,7 @@
 
 ### Vík í Mýrdal, Iceland (冰島維克)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/vik/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/vik/ | https://ohwhatif.com/zh/aurora-tonight/vik/
 - Coordinates: `63.4186, -19.006` | Geomagnetic Latitude (IGRF-14): `63°N`
 - Typical Activity Threshold: Kp ≥ 1.4
 - Best Season: Sep – early Apr
@@ -139,6 +152,7 @@
 
 ### Levi, Finland (芬蘭萊維)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/levi/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/levi/ | https://ohwhatif.com/zh/aurora-tonight/levi/
 - Coordinates: `67.804, 24.808` | Geomagnetic Latitude (IGRF-14): `65°N`
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Sep – early Apr
@@ -149,6 +163,7 @@
 
 ### Saariselkä, Finland (薩利色爾卡)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/saariselka/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/saariselka/ | https://ohwhatif.com/zh/aurora-tonight/saariselka/
 - Coordinates: `68.4197, 27.4106` | Geomagnetic Latitude (IGRF-14): `65°N`
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Sep – early Apr
@@ -159,6 +174,7 @@
 
 ### Anchorage, USA (Alaska) (安克拉治)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/anchorage/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/anchorage/ | https://ohwhatif.com/zh/aurora-tonight/anchorage/
 - Coordinates: `61.2181, -149.9003` | Geomagnetic Latitude (IGRF-14): `61°N`
 - Typical Activity Threshold: Kp ≥ 2.4
 - Best Season: Sep – early Apr
@@ -169,6 +185,7 @@
 
 ### Banff, Canada (加拿大班夫)
 - Guide & Direct Launch: https://ohwhatif.com/nordic-aurora-radar/spots/banff/
+- Pre-Rendered 24h Hourly Table (EN / 繁中): https://ohwhatif.com/aurora-tonight/banff/ | https://ohwhatif.com/zh/aurora-tonight/banff/
 - Coordinates: `51.1784, -115.5708` | Geomagnetic Latitude (IGRF-14): `57°N`
 - Typical Activity Threshold: Kp ≥ 4.2
 - Best Season: Sep – Apr (best on Kp 4+ nights)

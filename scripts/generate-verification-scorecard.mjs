@@ -857,7 +857,82 @@ async function run() {
   fs.mkdirSync(VERIF_DIR, { recursive: true });
   fs.writeFileSync(LEDGER_PATH, JSON.stringify(ledger, null, 2) + '\n', 'utf8');
   fs.writeFileSync(LATEST_PATH, jsonStr + '\n', 'utf8');
-  console.log('Generated verification/latest.json:');
+
+  // Static SSR injection into verification/index.html so zero-JS crawlers & AI search read real live metrics instead of "Loading live scorecard…"
+  const VERIF_HTML_PATH = path.join(VERIF_DIR, 'index.html');
+  if (fs.existsSync(VERIF_HTML_PATH)) {
+    const escHtml = (s) => String(s ?? '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const ca = latest.cloudAudit || {};
+    const ga = latest.geomagAudit || {};
+    const dateStr = nowIso.replace('T', ' ').slice(0, 16) + ' UTC';
+    const engTag = latest.engineVersion ? ` · ${latest.engineVersion}` : '';
+    const warmTag = (ca.samples || 0) < 30 ? ` · Warming up (${ca.samples || 0} samples)` : '';
+    const statusTxt = `LIVE${engTag} · 6h Audit Active${warmTag}`;
+    const diffPts = (Number.isFinite(ca.rawTotalMaePct) && Number.isFinite(ca.layeredMaePct))
+      ? +(ca.rawTotalMaePct - ca.layeredMaePct).toFixed(1)
+      : null;
+    const layeredMaeTxt = Number.isFinite(ca.layeredMaePct) ? `${ca.layeredMaePct}%` : '--';
+    const baseTxt = Number.isFinite(ca.rawTotalMaePct)
+      ? (diffPts !== null && diffPts > 0
+          ? `${diffPts} pts less error than raw total (${ca.rawTotalMaePct}%)`
+          : `vs raw total ${ca.rawTotalMaePct}%`)
+      : 'Raw baseline accumulating';
+    const fcTxt = Number.isFinite(ca.falseClearRatePct) ? ` · False-clear ${ca.falseClearRatePct}%` : '';
+    const cloudBaseTxt = `${baseTxt}${fcTxt}`;
+    const stationsTxt = `${ca.samples ?? 0} checks (${ca.airportsCheckedNow ?? '--'} live)`;
+    const v79Tag = Number.isFinite(ca.v79ProspectiveSamples)
+      ? ` · v79/v80: ${ca.v79ProspectiveSamples} graded / ${ca.v79PendingSamples ?? 0} locked`
+      : '';
+    const prospTxt = `Prospective +1/+3/+6/+12h: ${ca.prospectiveSamples ?? 0} graded · ${ca.pendingProspective ?? 0} locked${v79Tag}`;
+    const hpBinsTxt = Number.isFinite(ga.gfzHp30Bins30d) ? `${ga.gfzHp30Bins30d.toLocaleString('en-US')}` : '--';
+    const hpEvTxt = `Active (≥4): ${ga.activeEvents30d ?? 0} · Storm (≥5): ${ga.stormEvents30d ?? 0}`;
+    let l1AucTxt = 'Accumulating';
+    let l1NoteTxt = `${ga.l1MatchedBins ?? 0} bins matched · unlocks at ≥5 active Hp30 events`;
+    if (!ga.smallSampleGuard && Number.isFinite(ga.l1RocAuc)) {
+      const heroAuc = Number.isFinite(ga.l1V79ScoreRocAuc)
+        ? ga.l1V79ScoreRocAuc
+        : (Number.isFinite(ga.l1Precond120RocAuc) ? ga.l1Precond120RocAuc : ga.l1RocAuc);
+      l1AucTxt = `${heroAuc}`;
+      const preParts = [`Inst ${ga.l1RocAuc}`];
+      if (Number.isFinite(ga.l1Precond120RocAuc)) preParts.push(`120m ${ga.l1Precond120RocAuc}`);
+      if (Number.isFinite(ga.l1Precond360RocAuc)) preParts.push(`6h ${ga.l1Precond360RocAuc}`);
+      l1NoteTxt = `${ga.l1MatchedBins ?? 0} bins (${ga.l1ActiveEvents ?? 0} active) · ${preParts.join(' → ')}`;
+    }
+    const discTxt = [latest.disclaimerEn, latest.disclaimerZh].filter(Boolean).join(' / ');
+
+    let vHtml = fs.readFileSync(VERIF_HTML_PATH, 'utf8');
+    const replaceById = (html, id, tag, val, clsOpt = null) => html.replace(
+      new RegExp(`(<${tag}\\s+id="${id}"[^>]*>)([\\s\\S]*?)(<\\/${tag}>)`),
+      (_, open, _inner, close) => {
+        const nextOpen = clsOpt ? open.replace(/class="[^"]*"/, `class="${clsOpt}"`) : open;
+        return `${nextOpen}${escHtml(val)}${close}`;
+      }
+    );
+    vHtml = replaceById(vHtml, 'vStatusPill', 'span', statusTxt, 'v-pill ok');
+    vHtml = replaceById(vHtml, 'vUpdatedAt', 'span', `Updated: ${dateStr}`);
+    vHtml = replaceById(vHtml, 'vLayeredMae', 'strong', layeredMaeTxt);
+    vHtml = replaceById(vHtml, 'vCloudBase', 'small', cloudBaseTxt);
+    vHtml = replaceById(vHtml, 'vStations', 'strong', stationsTxt);
+    vHtml = replaceById(vHtml, 'vProspCount', 'small', prospTxt);
+    vHtml = replaceById(vHtml, 'vHp30Bins', 'strong', hpBinsTxt);
+    vHtml = replaceById(vHtml, 'vHp30Events', 'small', hpEvTxt);
+    vHtml = replaceById(vHtml, 'vL1Auc', 'strong', l1AucTxt);
+    vHtml = replaceById(vHtml, 'vL1Note', 'small', l1NoteTxt);
+    vHtml = replaceById(vHtml, 'vDisclaimer', 'p', discTxt);
+    fs.writeFileSync(VERIF_HTML_PATH, vHtml, 'utf8');
+  }
+
+  // Keep sitemap.xml <lastmod> synchronized with today's UTC date
+  const SITEMAP_PATH = path.join(ROOT, 'sitemap.xml');
+  if (fs.existsSync(SITEMAP_PATH)) {
+    const todayUtc = nowIso.slice(0, 10);
+    const prevXml = fs.readFileSync(SITEMAP_PATH, 'utf8');
+    const nextXml = prevXml.replace(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g, `<lastmod>${todayUtc}</lastmod>`);
+    if (nextXml !== prevXml) fs.writeFileSync(SITEMAP_PATH, nextXml, 'utf8');
+  }
+
+  console.log('Generated verification/latest.json + static SSR verification/index.html + sitemap.xml:');
   console.log(jsonStr);
 }
 

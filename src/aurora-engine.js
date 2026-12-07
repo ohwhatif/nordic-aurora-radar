@@ -5138,7 +5138,7 @@ export function isAuroraWorthViewing({ sc, scNext = null, bal = null, goesSub = 
 export function synthesizeTonightAction({
   lat = 69.97, lon = 23.27, sc, scNext = null, bal = null, goesSub = null, fmiMag = null,
   substormPhase = null, bestDark = null, dirResults = null, nights3 = null, darkWin = null,
-  kp = null, mlt = null, effMoonPct = 0, compassOpts = null, nowHour = null, lang
+  kp = null, mlt = null, effMoonPct = 0, compassOpts = null, nowHour = null, travelMode = 'car', lang
 } = {}) {
   const en = isEn(lang);
   const base = evaluateVerdict({ lat, lon, bestDark, kp, mlt, effMoonPct, scoreObj: sc, lang });
@@ -5241,7 +5241,10 @@ export function synthesizeTonightAction({
   }
 
   // 3. DRIVE (overcast locally, aurora actually active/incoming, AND 360° Radar finds a safe clear corridor)
-  const comp = Array.isArray(dirResults) && dirResults.length >= 2 ? summarizeCompass(dirResults, lang, compassOpts) : null;
+  const isFootMode = travelMode === 'foot';
+  const comp = Array.isArray(dirResults) && dirResults.length >= 2
+    ? summarizeCompass(dirResults, lang, isFootMode ? { ...(compassOpts || {}), travelMode: 'car' } : compassOpts)
+    : null;
   if (sc.skyScore < 45 && auroraWorthDriving && comp && comp.good && comp.bestKey && comp.bestKey !== 'here') {
     const dest = dirResults.find(d => d && d.key === comp.bestKey);
     const roadKm = (dest && Number.isFinite(dest.roadKm)) ? dest.roadKm : ((dest && Number.isFinite(dest.distKm)) ? dest.distKm : null);
@@ -5253,6 +5256,22 @@ export function synthesizeTonightAction({
     const dirName = en ? tDirLabel(dest?.label || comp.bestKey, 'en') : (dest?.label || comp.bestKey);
     const diffVsNow = Math.max(1, comp.bestClear - Math.round(sc.skyScore));
     const roadlessRegion = getRoadlessRegion(lat, lon);
+    if (isFootMode && !roadlessRegion) {
+      const kmTxtZh = roadKm !== null ? `約 ${roadKm} km 外` : '較遠處';
+      const kmTxtEn = roadKm !== null ? `~${roadKm} km away` : 'outside walking distance';
+      const clearLaterZh = (bestDark && bestDark.clear >= 55 && bestDark.time)
+        ? `預計 ${bestDark.time} 原地有望轉晴（${bestDark.clear}%），無車建議先在原地等雲縫或洽當地追光團。`
+        : `周邊晴空在「${dirName}」（${kmTxtZh}，晴空率 ${comp.bestClear}%）；無車建議就近避開路燈留意雲縫，或洽當地追光團。`;
+      const clearLaterEn = (bestDark && bestDark.clear >= 55 && bestDark.time)
+        ? `Local skies may clear around ${bestDark.time} (${bestDark.clear}% clear). On foot, stay local for cloud gaps or consider a local guided tour.`
+        : `Clearer skies sit around ${dirName} (${kmTxtEn}, ${comp.bestClear}% clear). On foot, stay local away from streetlights for cloud gaps or join a local tour.`;
+      return {
+        ...base,
+        title: en ? 'Aurora active above: stay local or join a tour' : '高空極光活躍，無車建議原地守雲縫或跟團',
+        lead: en ? clearLaterEn : clearLaterZh,
+        actionType: 'wait', auroraWorthDriving, ctaView: 'dir', ctaLabel: `${term(TERMS.nav.findClear, en)} →`
+      };
+    }
     const roadlessCopy = {
       svalbard: {
         zh: `「${dirName}」${distTag}晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），斯瓦巴無跨鎮公路且鎮外有北極熊警戒區，請留鎮內或由持槍嚮導陪同。`,
@@ -5287,7 +5306,7 @@ export function synthesizeTonightAction({
     };
   }
 
-  // 3b. Active aurora above, but local sky clears by driving ETA OR only clear route has gale/blizzard hazard
+  // 3b. Active aurora above, but local sky clears by driving ETA, only clear route has gale/blizzard hazard, OR all nearby routes are overcast
   if (sc.skyScore < 45 && auroraWorthDriving && comp?.localClearingSoon) {
     return {
       ...base,
@@ -5305,6 +5324,16 @@ export function synthesizeTonightAction({
       lead: en
         ? 'Clearer skies nearby have hazardous wind or blowing snow. Check road closures or watch local cloud gaps.'
         : '周邊雖有晴空空檔，但強風／吹雪行車風險高，請先查封路或留原地留意雲縫。',
+      actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: ''
+    };
+  }
+  if (sc.skyScore < 35 && auroraWorthDriving && comp && !comp.good && !comp.daylightArrivalOnly && Number.isFinite(comp.bestClear) && comp.bestClear < 50) {
+    return {
+      ...base,
+      title: en ? 'Aurora active above, but nearby areas are also overcast' : '高空極光活躍，但周邊同樣多雲',
+      lead: en
+        ? `Both here and nearby routes are mostly cloudy (best ~${comp.bestClear}% clear). Watch local cloud gaps or check back later instead of driving.`
+        : `目前原地與周邊陸路皆雲厚（最晴方向僅約 ${comp.bestClear}%），暫不建議盲目開車，可留意頭頂雲縫或稍後再看。`,
       actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: ''
     };
   }
@@ -5361,17 +5390,17 @@ export function synthesizeTonightAction({
         lead: en
           ? 'Magnetotail energy is loading; substorm bursts often erupt within 30 to 45 min under clear skies.'
           : '磁尾能量累積中，這類蓄能常在 30–45 分鐘內觸發突然爆發，天空條件不錯值得再等等。',
-        actionType: 'wait', auroraWorthDriving: true, ctaView: null, ctaLabel: ''
+        actionType: 'wait', stayAdvisor: 'loading', auroraWorthDriving: true, ctaView: null, ctaLabel: ''
       };
     }
-    if (substormPhase.phase === 'recovery' && sc.total < 35 && !freshSouthWave) {
+    if (substormPhase.phase === 'recovery' && sc.total < 40 && !freshSouthWave) {
       return {
         ...base,
         title: en ? 'This burst is fading: good time to warm up or rest' : '這波爆發已進尾聲，可先回暖或休息',
         lead: en
           ? 'Substorm activity is tapering off with no fresh southward surge upstream. Warm up and let alerts watch for the next wave.'
           : '地磁擾動正在衰退，且上游暫無新一波南向太陽風；建議先回車內保暖或開啟提醒休息。',
-        actionType: sc.total >= 18 ? 'wait' : 'sleep', auroraWorthDriving, ctaView: null, ctaLabel: ''
+        actionType: sc.total >= 18 ? 'wait' : 'sleep', stayAdvisor: 'recovery', auroraWorthDriving, ctaView: null, ctaLabel: ''
       };
     }
   }
@@ -5596,6 +5625,19 @@ export function summarizeCompass(dirResults, lang, opts = null) {
   const qualifiesBase = (diff >= 25 && best.avg3h <= 50) || (best.avg3h <= 30 && diff >= 15);
   const qualifiesEta = etaClearCheck(best, bestClear);
   if (qualifiesBase && qualifiesEta && !isCorridorHazard(best)) {
+    if (opts?.travelMode === 'foot') {
+      const roadKm = Number.isFinite(best.roadKm) ? best.roadKm : (Number.isFinite(best.distKm) ? best.distKm : null);
+      const kmZh = roadKm !== null ? `約 ${roadKm} km 外` : '較遠處';
+      const kmEn = roadKm !== null ? `~${roadKm} km away` : 'outside walking distance';
+      const footTxt = en
+        ? `Clearer skies sit toward "${tDirLabel(best.label, 'en')}" (${kmEn}, ${bestClear}% clear). In On-foot mode, stay local away from streetlights for cloud gaps or join a guided tour.`
+        : `較晴空位在「${best.label}」（${kmZh}，晴空率 ${bestClear}%）；目前為無車步行模式，建議就近避開路燈守雲縫或洽當地追光團。`;
+      return {
+        bestKey: null, bestClear, hereClear, diff, good: false, footMode: true,
+        glareEscapeKey: null, glareEscapeActive: false, glareByKey,
+        text: footTxt
+      };
+    }
     const bestGlare = glareByKey[best.key];
     const glareWarn = bestGlare && (bestGlare.status === 'blocking' || bestGlare.status === 'blocking-far' || bestGlare.status === 'other-city')
       ? (en ? ` Note: ${bestGlare.tagText.replace(/^⚠\s*/, '')}.` : `（留意：${bestGlare.tagText.replace(/^⚠\s*/, '')}）`)

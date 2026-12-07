@@ -4794,6 +4794,75 @@ test('84. v81 Midnight Stay-or-Sleep Advisor & Field Stability Contracts', () =>
   assert.ok(!secondWaveEn.title.includes('fading'), `Fresh southward nextBz=-7.5 must NOT say burst is fading, got: ${secondWaveEn.title}`);
 });
 
+test('85. v82 Demand-Weighted Human-Utility Fixes (Fair-Tier Urban Glare, All-Overcast Honesty, On-Foot Mode) & SEO/GEO Closed Loop', async () => {
+  const { buildHeroViewModel } = await import('../src/copy-formatters.js');
+
+  // (a) Fair-tier (18-39) urban glare warning + stayAdvisor preservation in buildHeroViewModel
+  const fairUrbanSc = { total: 28, skyScore: 80, auroraScore: 34, darkScore: 100, isTooBright: false, outOfZone: null, effKp: 2.3 };
+  const urbanGlare = { level: 'strong', cityName: 'Reykjavík', escapeDir: 'north', escapeDirShort: '北', stormPierces: false };
+  const vmGlareZh = buildHeroViewModel({
+    pos: { lat: 64.15, lon: -21.94 }, sc: fairUrbanSc, kp: 2.3, mltNow: 23,
+    act: { actionType: 'wait', title: '天空偏晴' }, urbanGlare, en: false
+  });
+  const vmGlareEn = buildHeroViewModel({
+    pos: { lat: 64.15, lon: -21.94 }, sc: fairUrbanSc, kp: 2.3, mltNow: 23,
+    act: { actionType: 'wait', title: 'Clear skies' }, urbanGlare, en: true
+  });
+  assert.ok(vmGlareZh.heroCue.includes('光害') || vmGlareZh.heroCue.includes('路燈'), `Fair-tier urban glare ZH must warn about city lights, got: ${vmGlareZh.heroCue}`);
+  assert.ok(vmGlareEn.heroCue.includes('city lights') && !vmGlareEn.heroCue.includes('—'), `Fair-tier urban glare EN must warn about city lights with zero em-dash, got: ${vmGlareEn.heroCue}`);
+
+  const vmStayEn = buildHeroViewModel({
+    pos: { lat: 69.65, lon: 18.96 }, sc: fairUrbanSc, kp: 2.3, mltNow: 23,
+    act: { actionType: 'wait', stayAdvisor: 'loading', title: 'Geomagnetic energy building: worth staying 30 to 45 min' },
+    urbanGlare, en: true
+  });
+  assert.ok(vmStayEn.heroCue.includes('30 to 45 min') && vmStayEn.heroCue.includes('city lights'),
+    `buildHeroViewModel must preserve stayAdvisor in heroCue, got: ${vmStayEn.heroCue}`);
+
+  // (b) All-overcast active storm -> honest Hero copy instead of dead-end "Find clear skies"
+  const allOvcAct = api.synthesizeTonightAction({
+    lat: 55.95, lon: -3.19,
+    sc: { total: 8, skyScore: 15, auroraScore: 70, darkScore: 100, isTooBright: false, outOfZone: null },
+    dirResults: [
+      { key: 'here', label: '📍 目前位置', avg3h: 85, isOcean: false, unavailable: false },
+      { key: 'N', label: '往北', avg3h: 82, isOcean: false, unavailable: false, roadKm: 60, maxWind3h: 5, maxPrecip3h: 0, temp: 2 }
+    ],
+    lang: 'zh'
+  });
+  assert.ok(allOvcAct.title.includes('周邊同樣多雲') && !allOvcAct.lead.includes('找晴空'),
+    `All-overcast active storm must give honest Hero advice instead of dead-end CTA, got: ${allOvcAct.title} | ${allOvcAct.lead}`);
+
+  // (c) On-foot travelMode suppresses 60 km driving prompts in both synthesizeTonightAction and summarizeCompass
+  const footDirs = [
+    { key: 'here', label: '📍 目前位置', avg3h: 88, isOcean: false, unavailable: false },
+    { key: 'E', label: '往東 Skibotn', avg3h: 12, isOcean: false, unavailable: false, roadKm: 115, maxWind3h: 4, maxPrecip3h: 0, temp: -4 }
+  ];
+  const footAct = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96,
+    sc: { total: 10, skyScore: 12, auroraScore: 72, darkScore: 100, isTooBright: false, outOfZone: null },
+    dirResults: footDirs, travelMode: 'foot', lang: 'en'
+  });
+  assert.equal(footAct.actionType, 'wait', 'On-foot mode must not issue a drive actionType');
+  assert.ok(footAct.lead.includes('On foot') && !footAct.title.includes('drive'), `Unexpected foot-mode Hero copy: ${footAct.title} | ${footAct.lead}`);
+  const footComp = api.summarizeCompass(footDirs, 'zh', { travelMode: 'foot' });
+  assert.equal(footComp.good, false);
+  assert.ok(footComp.footMode && footComp.text.includes('無車步行'), `Unexpected foot-mode compass summary: ${footComp.text}`);
+
+  // (d) SEO/GEO static SSR & ohwhatif.com closed loop + IndexNow workflow integrity
+  const verifHtml = fs.readFileSync(path.join(ROOT, 'verification/index.html'), 'utf8');
+  assert.ok(!verifHtml.includes('Loading live scorecard'), 'verification/index.html must contain static SSR numbers instead of Loading placeholder');
+  const tromsoHtml = fs.readFileSync(path.join(ROOT, 'spots/tromso/index.html'), 'utf8');
+  assert.ok(!tromsoHtml.includes('Loading live sky'), 'spots/tromso/index.html must not contain Loading live sky placeholder');
+  assert.ok(tromsoHtml.includes('https://ohwhatif.com/aurora-tonight/tromso/'), 'Spot page must link to EN ohwhatif.com 24h hourly table');
+  assert.ok(tromsoHtml.includes('https://ohwhatif.com/zh/aurora-tonight/tromso/'), 'Spot page must link to ZH ohwhatif.com 24h hourly table');
+  assert.ok(tromsoHtml.includes('https://ohwhatif.com/aurora-guide/') && tromsoHtml.includes('https://ohwhatif.com/zh/aurora-guide/'), 'Spot page must link to EN & ZH 2026 forecast guides');
+  const sitemapXml = fs.readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8');
+  assert.ok(!sitemapXml.includes('<lastmod>2026-11-26</lastmod>'), 'sitemap.xml lastmod must be dynamically updated beyond 2026-11-26');
+  const wfYml = fs.readFileSync(path.join(ROOT, '.github/workflows/daily-verification.yml'), 'utf8');
+  assert.ok(wfYml.includes('https://api.indexnow.org/indexnow') && wfYml.includes('4f9b2c8e1a6d4370b5c9e2f8a1d3076e'), 'daily-verification.yml must include IndexNow notification');
+});
+
+
 
 
 

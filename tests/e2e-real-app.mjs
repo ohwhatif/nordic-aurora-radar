@@ -1528,7 +1528,11 @@ try {
         if (!m) throw new Error(`E2E harness batch ${b} did not emit __E2E_ALL__ (domLen=${dom.length}, tail=${dom.slice(-240)})`);
         const decoded = m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"');
         const parsed = JSON.parse(decoded);
-        Object.assign(results, parsed.results || parsed);
+        const resObj = parsed.results || parsed;
+        if (Object.keys(resObj).length < BATCHES[b].length && budget < 32000) {
+          throw new Error(`Incomplete batch ${b}: got ${Object.keys(resObj).length}/${BATCHES[b].length}`);
+        }
+        Object.assign(results, resObj);
         if (parsed.errors?.length) allErrors.push(...parsed.errors);
         return;
       } catch (err) {

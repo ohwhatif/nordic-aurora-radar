@@ -60,7 +60,7 @@
     }
     .spot-chip:hover { border-color: var(--green-border); color: var(--text); }
   </style>
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"Anchorage Aurora Forecast Tonight｜安克拉治北極光即時預報","url":"https://ohwhatif.com/nordic-aurora-radar/spots/anchorage/","inLanguage":["en","zh-Hant"],"dateModified":"2026-11-26","isPartOf":{"@type":"WebApplication","name":"Nordic Aurora Radar","url":"https://ohwhatif.com/nordic-aurora-radar/"},"about":{"@type":"Place","name":"Anchorage, USA (Alaska)","geo":{"@type":"GeoCoordinates","latitude":61.2181,"longitude":-149.9003}}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What Kp index is needed to see aurora in Anchorage?","acceptedAnswer":{"@type":"Answer","text":"Anchorage sits at 61°N geomagnetic latitude (IGRF-14 Apex-110). Typical viewing threshold is Kp ≥ 2.4, combined with dark sky and clear local cloud cover."}},{"@type":"Question","name":"How do I check live clouds and aurora in Anchorage tonight?","acceptedAnswer":{"@type":"Answer","text":"Nordic Aurora Radar combines Open-Meteo ECMWF + GFS layered clouds · METAR PANC airport obs and live PANC weather station ceilometer readings with 14 NOAA SWPC live solar wind feeds into a single 0–99 hourly viewing score and an ETA arrival-time 360° clear-sky driving radar."}},{"@type":"Question","name":"安克拉治北極光需要 Kp 幾才看得到？如果雲厚要開車去哪裡？","acceptedAnswer":{"@type":"Answer","text":"安克拉治地磁緯度為 61°N，一般需 Kp ≥ 2.4 並搭配暗空與晴空。安克拉治需中等地磁活動（Kp 3–4+）時北向低空清晰可見，建議沿 Glenn Hwy 往北開 35–60 分鐘至 Eklutna 或 Palmer 避開市區光害。"}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"Anchorage Aurora Forecast Tonight｜安克拉治北極光即時預報","url":"https://ohwhatif.com/nordic-aurora-radar/spots/anchorage/","inLanguage":["en","zh-Hant"],"dateModified":"2026-12-07","isPartOf":{"@type":"WebApplication","name":"Nordic Aurora Radar","url":"https://ohwhatif.com/nordic-aurora-radar/"},"about":{"@type":"Place","name":"Anchorage, USA (Alaska)","geo":{"@type":"GeoCoordinates","latitude":61.2181,"longitude":-149.9003}}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What Kp index is needed to see aurora in Anchorage?","acceptedAnswer":{"@type":"Answer","text":"Anchorage sits at 61°N geomagnetic latitude (IGRF-14 Apex-110). Typical viewing threshold is Kp ≥ 2.4, combined with dark sky and clear local cloud cover."}},{"@type":"Question","name":"How do I check live clouds and aurora in Anchorage tonight?","acceptedAnswer":{"@type":"Answer","text":"Nordic Aurora Radar combines Open-Meteo ECMWF + GFS layered clouds · METAR PANC airport obs and live PANC weather station ceilometer readings with 14 NOAA SWPC live solar wind feeds into a single 0–99 hourly viewing score and an ETA arrival-time 360° clear-sky driving radar."}},{"@type":"Question","name":"安克拉治北極光需要 Kp 幾才看得到？如果雲厚要開車去哪裡？","acceptedAnswer":{"@type":"Answer","text":"安克拉治地磁緯度為 61°N，一般需 Kp ≥ 2.4 並搭配暗空與晴空。安克拉治需中等地磁活動（Kp 3–4+）時北向低空清晰可見，建議沿 Glenn Hwy 往北開 35–60 分鐘至 Eklutna 或 Palmer 避開市區光害。"}}]}]}</script>
 </head>
 <body>
   <div class="spot-wrap">
@@ -74,7 +74,7 @@
       <div id="spotLiveBox" class="spot-live" data-lat="61.2181" data-lon="-149.9003" aria-live="polite">
         <div>
           <div class="spot-live-lbl">Live Now｜即時觀測</div>
-          <div id="spotLiveScore" class="spot-live-score">Loading live sky &amp; Kp…</div>
+          <div id="spotLiveScore" class="spot-live-score">Geomagnetic 61°N · Typical threshold Kp ≥ 2.4（Kp ≥ 2.4）</div>
         </div>
         <div id="spotLiveMeta" class="spot-live-meta">NOAA SWPC · Open-Meteo</div>
       </div>
@@ -82,6 +82,12 @@
       <div class="spot-cta-row">
         <a class="spot-cta primary" href="../../?lat=61.2181&lon=-149.9003&name=USA%20%C2%B7%20Anchorage&lang=en">Open Live Anchorage Radar (EN) →</a>
         <a class="spot-cta secondary" href="../../?lat=61.2181&lon=-149.9003&name=%E7%BE%8E%E5%9C%8B%20%C2%B7%20Anchorage&lang=zh">開啟即時安克拉治雷達（繁體中文）→</a>
+      </div>
+      <div class="spot-chips" aria-label="24-hour pre-rendered hourly tables and 2026 aurora guides">
+        <a class="spot-chip" href="https://ohwhatif.com/aurora-tonight/anchorage/">24h Hourly Table (EN) ↗</a>
+        <a class="spot-chip" href="https://ohwhatif.com/zh/aurora-tonight/anchorage/">24 小時逐時靜態表（繁中）↗</a>
+        <a class="spot-chip" href="https://ohwhatif.com/aurora-guide/">2026 Aurora Guide (EN) ↗</a>
+        <a class="spot-chip" href="https://ohwhatif.com/zh/aurora-guide/">2026 極光預報攻略（繁中）↗</a>
       </div>
     </section>
 
@@ -144,6 +150,8 @@
       <p style="margin:12px 0 0;font-size:0.76rem;color:var(--muted);">
         Free, open-source, no ads &amp; cookieless · Supports °C / °F &amp; scotopic red-light night-vision mode ·
         <a href="../../verification/" style="color:var(--green);">Live 30-Day Instrument Verification｜每日實測驗證 ↗</a> ·
+        <a href="https://ohwhatif.com/aurora-tonight/" style="color:var(--text-soft);">Global 24h Hourly Index (EN) ↗</a> ·
+        <a href="https://ohwhatif.com/zh/aurora-tonight/" style="color:var(--text-soft);">全球 24 小時逐時總覽（繁中）↗</a> ·
         <a href="mailto:hello@ohwhatif.com?subject=%5BAurora%20Radar%5D%20Anchorage%20feedback" style="color:var(--text-soft);">Email Feedback｜免登入回報 ↗</a> ·
         <a href="https://ohwhatif.com/" style="color:var(--text-soft);">More free tools · OhWhatIf ↗</a>
       </p>

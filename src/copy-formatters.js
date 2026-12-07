@@ -489,6 +489,7 @@ export function buildHeroViewModel({
   const stripEmDash = (s) => (en ? String(s || '').replace(/\s*—\s*/g, ' · ') : String(s || ''));
   let heroCue = stripEmDash(act.title || '');
   let heroSub = '';
+  const inStrongGlare = Boolean(urbanGlare?.level === 'strong' && !urbanGlare.stormPierces);
   if (act.actionType === 'drive') {
     heroCue = stripEmDash(act.title || '');
     heroSub = stripEmDash(act.lead || '');
@@ -496,7 +497,6 @@ export function buildHeroViewModel({
     heroCue = stripEmDash(act.lead || act.title || '');
   } else if (act.actionType === 'go') {
     const { lookSouth, isOverhead, dirZh, dirEn } = resolveViewDir();
-    const inStrongGlare = Boolean(urbanGlare?.level === 'strong' && !urbanGlare.stormPierces);
     const dirCueZh = total >= 65
       ? (isOverhead && !inStrongGlare
           ? (lookSouth ? '現在適合出門，朝頭頂與南方觀察' : '現在適合出門，朝頭頂與北方觀察')
@@ -518,11 +518,22 @@ export function buildHeroViewModel({
     heroCue = en ? dirCueEn : dirCueZh;
   } else if (act.actionType === 'wait' && total >= 18 && total < 40) {
     const { isOverhead, dirZh, dirEn } = resolveViewDir();
-    heroCue = skyScore >= 55
-      ? (en
-          ? `Clear sky with quiet activity · check ${dirEn}${isOverhead ? '' : ' low on horizon'}`
-          : `晴空良好但地磁偏弱，朝${dirZh}${isOverhead ? '' : '低空'}留意`)
-      : stripEmDash(act.title || '');
+    if (act.stayAdvisor) {
+      const baseStay = stripEmDash(act.title || '');
+      heroCue = (inStrongGlare && act.stayAdvisor === 'loading')
+        ? (en ? `${baseStay} · step away from city lights` : `${baseStay} · 避開市區光害`)
+        : baseStay;
+    } else if (skyScore >= 55) {
+      heroCue = inStrongGlare
+        ? (en
+            ? `Clear sky with quiet activity · step away from city lights, check ${dirEn}${isOverhead ? '' : ' low on horizon'}`
+            : `晴空但市區光害會吃掉微光 · 避開路燈朝${dirZh}${isOverhead ? '' : '低空'}留意`)
+        : (en
+            ? `Clear sky with quiet activity · check ${dirEn}${isOverhead ? '' : ' low on horizon'}`
+            : `晴空良好但地磁偏弱，朝${dirZh}${isOverhead ? '' : '低空'}留意`);
+    } else {
+      heroCue = stripEmDash(act.title || '');
+    }
   } else if (act.actionType === 'wait' && total < 18 && skyScore < 45) {
     const upcoming = (activeHrs || []).slice(1, 24).filter(h => !Number.isFinite(h?.dtMs) || h.dtMs > refNowMs + 15 * 60000);
     const firstGood = upcoming.find(h => h && !h.isDay && h.score >= 40)

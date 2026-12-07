@@ -19,7 +19,8 @@ export const STORAGE_KEYS = {
   LEGACY_CACHE: 'aurora_cache_v4',
   ENLIL: 'aurora_enlil_v1',
   WATCHLIST: 'aurora_trip_v1',
-  ALERT_PREFS: 'aurora_alert_v1'
+  ALERT_PREFS: 'aurora_alert_v1',
+  TRAVEL_MODE: 'aurora_travel_mode_v1'
 };
 
 export const SWR_MAX_LOCATIONS = 5;
@@ -364,4 +365,14 @@ export function toggleWatchlistCity(list, pos, storeOpt) {
   saveWatchlist(cur, storeOpt);
   return { list: cur, pinned: true, full: false };
 }
+
+/** Load user mobility preference ('car' | 'foot', defaults to 'car') */
+export function loadTravelMode(storeOpt) {
+  return safeGet(STORAGE_KEYS.TRAVEL_MODE, storeOpt) === 'foot' ? 'foot' : 'car';
+}
+
+export function saveTravelMode(mode, storeOpt) {
+  return safeSet(STORAGE_KEYS.TRAVEL_MODE, mode === 'foot' ? 'foot' : 'car', storeOpt);
+}
+
 

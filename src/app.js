@@ -14,7 +14,8 @@ import {
   loadAlertPrefs, saveAlertPrefs,
   readCachedEnlil, writeCachedEnlil, writeSwrCacheEntry,
   findMatchingOfflineCache, buildSwrPayload, hydrateOfflineState,
-  loadWatchlist, saveWatchlist, isCityInWatchlist, toggleWatchlistCity
+  loadWatchlist, saveWatchlist, isCityInWatchlist, toggleWatchlistCity,
+  loadTravelMode, saveTravelMode
 } from './storage.js';
 import { buildShareCardPayload, exportShareCardPng } from './share-card.js';
 import { trackPageview, trackEvent, normalizeCitySlug } from './analytics.js';
@@ -81,6 +82,7 @@ const state = {
   standbyOpen: false,
   standbyShiftIdx: 0,
   alertPrefs: { sensitivity: 'standard', muted: false, dim: false },
+  travelMode: 'car',
   lastHeroVm: null,
   wakeLockFailed: false,
   activeAlert: null,
@@ -296,9 +298,20 @@ function toggleRedMode() {
     : (isEn() ? 'Red night vision OFF' : '已關閉紅光夜視'), 'info');
 }
 
+function syncTravelModeUI() {
+  const btn = $('travelModeBtn');
+  if (!btn) return;
+  const en = isEn();
+  const isFoot = state.travelMode === 'foot';
+  btn.textContent = isFoot ? (en ? 'On foot' : '無車步行') : (en ? 'Driving' : '自駕');
+  btn.setAttribute('aria-pressed', isFoot ? 'true' : 'false');
+  btn.title = en ? 'Switch between Driving and On-foot suggestions' : '切換自駕／無車步行建議';
+}
+
 function applyStaticI18n() {
   state.tempUnit = detectTempUnit();
   syncTempUnitBtn();
+  syncTravelModeUI();
   applyStaticI18nDom({
     $, en: isEn(), currentPos: state.pos, currentCamKey: state.camKey,
     hasLiveState: Boolean(state.renderState),
@@ -677,8 +690,10 @@ function loadSavedPrefs() {
   setLang(detectDefaultLang());
   state.redModeEnabled = loadRedMode();
   state.alertPrefs = loadAlertPrefs();
+  state.travelMode = loadTravelMode();
   state.watchlist = loadWatchlist();
   applyRedModeUI();
+  syncTravelModeUI();
   const urlPos = parseUrlLocation(location.search);
   state.urlHasExplicitPos = Boolean(urlPos);
   if (urlPos) {
@@ -2168,7 +2183,8 @@ function renderFromState(st) {
     outOfZone: Boolean(sc.outOfZone),
     auroraScore: sc.auroraScore,
     effMoonPct: moon.effMoonPct,
-    prevBestKey
+    prevBestKey,
+    travelMode: state.travelMode
   };
   st.compassOpts = compassOpts;
 
@@ -2212,7 +2228,8 @@ function renderFromState(st) {
     lat: pos.lat, lon: pos.lon, sc, scNext, bal: safeBal, goesSub, fmiMag, substormPhase,
     bestDark, dirResults, nights3: localizedNights3, darkWin,
     kp, mlt: mltNow ?? null, effMoonPct: moon.effMoonPct, compassOpts,
-    nowHour: Array.isArray(hereHrs) && hereHrs.length ? hereHrs[0] : null
+    nowHour: Array.isArray(hereHrs) && hereHrs.length ? hereHrs[0] : null,
+    travelMode: state.travelMode
   });
   const heroVm = buildHeroViewModel({
     pos, sc, kp, mltNow, darkWin, act, activeHrs, localizedNights3, refNowMs: refNow.getTime(), urbanGlare, en
@@ -3882,6 +3899,19 @@ function bindEvents() {
     state.swExpanded = !state.swExpanded;
     syncSwToggleUI();
     haptic(6);
+  });
+  $('travelModeBtn')?.addEventListener('click', () => {
+    state.travelMode = state.travelMode === 'foot' ? 'car' : 'foot';
+    saveTravelMode(state.travelMode);
+    syncTravelModeUI();
+    if (state.renderState) renderFromState(state.renderState);
+    haptic(6);
+    toast(
+      state.travelMode === 'foot'
+        ? (isEn() ? 'On-foot mode: local sky & tour suggestions' : '已切換無車步行模式：優先原地雲縫與當地跟團建議')
+        : (isEn() ? 'Driving mode: 360° road corridors enabled' : '已切換自駕模式：啟用 360° 公路找晴空建議'),
+      'info'
+    );
   });
 
   $('hrPrevBtn')?.addEventListener('click', () => {
