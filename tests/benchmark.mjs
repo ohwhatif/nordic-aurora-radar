@@ -15,10 +15,13 @@
  *   LIVE_TEST=1 node tests/benchmark.mjs
  */
 
+import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as api from '../src/aurora-engine.js';
+
+try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HIST_PATH = path.join(__dirname, 'fixtures', 'historical-events.json');
@@ -66,17 +69,27 @@ function calcRocAuc(posScores, negScores) {
   return wins / (posScores.length * negScores.length);
 }
 
-async function fetchJsonRetry(url, headers, retries = 1) {
+async function fetchJsonRetry(url, headers, retries = 2, timeoutMs = 15000) {
   let lastErr;
   for (let i = 0; i <= retries; i++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const r = await fetch(url, { headers });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return await r.json();
+      const r = await fetch(url, { headers, signal: ctrl.signal });
+      if (!r.ok) {
+        const httpErr = new Error(`HTTP ${r.status} for ${url}`);
+        if (r.status < 500 && r.status !== 429) throw httpErr;
+        lastErr = httpErr;
+      } else {
+        return await r.json();
+      }
     } catch (e) {
-      lastErr = e;
-      if (i < retries) await new Promise(res => setTimeout(res, 600));
+      const detail = e?.cause?.code || e?.name || e?.message || String(e);
+      lastErr = new Error(`${detail} (${url})`);
+    } finally {
+      clearTimeout(timer);
     }
+    if (i < retries) await new Promise(res => setTimeout(res, 800 * (i + 1)));
   }
   throw lastErr;
 }
@@ -231,7 +244,7 @@ export function evaluateAstronomyBenchmark() {
 }
 
 export async function evaluateLiveCrossCheck() {
-  const hdrs = { 'User-Agent': 'nordic-aurora-radar-benchmark/1.0' };
+  const hdrs = { 'User-Agent': 'NordicAuroraRadar-Benchmark/2.0 (https://github.com/ohwhatif/nordic-aurora-radar)' };
   const CITIES = [
     { name: 'Alta', lat: 69.9689, lon: 23.2716, tz: 'Europe/Oslo' },
     { name: 'Tromsø', lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo' },
@@ -252,27 +265,37 @@ export async function evaluateLiveCrossCheck() {
   const lagMin = magS.length ? api.computeDataLagMin(magS[magS.length - 1].time_tag, now.getTime()) : null;
   const ovCoords = Array.isArray(ov?.coordinates) ? ov.coordinates.length : 0;
 
-  const cityChecks = await Promise.all(CITIES.map(async c => {
-    const [metJ, omJ] = await Promise.all([
-      fetchJsonRetry(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${c.lat}&lon=${c.lon}`, hdrs),
-      fetchJsonRetry(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&hourly=temperature_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility&timezone=auto&timeformat=unixtime&forecast_days=2`, hdrs)
-    ]);
-    const metHrs = api.parseMetNorwayHourly12(metJ, c.lat, c.lon, c.tz, now);
-    const omHrs = api.parseOpenMeteoHourly12(omJ.hourly, c.lat, c.lon, c.tz, now, omJ.utc_offset_seconds);
-    const cons = api.evaluateCloudConsensus(metHrs, omHrs);
-    const metT = +(metHrs.slice(0, 3).reduce((s, h) => s + h.temp, 0) / 3).toFixed(1);
-    const omT = +(omHrs.slice(0, 3).reduce((s, h) => s + h.temp, 0) / 3).toFixed(1);
-    return {
-      name: c.name,
-      metCloud3h: cons?.metAvg3h ?? null,
-      omCloud3h: cons?.omAvg3h ?? null,
-      cloudDiff: cons?.diffPct ?? null,
-      consensus: cons?.level ?? 'unknown',
-      metTemp3h: metT,
-      omTemp3h: omT,
-      tempDiff: +Math.abs(metT - omT).toFixed(1)
-    };
-  }));
+  // Fetch cities sequentially (2 concurrent requests per city) to respect MET Norway / Open-Meteo rate limits
+  const cityChecks = [];
+  const cityErrors = [];
+  for (const c of CITIES) {
+    try {
+      const [metJ, omJ] = await Promise.all([
+        fetchJsonRetry(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${c.lat}&lon=${c.lon}`, hdrs),
+        fetchJsonRetry(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&hourly=temperature_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility&timezone=auto&timeformat=unixtime&forecast_days=2`, hdrs)
+      ]);
+      const metHrs = api.parseMetNorwayHourly12(metJ, c.lat, c.lon, c.tz, now);
+      const omHrs = api.parseOpenMeteoHourly12(omJ.hourly, c.lat, c.lon, c.tz, now, omJ.utc_offset_seconds);
+      const cons = api.evaluateCloudConsensus(metHrs, omHrs);
+      const metT = +(metHrs.slice(0, 3).reduce((s, h) => s + h.temp, 0) / 3).toFixed(1);
+      const omT = +(omHrs.slice(0, 3).reduce((s, h) => s + h.temp, 0) / 3).toFixed(1);
+      cityChecks.push({
+        name: c.name,
+        metCloud3h: cons?.metAvg3h ?? null,
+        omCloud3h: cons?.omAvg3h ?? null,
+        cloudDiff: cons?.diffPct ?? null,
+        consensus: cons?.level ?? 'unknown',
+        metTemp3h: metT,
+        omTemp3h: omT,
+        tempDiff: +Math.abs(metT - omT).toFixed(1)
+      });
+    } catch (e) {
+      cityErrors.push(`${c.name}: ${e.message}`);
+    }
+  }
+  if (cityChecks.length < 4) {
+    throw new Error(`Only ${cityChecks.length}/${CITIES.length} cities succeeded (${cityErrors.join('; ')})`);
+  }
 
   return {
     kp1m: kp1Obj?.kp ?? null,
@@ -280,7 +303,8 @@ export async function evaluateLiveCrossCheck() {
     kpDiff: (kp1Obj && kp3Obj) ? +Math.abs(kp1Obj.kp - kp3Obj.kp).toFixed(2) : null,
     ovGridPoints: ovCoords,
     noaaMagLagMin: lagMin,
-    cityChecks
+    cityChecks,
+    cityErrors
   };
 }
 
