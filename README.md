@@ -32,28 +32,29 @@ Zero build tools, zero npm runtime dependencies (native ES modules):
 - `src/charts.js` / `src/share-card.js` — Pure SVG visualizations & Retina 4:5 PNG forecast card generator
 - `src/data-client.js` / `src/storage.js` / `src/i18n.js` / `src/copy-formatters.js` / `src/app.js` — Live transport, 150 km offline fjord recovery, bilingual copy contract & UI controller
 - `verification/` & `spots/` — Public live 30-day instrument verification scorecard + 15 live bilingual destination pages
-- `tests/` — `72` automated tests (incl. 6-stage real-human chase simulation), `17` copy/semantic invariants (`17,631` checks), `72`-case `MCC=1.0000` + `22` JPL DE441 benchmark, `18` multi-font real-iPhone UI QA cases, and `15` real-app headless Chrome E2E scenarios
+- `tests/` — `105` automated unit/integration tests (incl. 6-stage real-human chase simulation), `19` copy/semantic invariants (`17,844` checks), `72`-case `MCC=1.0000` + `22` JPL DE441 benchmark, `10,000`-sweep demand-weighted field utility & `1,418`-step safety journey gate, `27` multi-font real-iPhone/iPad/Desktop UI QA cases, `27` real-app headless Chrome E2E scenarios, and pixel-level Red-Mode RGB guards
 
-## Independent Zero-Fitting Validation & Known Caveats｜零擬合盲測驗證與限制
+## Independent Multi-Year Validation & Known Caveats｜跨太陽週期盲測驗證與限制
 
-All scoring weights remained frozen (zero weight fitting). Full methodology, naive baselines, **PR-AUC under class imbalance, known regional regressions, and 6 rejected hypotheses** are published transparently in **[VALIDATION.md](VALIDATION.md)**：
+Nordic Aurora Radar uses a **physically constrained, DEV-calibrated operational model** evaluated single-shot on an **untouched 10-year solar-cycle vault (`2014–2023`, `N = 86,718`h)** and **true initialized NWP runs (`N = 9,711`h)**. Full methodology, literature baselines (OVATION-4h, Burton/OBM ODE, 5-Feature Ridge GLM), **7-day block bootstrap CIs, Diebold–Mariano tests, PR-AUC under class imbalance, known regressions, and rejected hypotheses** are published transparently in **[VALIDATION.md](VALIDATION.md)** and live at **[/verification/](https://ohwhatif.com/nordic-aurora-radar/verification/)**:
 
-- **Astronomy (JPL Horizons DE441, 22 checkpoints)**：Solar elevation max error **`0.006°`** (`MAE 0.004°`); lunar elevation max **`0.74°`** (`MAE 0.298°`); lunar illumination max **`1.16%`** (`MAE 0.399%`).
-- **Geomagnetic Coordinates (`computeGeomagneticLat` vs AACGMv2, N=14,122 Aurorasaurus coords, 94.7% NA/EU)**：MAE reduced `2.88° → 0.236°` (`NA 0.250°`, `EU 0.212°`, `Nordics 0.151°`, `SH 0.222°`; `|lat| ≥ 58°` MAE `0.144°`). *Caveat*: low-latitude `|lat| < 30°` max error reaches `10.98°`.
-- **Space Weather (Pure-L1 Solar Wind, Zero Kp/Dst Inputs, Clear-Sky Assumed)**：
-  - 2024–2025 continuous NASA OMNI2 (`N=17,255h`, reproducible locally): `AE ≥ 500 nT` (`11.7%` base) ROC `0.902` / **PR-AUC `0.655`**; `AE ≥ 300 nT` (`26.4%` base) ROC `0.864` / **PR-AUC `0.755`**.
-  - 6-year GFZ `Hp30 ≥ 5` (`2020–2025`): ROC `0.869–0.949`, **PR-AUC `0.216–0.618`** (`2020` solar min base rate is only `0.34%`).
-- **Sightings & Optical All-Sky Cameras**：
-  - 12-year Aurorasaurus (`N=20,318`, **cloudless `cloudNow = 5%` assumed**): IGRF-14 lifts global ROC-AUC `0.774 → 0.807` (`+0.034`, cluster 95% CI `[+0.025, +0.046]`). Real-cloud MERRA-2 subset (`N=240`) drops to AUC `0.622` — weather dominates real viewing.
+- **Astronomy (JPL Horizons DE441, 22 checkpoints)**: Solar elevation max error **`0.006°`** (`MAE 0.004°`); lunar elevation max **`0.74°`** (`MAE 0.298°`); lunar illumination max **`1.16%`** (`MAE 0.399%`).
+- **Geomagnetic Coordinates (`computeGeomagneticLat` vs AACGMv2, N=14,122 Aurorasaurus coords, 94.7% NA/EU)**: MAE reduced `2.88° → 0.236°` (`NA 0.250°`, `EU 0.212°`, `Nordics 0.151°`, `SH 0.222°`; `|lat| ≥ 58°` MAE `0.144°`). *Caveat*: low-latitude `|lat| < 30°` max error reaches `10.98°`.
+- **Space Weather — Untouched 10-Year NASA OMNI2 (`2014–2023`, `N = 86,718`h, Pure-L1 Inputs Only, Zero Kp/Dst)**:
+  - `AE ≥ 300 nT`: **ROC `0.9483`** / **PR `0.8129`** / HSS `0.683` (beats OVATION-4h `+0.0135` ROC and 5-Feature Ridge GLM `+0.0102` ROC).
+  - `AE ≥ 500 nT`: **ROC `0.9641`** / **PR `0.6782`** / HSS `0.624`.
+  - `Kp ≥ 4.0`: **ROC `0.9483`** / **PR `0.6798`** (leads OVATION-4h across all 4 solar-cycle phases, including `2018–2020` deep solar minimum).
+  - Mid-Lat Ring Current (`v85` zero-fitting O'Brien–McPherron 2000 $Dst^*$ ODE): `Dst ≤ -50 nT` **ROC `0.9779` / PR `0.6627`**; `Dst ≤ -100 nT` **#1 ROC `0.9979` / #1 HSS `0.692`**.
+- **Sightings & Optical All-Sky Cameras**:
+  - 12-year Aurorasaurus (`N=20,318`, **cloudless `cloudNow = 5%` assumed**): IGRF-14 lifts global ROC-AUC `0.774 → 0.807` (`+0.034`, cluster 95% CI `[+0.025, +0.046]`). Real-cloud MERRA-2 subset (`N=240`) drops to AUC `0.622`; weather dominates real viewing.
   - 10-year Nordic `557.7 nm` All-Sky Cameras (`N=44,870` dark hours): Clear-sky (`N=16,272`) ROC `0.871` (`≥2 kR`) / `0.889` (`≥5 kR`, `+0.010` vs Kp); **all-weather ROC is `0.651` vs Kp `0.861`** due to cloud gating and `87–102 km` archive METAR distance.
-- **Cloud Nowcasting & Dual-Model NWP (`19` unique airport hubs, 2 winters)**：
-  - Dual-model consensus improves Iceland (`AUC 0.79–0.80 → 0.83–0.85`, False-Clear `20–21% → 6–7%`) and Canada (`AUC 0.82–0.85 → 0.84–0.87`), while UK (`-0.004..-0.035`), SH (`-0.005`), and CONUS MAE (`+1.7 pts`) slightly regressed.
-  - Causal METAR OI (`+1h`) at the airport runway (`d = 0 km`) improves over NWP (`AUC 0.81 → 0.90`, False-Clear `6–7.5% → 2.8–3.2%`), though naive runway persistence (`METAR[t-1h]`, `AUC 0.922`) beats OI at `d = 0 km` and spatial lift shrinks to `+0.005..+0.008` at `36–45 km`.
+- **True Initialized Cloud Nowcasting (Open-Meteo Previous Runs, 9 Global Hubs, `N = 9,692`h)**:
+  - Causal `+1h` METAR OI cuts raw 24–48h NWP **all-sky MAE `21.7% → 13.1%`**, **False-Clear `-65%` (`21.6% → 7.6%`)**, and lifts Richardson Economic Value $V(0.20)$ **`0.253 → 0.604`**. *Caveat*: at the airport runway (`d = 0 km`), naive persistence (`METAR[t-1h]`) remains strong, and spatial lift decays at `36–45 km`.
 
 ## Local Run & Tests｜本機執行與測試
 
 ```bash
-git clone https://github.com/peteryuX/nordic-aurora-radar.git
+git clone https://github.com/ohwhatif/nordic-aurora-radar.git
 cd nordic-aurora-radar
 python3 -m http.server 8000
 

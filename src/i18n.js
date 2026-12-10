@@ -449,6 +449,8 @@ export function applyStaticI18n({ $, en, currentPos, currentCamKey, hasLiveState
 
   if (!hasLiveState) {
     applyMap(LOADING_PLACEHOLDER_MAP);
+    const confSpan = $('fcConfBtn')?.querySelector('span');
+    if (confSpan) confSpan.textContent = en ? 'Why?' : '說明';
     const hd = $('hourDetail');
     if (hd) {
       hd.innerHTML = en

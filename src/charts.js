@@ -583,11 +583,15 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
           const ha = a.pillW / 2 + 4, hb = b.pillW / 2 + 4;
           a.lx = Math.max(ha, Math.min(320 - ha, a.lx));
           b.lx = Math.max(hb, Math.min(320 - hb, b.lx));
-          a.ly = Math.max(38, Math.min(282, a.ly));
-          b.ly = Math.max(38, Math.min(282, b.ly));
+          a.ly = Math.max(38, Math.min(272, a.ly));
+          b.ly = Math.max(38, Math.min(272, b.ly));
         }
       }
     }
+  }
+  // Ensure every beacon pill stays cleanly above the S compass letter (y=311) even with 0 collisions
+  for (const n of nodes) {
+    n.ly = Math.max(38, Math.min(272, n.ly));
   }
 
   // Subtle radial spokes (8 compass bearings)
@@ -642,7 +646,7 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
     ${radialGuides}
     <text x="${CX}" y="22" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'N' : '北'}</text>
     <text x="298" y="${CY + 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'E' : '東'}</text>
-    <text x="${CX}" y="305" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'S' : '南'}</text>
+    <text x="${CX}" y="311" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'S' : '南'}</text>
     <text x="22" y="${CY + 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'W' : '西'}</text>
     <text x="${(CX + rMid * 0.707 + 3).toFixed(1)}" y="${(CY - rMid * 0.707 + 3).toFixed(1)}" fill="var(--muted)" font-size="10" font-weight="500">${midRingKm}km</text>
     <text x="${(CX + R_MAX * 0.707 + 2).toFixed(1)}" y="${(CY - R_MAX * 0.707 + 3).toFixed(1)}" fill="var(--muted)" font-size="10" font-weight="500">${scaleMaxKm}km</text>

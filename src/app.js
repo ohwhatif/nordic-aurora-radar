@@ -1003,6 +1003,9 @@ function selectSkyCam(key, btn, isUser = false) {
       const loadingTxt = cam.isMag
         ? (en ? `Loading ${label}…` : `讀取 ${label} 中…`)
         : (en ? `Loading ${label} live cam…` : `讀取 ${label} 實拍中…`);
+      wrap?.classList.remove('is-unavailable');
+      const prevOff = $('skyCamOfflineBox');
+      if (prevOff) prevOff.style.display = 'none';
       img.style.display = '';
       if (alreadyLoaded) {
         clearSkyCamLoading();
@@ -1020,9 +1023,13 @@ function selectSkyCam(key, btn, isUser = false) {
         const targetSrc = img.src !== nextSrc ? nextSrc : `${cam.url}?t=${Date.now()}`;
         img.onload = (e) => {
           if (state.skyCamReqSeq !== reqSeq) return;
-          if (e?.isTrusted && img.currentSrc && img.currentSrc !== targetSrc) return;
+          if (e?.isTrusted && !img.naturalWidth) return;
           state.skyCamFailedKeys.delete(key);
           clearSkyCamLoading();
+          wrap?.classList.remove('is-unavailable');
+          const offBox = $('skyCamOfflineBox');
+          if (offBox) offBox.style.display = 'none';
+          renderSkyCamCaption($, key, isEn());
           img.style.display = '';
         };
         img.onerror = () => {
@@ -1030,12 +1037,24 @@ function selectSkyCam(key, btn, isUser = false) {
           state.skyCamFailedKeys.add(key);
           clearSkyCamLoading();
           img.style.display = 'none';
+          wrap?.classList.add('is-unavailable');
           const brightBtn = $('camBrightBtn');
           if (brightBtn) brightBtn.style.display = 'none';
           const curEn = isEn();
           const linkHtml = cam.page
             ? ` <a class="src-link" href="${escapeHtml(cam.page)}" target="_blank" rel="noopener noreferrer">${curEn ? 'Official site ↗' : '開啟官方頁面 ↗'}</a>`
             : '';
+          let offBox = $('skyCamOfflineBox');
+          if (!offBox && wrap) {
+            offBox = document.createElement('div');
+            offBox.id = 'skyCamOfflineBox';
+            offBox.className = 'sat-offline-box';
+            wrap.insertBefore(offBox, img);
+          }
+          if (offBox) {
+            offBox.style.display = 'flex';
+            offBox.innerHTML = `<span>${curEn ? 'Live observatory image temporarily unavailable · try another camera above.' : '天文台實拍影像暫時無法載入，可切換上方其他鏡頭。'}</span>${linkHtml}`;
+          }
           setHtml('skyCamCap', (curEn
             ? 'Live camera feed temporarily offline; try another observatory above.'
             : '實拍影像暫時無法連線，可切換上方其他鏡頭。') + linkHtml);
@@ -1056,6 +1075,20 @@ function selectSkyCam(key, btn, isUser = false) {
       clearSkyCamLoading();
       if (!img.complete || img.naturalWidth === 0) {
         img.style.display = 'none';
+        wrap?.classList.add('is-unavailable');
+        let offBox = $('skyCamOfflineBox');
+        if (!offBox && wrap) {
+          offBox = document.createElement('div');
+          offBox.id = 'skyCamOfflineBox';
+          offBox.className = 'sat-offline-box';
+          wrap.insertBefore(offBox, img);
+        }
+        if (offBox) {
+          offBox.style.display = 'flex';
+          offBox.textContent = en
+            ? 'Offline: live observatory sky cameras require a signal. Cached forecasts remain on Overview.'
+            : '目前無網路訊號：天文台實拍鏡頭需連線載入，可先回到「總覽」查看快取預報。';
+        }
       }
     }
   }
@@ -1094,6 +1127,7 @@ function syncWindyFrame() {
   if (offline) {
     clearWindyLoading();
     wf.style.display = 'none';
+    wfWrap?.classList.add('is-offline');
     if (!offBox && wfWrap) {
       offBox = document.createElement('div');
       offBox.id = 'windyOfflineBox';
@@ -1107,6 +1141,7 @@ function syncWindyFrame() {
         : '目前無網路訊號 — 動態雲量預報需連線載入，可先回到「總覽」查看快取預報。';
     }
   } else {
+    wfWrap?.classList.remove('is-offline');
     if (offBox) offBox.style.display = 'none';
     wf.style.display = '';
     const ov = state.windyOverlay || 'clouds';
@@ -1176,6 +1211,9 @@ function syncSatTab() {
     const ovLoadingTxt = hemi === 'north'
       ? (en ? 'Loading Northern aurora forecast (NOAA)…' : '讀取北半球極光範圍圖中…')
       : (en ? 'Loading Southern aurora forecast (NOAA)…' : '讀取南半球極光範圍圖中…');
+    ovWrap?.classList.remove('is-unavailable');
+    const prevOvOff = $('ovOfflineBox');
+    if (prevOvOff) prevOvOff.style.display = 'none';
     ovImg.style.display = '';
     if (alreadyLoaded) {
       clearOvLoading();
@@ -1195,9 +1233,14 @@ function syncSatTab() {
         : `https://services.swpc.noaa.gov/images/animations/ovation/${hemi}/latest.jpg?t=${Date.now()}`;
       ovImg.onload = (e) => {
         if (state.ovReqSeq !== reqSeq) return;
-        if (e?.isTrusted && ovImg.currentSrc && ovImg.currentSrc !== targetOv) return;
+        if (e?.isTrusted && !ovImg.naturalWidth) return;
         state.ovFailed = false;
         clearOvLoading();
+        ovWrap?.classList.remove('is-unavailable');
+        const ovOff = $('ovOfflineBox');
+        if (ovOff) ovOff.style.display = 'none';
+        const curEn = isEn();
+        setHtml('ovCap', `<a class="src-link" target="_blank" rel="noopener noreferrer" href="${ovPageUrl}">${curEn ? 'Source: NOAA SWPC OVATION 30-min forecast model (Green = aurora, Yellow/Red = strong) ↗' : '資料來源：NOAA SWPC OVATION 30 分鐘預報模型（綠色＝有極光、黃紅＝強爆發）↗'}</a>`);
         ovImg.style.display = '';
       };
       ovImg.onerror = () => {
@@ -1205,11 +1248,24 @@ function syncSatTab() {
         state.ovFailed = true;
         clearOvLoading();
         ovImg.style.display = 'none';
+        ovWrap?.classList.add('is-unavailable');
         const curEn = isEn();
+        const linkHtml = `<a class="src-link" href="${ovPageUrl}" target="_blank" rel="noopener noreferrer">${curEn ? 'NOAA OVATION ↗' : '查看 NOAA 原圖 ↗'}</a>`;
+        let ovOff = $('ovOfflineBox');
+        if (!ovOff && ovWrap) {
+          ovOff = document.createElement('div');
+          ovOff.id = 'ovOfflineBox';
+          ovOff.className = 'sat-offline-box';
+          ovWrap.insertBefore(ovOff, ovImg);
+        }
+        if (ovOff) {
+          ovOff.style.display = 'flex';
+          ovOff.innerHTML = `<span>${curEn ? 'NOAA OVATION map temporarily unavailable · refresh shortly to retry.' : 'NOAA 極光範圍預報圖暫時無法載入，請稍後重試。'}</span> ${linkHtml}`;
+        }
         setHtml('ovCap', (curEn
           ? 'NOAA OVATION forecast map temporarily unavailable; refresh shortly to retry.'
           : 'NOAA 極光範圍預報圖暫時無法載入，請稍後重新整理。')
-          + ` <a class="src-link" href="${ovPageUrl}" target="_blank" rel="noopener noreferrer">${curEn ? 'NOAA OVATION ↗' : '查看 NOAA 原圖 ↗'}</a>`);
+          + ` ${linkHtml}`);
       };
       ovImg.src = targetOv;
       state.ovSlowTimer = setTimeout(() => {
@@ -1223,7 +1279,23 @@ function syncSatTab() {
     }
   } else if (ovImg && offline) {
     clearOvLoading();
-    if (!ovImg.complete || ovImg.naturalWidth === 0) ovImg.style.display = 'none';
+    if (!ovImg.complete || ovImg.naturalWidth === 0) {
+      ovImg.style.display = 'none';
+      ovWrap?.classList.add('is-unavailable');
+      let ovOff = $('ovOfflineBox');
+      if (!ovOff && ovWrap) {
+        ovOff = document.createElement('div');
+        ovOff.id = 'ovOfflineBox';
+        ovOff.className = 'sat-offline-box';
+        ovWrap.insertBefore(ovOff, ovImg);
+      }
+      if (ovOff) {
+        ovOff.style.display = 'flex';
+        ovOff.textContent = en
+          ? 'Offline: NOAA OVATION forecast map requires a signal.'
+          : '目前無網路訊號：NOAA 極光範圍預報圖需連線載入。';
+      }
+    }
   }
 
   const camCard = $('skyCamCard');
@@ -1417,14 +1489,28 @@ function renderGauge(sc, details) {
   state.lastScore = sc;
   syncAnimBatteryGuard();
   const en = isEn();
-  const ringCol = sc.isTooBright ? 'var(--blue)' : (sc.outOfZone ? 'var(--muted)' : tierColor(sc.total));
+  const noaaBlind = Boolean(details?.noaaBlind) && !sc.isTooBright && !sc.outOfZone;
+  const ringCol = sc.isTooBright
+    ? 'var(--blue)'
+    : (sc.outOfZone ? 'var(--muted)' : (noaaBlind ? 'var(--amber)' : tierColor(sc.total)));
   const numEl = $('ringNum');
   if (numEl) {
-    animateScoreNumber(sc.total, numEl);
-    numEl.style.color = '';
+    if (noaaBlind) {
+      if (state.scoreRaf) { cancelAnimationFrame(state.scoreRaf); state.scoreRaf = null; }
+      numEl.textContent = '--';
+      numEl.style.color = 'var(--amber)';
+    } else {
+      animateScoreNumber(sc.total, numEl);
+      numEl.style.color = '';
+    }
   }
   const grEl = $('ringGrade');
-  if (grEl) { grEl.textContent = tGrade(sc.grade).replace(/^[^\p{L}\p{N}]+\s*/u, ''); grEl.style.color = ringCol; }
+  if (grEl) {
+    grEl.textContent = noaaBlind
+      ? (en ? 'NOAA Offline' : 'NOAA 離線')
+      : tGrade(sc.grade).replace(/^[^\p{L}\p{N}]+\s*/u, '');
+    grEl.style.color = ringCol;
+  }
 
   const valCol = (pct, forceC) => forceC || (pct >= 65 ? 'var(--text)' : (pct >= 35 ? 'var(--amber)' : 'var(--muted)'));
   const setFactor = (vid, sid, pct, valHtml, subHtml, forceC) => {
@@ -1433,7 +1519,12 @@ function renderGauge(sc, details) {
     setHtml(sid, subHtml);
   };
   setFactor('fSkyVal', 'fSkySub', sc.skyScore, `${sc.skyScore}<span class="f-unit">%</span>`, details.skySubHtml ?? escapeHtml(details.skySub || ''));
-  setFactor('fAurVal', 'fAurSub', sc.auroraScore, escapeHtml(auroraStrengthWord(sc.auroraScore, en)), details.aurSubHtml ?? escapeHtml(details.aurSub || ''));
+  setFactor(
+    'fAurVal', 'fAurSub', sc.auroraScore,
+    noaaBlind ? escapeHtml(en ? 'Offline' : '離線') : escapeHtml(auroraStrengthWord(sc.auroraScore, en)),
+    details.aurSubHtml ?? escapeHtml(details.aurSub || ''),
+    noaaBlind ? 'var(--amber)' : null
+  );
   const darkValHtml = details.isTooBright
     ? escapeHtml(term(TERMS.status.tooBright, en))
     : `${sc.darkScore}<span class="f-unit">%</span>`;
@@ -1490,6 +1581,10 @@ function renderWaveCard(focusBest = false) {
   const en = isEn();
   const vis = getVisibleHours();
   if (!vis.length) return;
+  const chartBox = $('skyWaveChart')?.parentElement;
+  if (chartBox) chartBox.style.display = '';
+  const steppers = $('hrPrevBtn')?.parentElement;
+  if (steppers) steppers.style.display = '';
   const outZoneKind = state.lastScore?.outOfZone || null;
   const isOutOfZone = Boolean(outZoneKind) && vis.every(h => !h || h.isDay || h.outOfZone || h.score === 0);
   const bestInVis = isOutOfZone ? null : pickBestInSlice(vis);
@@ -1499,7 +1594,10 @@ function renderWaveCard(focusBest = false) {
   const worthChase = state.renderState?.compassOpts ? Boolean(state.renderState.compassOpts.auroraWorthViewing) : true;
   const compassGood = worthChase && (!Array.isArray(dirs) || dirs.length < 2 || Boolean(summarizeCompass(dirs, getLang(), state.renderState?.compassOpts)?.good));
   const bestText = formatWavePeakSummary({
-    vis, bestInVis, outZoneKind, isOutOfZone, bestTimeLbl, bestIsNextNight, compassGood, en
+    vis, bestInVis, outZoneKind, isOutOfZone, bestTimeLbl, bestIsNextNight, compassGood,
+    darkState: state.renderState?.darkWinState || null,
+    noaaBlind: Boolean(state.renderState?.noaaBlind),
+    en
   });
   const hb = $('homeBest');
   if (hb) {
@@ -1532,6 +1630,7 @@ function selectForecastHour(idx) {
     fmtTempFn: fmtTemp,
     tierWord: scoreTierWord(h.score, h.isDay, en),
     scCol: h.isDay ? 'var(--blue)' : tierColor(h.score),
+    noaaBlind: Boolean(state.renderState?.noaaBlind),
     en
   });
   setHtml('hourDetail', det.html);
@@ -1624,21 +1723,26 @@ function render3NightOutlook(nights) {
   const grid = $('outlookGrid');
   if (!grid || !Array.isArray(nights)) return;
   const en = isEn();
+  const isNoaaBlind = Boolean(state.renderState?.noaaBlind);
+  const hasAnyForecastKp = Array.isArray(state.renderState?.kpForecast) && state.renderState.kpForecast.length > 0;
   // ★ Best is an explicit label (never a mystery fill): only the top-scoring night that reaches the unified Good tier (>=40)
   let bestIdx = -1;
   nights.forEach((n, i) => {
-    if (!n || !n.scoreAvailable || (n.bestNightScore ?? 0) < 40) return;
+    if (!n || !n.scoreAvailable || (isNoaaBlind && (n.kpAvailable === false || !hasAnyForecastKp)) || (n.bestNightScore ?? 0) < 40) return;
     const cur = bestIdx >= 0 ? nights[bestIdx] : null;
     if (!cur || n.bestNightScore > cur.bestNightScore
       || (n.bestNightScore === cur.bestNightScore && (n.clearDarkHrs || 0) > (cur.clearDarkHrs || 0))) bestIdx = i;
   });
   grid.innerHTML = nights.map((n, i) => {
-    const bCol = n.badgeColor?.startsWith('#') ? scoreCssColor(n.badgeColor) : (n.badgeColor || 'var(--muted)');
-    const hasScore = Boolean(n.scoreAvailable);
+    const rowNoaaBlind = isNoaaBlind && (n.kpAvailable === false || !hasAnyForecastKp);
+    const bCol = rowNoaaBlind ? 'var(--amber)' : (n.badgeColor?.startsWith('#') ? scoreCssColor(n.badgeColor) : (n.badgeColor || 'var(--muted)'));
+    const hasScore = Boolean(n.scoreAvailable) && !rowNoaaBlind;
     const scoreVal = Math.round(n.bestNightScore || 0);
     const dayTxt = n.dayLabel || n.label || '';
     const dateTxt = fmtNightDate(n, en);
-    const { clearTxt, kpTxt, winTxt, iconClearPct } = formatOutlookRowStats({ n, idx: i, en });
+    const { clearTxt, kpTxt: rawKpTxt, winTxt, iconClearPct } = formatOutlookRowStats({ n, idx: i, en });
+    const kpTxt = rowNoaaBlind ? (en ? 'NOAA offline' : 'NOAA 離線') : rawKpTxt;
+    const badgeTxt = rowNoaaBlind ? (en ? 'Clouds only' : '僅供雲量參考') : n.badge;
     const gTag = n.kpAvailable !== false && n.gScale >= 1 ? ` <span class="od-g">G${n.gScale}</span>` : '';
     const isBest = i === bestIdx;
     const skyIco = buildOutlookSkyIcon({ score: scoreVal, clearPct: iconClearPct, scoreAvailable: hasScore });
@@ -1647,13 +1751,13 @@ function render3NightOutlook(nights) {
       ? 'linear-gradient(90deg, var(--good), var(--green))'
       : (hasScore ? bCol : 'var(--muted)');
     const rightParts = [
-      winTxt ? `<span class="nowrap">${escapeHtml(winTxt)}</span>` : '',
+      (!rowNoaaBlind && winTxt) ? `<span class="nowrap">${escapeHtml(winTxt)}</span>` : '',
       `<span class="nowrap">${escapeHtml(clearTxt)}</span>`,
       `<span class="nowrap">${escapeHtml(kpTxt)}${gTag}</span>`
     ].filter(Boolean).join(' · ');
     const aria = hasScore
-      ? (en ? `${dayTxt} ${dateTxt}: forecast score ${scoreVal}, ${n.badge}${winTxt ? `, ${winTxt}` : ''}` : `${dayTxt} ${dateTxt}：預估觀測指數 ${scoreVal}，${n.badge}${winTxt ? `，${winTxt}` : ''}`)
-      : `${dayTxt} ${dateTxt}: ${n.badge}`;
+      ? (en ? `${dayTxt} ${dateTxt}: forecast score ${scoreVal}, ${badgeTxt}${winTxt ? `, ${winTxt}` : ''}` : `${dayTxt} ${dateTxt}：預估觀測指數 ${scoreVal}，${badgeTxt}${winTxt ? `，${winTxt}` : ''}`)
+      : `${dayTxt} ${dateTxt}: ${badgeTxt}`;
     return `<div class="outlook-row${isBest ? ' od-best' : ''}" role="group" aria-label="${escapeHtml(aria)}${isBest ? (en ? ' (best night)' : '（最佳）') : ''}">
       <div class="od-row-top">
         <div class="od-head">
@@ -1665,7 +1769,7 @@ function render3NightOutlook(nights) {
         <div class="od-score${hasScore ? '' : ' od-na'}" style="${hasScore ? `color:${bCol};` : ''}">${hasScore ? scoreVal : '--'}</div>
       </div>
       <div class="od-row-sub">
-        <span class="od-sub-l">${isBest ? `<span class="od-best-tag od-flag-pill">★ ${term(TERMS.best, en)}</span> · ` : ''}<span class="od-badge" style="color:${hasScore ? bCol : 'var(--muted)'};">${escapeHtml(n.badge)}</span></span>
+        <span class="od-sub-l">${isBest ? `<span class="od-best-tag od-flag-pill">★ ${term(TERMS.best, en)}</span> · ` : ''}<span class="od-badge" style="color:${hasScore || rowNoaaBlind ? bCol : 'var(--muted)'};">${escapeHtml(badgeTxt)}</span></span>
         <span class="od-stat">${rightParts}</span>
       </div>
     </div>`;
@@ -2205,14 +2309,21 @@ function renderFromState(st) {
   if (urbanGlare.level === 'strong' && !sc.isTooBright && !sc.outOfZone && !urbanGlare.stormPierces) {
     heroTags.push(`<button type="button" class="meta-item meta-btn t-muted" data-open-trust="light" aria-haspopup="dialog" aria-controls="trustSheet">${SVG_ICO_WARN}<span>${escapeHtml(urbanGlare.tagText)}</span>${SVG_ICO_CHEV_R}</button>`);
   }
+  const noaaBlind = !noaaOk && !Number.isFinite(kp) && !Number.isFinite(bz) && !Number.isFinite(ovation) && !Number.isFinite(hpiGw);
   if (!heroTags.length && scNext && !sc.outOfZone) {
-    const diff = scNext.total - sc.total;
-    const trendTxt = diff >= 6 ? (en ? 'Rising next hour' : '未來 1 小時趨勢上升') : (diff <= -6 ? (en ? 'Fading next hour' : '未來 1 小時趨勢轉弱') : (en ? 'Steady next hour' : '未來 1 小時變化不大'));
-    heroTags.push(`<span class="meta-item t-muted"><span>${trendTxt}</span></span>`);
+    if (noaaBlind) {
+      heroTags.push(`<span class="meta-item t-muted"><span>${en ? 'Sky forecast only' : '僅晴空預報可用'}</span></span>`);
+    } else {
+      const diff = scNext.total - sc.total;
+      const trendTxt = diff >= 6 ? (en ? 'Rising next hour' : '未來 1 小時趨勢上升') : (diff <= -6 ? (en ? 'Fading next hour' : '未來 1 小時趨勢轉弱') : (en ? 'Steady next hour' : '未來 1 小時變化不大'));
+      heroTags.push(`<span class="meta-item t-muted"><span>${trendTxt}</span></span>`);
+    }
   }
   setHtml('heroTags', heroTags.join('<span class="meta-sep" aria-hidden="true"></span>'));
 
   const darkWin = computeDarkWindow(refNow, pos.lat, pos.lon, pos.tz);
+  st.noaaBlind = noaaBlind;
+  st.darkWinState = darkWin?.state || null;
   const sunAltNext30 = computeSolarElevation(new Date(refNow.getTime() + 30 * 60000), pos.lat, pos.lon);
   const localizedNights3 = multiDayPts
     ? summarize3NightOutlook({
@@ -2235,7 +2346,7 @@ function renderFromState(st) {
     travelMode: state.travelMode
   });
   const heroVm = buildHeroViewModel({
-    pos, sc, kp, mltNow, darkWin, act, activeHrs, localizedNights3, refNowMs: refNow.getTime(), urbanGlare, en
+    pos, sc, kp, mltNow, darkWin, act, activeHrs, localizedNights3, refNowMs: refNow.getTime(), urbanGlare, noaaBlind, en
   });
   state.lastHeroVm = heroVm;
   const {
@@ -2247,6 +2358,7 @@ function renderFromState(st) {
   document.body.classList.remove('is-loading');
   renderGauge(sc, {
     isTooBright: sc.isTooBright,
+    noaaBlind,
     moon,
     skySubHtml: skyParts.map(p => `<span class="meta-item nowrap">${p}</span>`).join(''),
     aurSubHtml,
@@ -2538,9 +2650,50 @@ function handleOfflineFallback(pos, { sameCityRendered = false } = {}) {
 
   const cached = findMatchingOfflineCache(pos, Date.now(), null, { maxFallbackKm: 150 });
   if (!cached) {
+    document.body.classList.remove('is-loading');
     setText('offlineTxt', en
       ? `Offline: no cached forecast for ${getPosDisplayName(pos)} yet.`
       : `網路訊號中斷：尚無「${getPosDisplayName(pos)}」的快取資料。`);
+    const rb = $('ringBtn');
+    if (rb) rb.dataset.tone = 'muted';
+    const numEl = $('ringNum');
+    if (numEl) { numEl.textContent = '--'; numEl.style.color = 'var(--muted)'; }
+    const grEl = $('ringGrade');
+    if (grEl) { grEl.textContent = en ? 'Offline' : '離線'; grEl.style.color = 'var(--muted)'; }
+    setText('vHeadline', en ? 'No Signal & No Cached Data' : '目前無網路且尚無快取');
+    const vt = $('vTitle');
+    if (vt) {
+      vt.textContent = en
+        ? 'Connect briefly to sync forecast, or tap Retry above'
+        : '請於有訊號處點上方「重試」同步，之後即可離線瀏覽';
+      vt.style.display = '';
+    }
+    const vl = $('vLead');
+    if (vl) { vl.textContent = ''; vl.style.display = 'none'; }
+    const dt = $('dualTrack');
+    if (dt) dt.style.display = 'none';
+    const offLbl = en ? 'Offline' : '離線';
+    for (const [vid, sid] of [['fSkyVal', 'fSkySub'], ['fAurVal', 'fAurSub'], ['fDarkVal', 'fDarkSub']]) {
+      const ve = $(vid);
+      if (ve) { ve.textContent = '--'; ve.style.color = 'var(--muted)'; }
+      setText(sid, offLbl);
+    }
+    const confBtn = $('fcConfBtn');
+    if (confBtn) {
+      confBtn.classList.remove('warn');
+      confBtn.innerHTML = `<span>${en ? 'Why?' : '說明'}</span>${SVG_ICO_CHEV_R}`;
+    }
+    const syncEl = $('syncTime');
+    if (syncEl) { syncEl.textContent = en ? 'Offline' : '離線'; syncEl.style.color = 'var(--amber)'; }
+    setText('homeBest', en ? 'Hourly forecast unavailable offline' : '離線且尚無逐時快取');
+    setHtml('skyWaveChart', '');
+    const chartBox = $('skyWaveChart')?.parentElement;
+    if (chartBox) chartBox.style.display = 'none';
+    const steppers = $('hrPrevBtn')?.parentElement;
+    if (steppers) steppers.style.display = 'none';
+    setText('hourDetail', en ? 'Reconnect briefly to load 24h cloud and aurora trends.' : '恢復連線後將自動載入 24 小時雲量與極光趨勢。');
+    setHtml('outlookGrid', `<div class="muted" style="font-size:13px;padding:8px 2px;">${en ? '3-night outlook requires an initial sync before offline viewing.' : '未來三晚預報需先完成一次連線同步後才可離線瀏覽。'}</div>`);
+    setText('compassSummary', en ? '360° clear-sky scan requires a signal.' : '周邊晴空掃描需連線載入。');
     syncBannerBudget();
     return;
   }
@@ -3222,7 +3375,7 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
     if (stormInfo) {
       sn.style.display = 'block';
       sn.innerHTML =
-        `<div class="ts-storm-note-hd">⚡ ${escapeHtml(stormInfo.title)}</div>` +
+        `<div class="ts-storm-note-hd">${SVG_ICO_BOLT}<span>${escapeHtml(stormInfo.title)}</span></div>` +
         `<div>${escapeHtml(stormInfo.body)}</div>` +
         `<a class="ts-storm-note-link" href="${escapeHtml(stormInfo.linkUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(stormInfo.linkLabel)}</a>`;
     } else {

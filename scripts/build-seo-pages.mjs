@@ -411,8 +411,8 @@ for (const s of spotRecords) {
   <link rel="stylesheet" href="../../styles.css" />
   <style>
     .spot-wrap { max-width: 680px; margin: 0 auto; padding: 18px 14px 48px; }
-    .spot-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-size: 0.82rem; }
-    .spot-nav a { color: var(--green); text-decoration: none; font-weight: 700; }
+    .spot-nav { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 14px; font-size: 0.82rem; }
+    .spot-nav a { color: var(--green); text-decoration: none; font-weight: 700; min-height: 36px; display: inline-flex; align-items: center; }
     .spot-hero h1 { margin: 0 0 6px; font-size: 1.48rem; line-height: 1.25; }
     .spot-sub { margin: 0 0 14px; color: var(--text-soft); font-size: 0.9rem; line-height: 1.55; }
     .spot-live {

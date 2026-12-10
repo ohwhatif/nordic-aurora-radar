@@ -8,6 +8,7 @@ import * as engine from '../src/aurora-engine.js';
 import * as charts from '../src/charts.js';
 import * as storage from '../src/storage.js';
 import * as dataClient from '../src/data-client.js';
+import * as copyFmt from '../src/copy-formatters.js';
 import { evaluateHistoricalBenchmark, evaluateAstronomyBenchmark } from './benchmark.mjs';
 
 const api = { ...engine, ...charts };
@@ -5096,3 +5097,83 @@ test('88. v85 Pure-L1 O\'Brien-McPherron (2000) Ring-Current Dst* ODE: Analytica
   });
   assert.equal(withLiveDst.total, 0, 'Live observed Dst dead-recovery guard must take strict precedence over estDstStar');
 });
+
+test('89. v86 VLM Red-Team Breaches: NOAA Blind Honesty, Midnight-Sun Zero Em-Dash, South Compass Clearance & Verification Honesty', () => {
+  // (a) explainAuroraScore: total NOAA blind outage downgrades to LOW confidence, while partial stale telemetry stays MEDIUM
+  const blindExpEn = api.explainAuroraScore({
+    lat: 69.65, lon: 18.96, cloudNow: 10, sunAlt: -20,
+    bz: null, speed: null, kp: null, ovation: null, hpiGw: null,
+    noaaOk: false, usedMet: true, lang: 'en'
+  });
+  assert.equal(blindExpEn.confidence.level, 'low', 'Total NOAA 503 outage must downgrade confidence to low');
+  assert.match(blindExpEn.confidence.badgeText, /low/i);
+
+  const partialExpEn = api.explainAuroraScore({
+    lat: 69.65, lon: 18.96, cloudNow: 10, sunAlt: -20,
+    bz: -4, speed: 460, kp: 3.3, ovation: 30, hpiGw: null,
+    noaaOk: false, usedMet: true, lang: 'en'
+  });
+  assert.equal(partialExpEn.confidence.level, 'medium', 'Partial fallback with valid Kp/Bz telemetry keeps medium confidence');
+
+  // (b) buildHeroViewModel: total NOAA outage on clear sky MUST NOT falsely claim "Quiet Geomagnetic Activity"
+  const scBlind = api.computeAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 10, sunAlt: -20, bz: null, speed: null, kp: null, ovation: null });
+  const vmEn = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: scBlind, kp: null, noaaBlind: true, en: true });
+  const vmZh = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: scBlind, kp: null, noaaBlind: true, en: false });
+  assert.match(vmEn.headline, /NOAA Feed Offline/i);
+  assert.ok(!/quiet/i.test(vmEn.headline), `NOAA blind headline must never claim Quiet: ${vmEn.headline}`);
+  assert.match(vmZh.headline, /NOAA/);
+  assert.ok(!vmZh.headline.includes('極光活動偏弱'), `NOAA blind zh headline must never claim quiet aurora: ${vmZh.headline}`);
+
+  // (c) formatWavePeakSummary: midnight-sun copy has zero em-dash and never says "check back after dark"
+  const dayHrs = Array.from({ length: 12 }, (_, i) => ({ time: `${String(i).padStart(2, '0')}:00`, isDay: true, score: 0, clear: 90, block: 10 }));
+  const msEn = copyFmt.formatWavePeakSummary({ vis: dayHrs, bestInVis: null, darkState: 'midnight-sun', en: true });
+  const msZh = copyFmt.formatWavePeakSummary({ vis: dayHrs, bestInVis: null, darkState: 'midnight-sun', en: false });
+  assert.ok(!msEn.includes('—'), `EN midnight-sun wave summary must never use em-dash: ${msEn}`);
+  assert.ok(/midnight sun/i.test(msEn) && !/after dark/i.test(msEn), `EN midnight-sun wave summary mismatch: ${msEn}`);
+  assert.match(msZh, /極晝/);
+
+  // (d) formatHourScrubDetail: noaaBlind never displays fake ~Kp 0.0
+  const scrubEn = copyFmt.formatHourScrubDetail({
+    h: { isDay: false, score: 2, clear: 90, dark: 100, temp: -4, windChill: -4, windMs: 2, kpFc: null, isTrend: false },
+    idx: 0, tStr: '22:00', fmtTempFn: t => `${t}°C`, tierWord: 'Low', scCol: 'var(--muted)', noaaBlind: true, en: true
+  });
+  assert.ok(/NOAA offline/i.test(scrubEn.plainText) && !/Kp 0\.0/i.test(scrubEn.plainText),
+    `Hour scrub during NOAA blind must not fabricate Kp 0.0: ${scrubEn.plainText}`);
+
+  // (e) buildCompassRadarSVG: South beacon label pill must stay >= 20px above the S compass letter (y=311)
+  const southDirs = [
+    { key: 'here', label: 'Here', avg3h: 40, isOcean: false, distKm: 0, lat: 69.65, lon: 18.96 },
+    { key: 'S', label: 'Balsfjord', avg3h: 97, isOcean: false, distKm: 45, lat: 69.25, lon: 18.96, maxWind3h: 14 },
+    { key: 'N', label: 'Kvaløya', avg3h: 20, isOcean: false, distKm: 35, lat: 69.95, lon: 18.96 }
+  ];
+  const radarSvg = api.buildCompassRadarSVG(southDirs, 'en', { lat: 69.65, lon: 18.96 });
+  assert.ok(radarSvg.includes('y="311"'), 'South compass marker should sit at y=311 for clean pill clearance');
+  const balsMatch = /<rect[^>]*y="([0-9.]+)"[^>]*height="30"[^>]*\/>\s*<text[^>]*>Balsfjord/.exec(radarSvg);
+  assert.ok(balsMatch && Number(balsMatch[1]) + 30 <= 290, `South beacon pill bottom must clear S label (y=311), got y=${balsMatch?.[1]}`);
+
+  // (f) verification/index.html & spot-live.js honesty guards
+  const verHtml = fs.readFileSync(path.join(ROOT, 'verification/index.html'), 'utf8');
+  assert.ok(!verHtml.includes('Independent Zero-Fitting Verification'), 'verification/index.html must not claim stale Zero-Fitting headline');
+  assert.ok(!verHtml.includes('ROC 0.902'), 'verification/index.html must not carry stale ROC 0.902 copy');
+  assert.ok(verHtml.includes('0.9641') && verHtml.includes('0.9979'), 'verification/index.html must cite current v85 untouched 10-year metrics');
+
+  const spotLiveJs = fs.readFileSync(path.join(ROOT, 'src/spot-live.js'), 'utf8');
+  assert.ok(!/kp\s*\?\?\s*2/.test(spotLiveJs), 'spot-live.js must not fabricate fake Kp 2 when NOAA Kp is offline');
+
+  // (g) scoreHourlyForecast + summarize3NightOutlook: missing NOAA Kp must keep kpFc=null & kpAvailable=false (no fake Kp 0.0)
+  const baseMs = Date.UTC(2026, 10, 25, 20, 0, 0);
+  const rawHrs = Array.from({ length: 12 }, (_, h) => ({
+    dtMs: baseMs + h * 3600000, time: `${String((20 + h) % 24).padStart(2, '0')}:00`,
+    clear: 85, block: 15, sunAlt: -20, isDay: false, temp: -5, windMs: 3, precip: 0
+  }));
+  const blindScored = api.scoreHourlyForecast12(rawHrs, {
+    lat: 69.65, lon: 18.96, kpForecast: [], fallbackKp: null, predKp1h: null, bz: null, speed: null, ovation: null
+  });
+  assert.equal(blindScored.hours[0].kpFc, null, 'Total NOAA outage must preserve kpFc=null instead of 0');
+  const blindN3 = api.summarize3NightOutlook({
+    cloudPoints: rawHrs, kpForecast: [], currentKp: null, lat: 69.65, lon: 18.96, timeZone: 'Europe/Oslo',
+    nowDate: new Date(baseMs), chartHours: blindScored.hours
+  });
+  assert.equal(blindN3[0].kpAvailable, false, 'Tonight outlook must mark kpAvailable=false when all NOAA Kp feeds are offline');
+});
+

@@ -1834,6 +1834,7 @@ export function explainAuroraScore(params = {}) {
   const reasons = [];
   let confLevel = 'high';
   let primaryReason = 'consensus-high';
+  const noaaBlind = !noaaOk && !Number.isFinite(kp) && !Number.isFinite(ovation) && !Number.isFinite(params.bz) && !Number.isFinite(params.hpiGw);
   const noaaStaleOrOffline = !noaaOk || (Number.isFinite(noaaLagMin) && noaaLagMin > 45);
   const deterministicLatGate = sc.outOfZone === 'low-lat'
     || (sc.outOfZone === 'need-storm' && !noaaStaleOrOffline);
@@ -1849,7 +1850,10 @@ export function explainAuroraScore(params = {}) {
     if (cloudConsensus && cloudConsensus.level === 'medium') reasons.push('cloud-spread');
     if (!usedMet && !cloudConsensus) reasons.push('single-model');
 
-    if (reasons.includes('model-diverge')) {
+    if (noaaBlind) {
+      confLevel = 'low';
+      primaryReason = 'noaa-offline';
+    } else if (reasons.includes('model-diverge')) {
       if (metarCalibrated) {
         confLevel = 'medium';
         primaryReason = 'obs-calibrated';
@@ -1871,7 +1875,9 @@ export function explainAuroraScore(params = {}) {
     'latitude-gate': en ? 'Confidence: high' : '可信度：高',
     'obs-calibrated': en ? 'Confidence: medium · local obs adjusted' : '可信度：中 · 已參照當地實測',
     'model-diverge': en ? 'Confidence: low · models disagree' : '可信度：低 · 雲量預報分歧',
-    'noaa-offline': en ? 'Confidence: medium · NOAA offline' : '可信度：中 · NOAA 離線',
+    'noaa-offline': noaaBlind
+      ? (en ? 'Confidence: low · NOAA offline' : '可信度：低 · NOAA 離線')
+      : (en ? 'Confidence: medium · NOAA offline' : '可信度：中 · NOAA 離線'),
     'sat-lag': en ? 'Confidence: medium · satellite delay' : '可信度：中 · 衛星資料延遲',
     'fast-clouds': en ? 'Confidence: medium · fast clouds' : '可信度：中 · 雲層變化快',
     'cloud-spread': en ? 'Confidence: medium · models differ' : '可信度：中 · 預報略有差異',
@@ -4790,6 +4796,7 @@ export function scoreHourlyForecast12(hrs, {
 } = {}) {
   if (!Array.isArray(hrs) || !hrs.length) return { hours: [], bestAurora: null };
   const absMag = Math.abs(computeGeomagneticLat(lat, lon));
+  const hasRealKpSrc = (Array.isArray(kpForecast) && kpForecast.length > 0) || Number.isFinite(fallbackKp) || Number.isFinite(predKp1h);
   const hours = hrs.map((h, i) => {
     const dt = new Date(h.dtMs || (Date.now() + i * 3600000));
     const useNow = i === 0 && nowOverride && typeof nowOverride === 'object';
@@ -4884,7 +4891,7 @@ export function scoreHourlyForecast12(hrs, {
     return {
       ...h, isDay: isDayH, sunAlt: sunAltH, score: scH.total, scoreLow, scoreHigh,
       auroraScore: scH.auroraScore, neededKp: scH.neededKp, magLat: scH.magLat,
-      darkScore: scH.darkScore, kpFc: +Number(kpFc).toFixed(2),
+      darkScore: scH.darkScore, kpFc: hasRealKpSrc ? +Number(kpFc).toFixed(2) : null,
       moonUp: moonH.up, moonPct: moonH.pct, moonAlt: moonH.altDeg,
       mlt: +mltH.toFixed(1), outOfZone: scH.outOfZone
     };
@@ -5595,7 +5602,7 @@ export function summarizeEnergyTrend(series, speed, langOrBal, maybeLang) {
   if (!Array.isArray(series) || !series.length) {
     return {
       good: false,
-      text: en ? 'Temporarily unable to read solar wind satellite data — retrying soon.' : '暫時無法讀取太陽風衛星資料，稍後自動重試。',
+      text: en ? 'Temporarily unable to read solar wind satellite data; retrying soon.' : '暫時無法讀取太陽風衛星資料，稍後自動重試。',
       raw: '', etaMin: 45
     };
   }
@@ -5613,15 +5620,15 @@ export function summarizeEnergyTrend(series, speed, langOrBal, maybeLang) {
   const maxE30 = Math.max(...energies.slice(-30));
 
   if (lastE >= 62 || (lastBz <= -4 && lastE >= 40)) {
-    return { good: true, text: en ? `Solar wind entered the Active zone — aurora may brighten in ~${etaMin} min.` : `太陽風進入「活躍區」，預計約 ${etaMin} 分鐘後有機會觸發極光增強。`, raw, etaMin };
+    return { good: true, text: en ? `Solar wind entered the Active zone; aurora may brighten in ~${etaMin} min.` : `太陽風進入「活躍區」，預計約 ${etaMin} 分鐘後有機會觸發極光增強。`, raw, etaMin };
   }
   if ((maxE30 >= 62 || minBzRecent <= -4) && lastE >= 25) {
-    return { good: true, text: en ? `Energy spiked in the past 30 min — keep watching for the next ${etaMin} min.` : `過去 30 分鐘曾出現能量高峰，接下來約 ${etaMin} 分鐘值得留意。`, raw, etaMin };
+    return { good: true, text: en ? `Energy spiked in the past 30 min; keep watching for the next ${etaMin} min.` : `過去 30 分鐘曾出現能量高峰，接下來約 ${etaMin} 分鐘值得留意。`, raw, etaMin };
   }
   if (lastE >= 25 || lastBz < -0.5) {
-    return { good: false, text: en ? 'Solar wind energy is building gently — watch whether it reaches Active.' : '太陽風能量正在增強，可留意是否進入「活躍」區。', raw, etaMin };
+    return { good: false, text: en ? 'Solar wind energy is building gently; watch whether it reaches Active.' : '太陽風能量正在增強，可留意是否進入「活躍」區。', raw, etaMin };
   }
-  return { good: false, text: en ? 'Solar wind is currently quiet — keep screen-on monitor open for sudden bursts.' : '目前太陽風偏平靜，可開啟螢幕常亮監測，有活動增強再出門觀測。', raw, etaMin };
+  return { good: false, text: en ? 'Solar wind is currently quiet; keep screen-on monitor open for sudden bursts.' : '目前太陽風偏平靜，可開啟螢幕常亮監測，有活動增強再出門觀測。', raw, etaMin };
 }
 
 /** Unified Clear-Sky % compass summary (higher % = clearer = better; never promotes gale/blizzard routes;

@@ -74,18 +74,36 @@ export async function hydrateSpotLive() {
   }
 
   const sunAlt = computeSolarElevation(new Date(), lat, lon);
+  const clearPct = cloudNow !== null ? Math.max(0, Math.min(100, Math.round(100 - cloudNow))) : null;
+  const scoreEl = document.getElementById('spotLiveScore');
+  const metaEl = document.getElementById('spotLiveMeta');
+
+  if (kp === null) {
+    if (scoreEl) {
+      scoreEl.textContent = sunAlt >= -4
+        ? 'Daylight · 白天'
+        : (clearPct !== null ? `Sky ${clearPct}% clear · 晴空 ${clearPct}%` : 'Live radar ready · 開啟雷達看即時預報');
+      scoreEl.style.color = sunAlt >= -4 ? 'var(--muted)' : (clearPct >= 60 ? 'var(--green)' : 'var(--text-soft)');
+    }
+    if (metaEl) {
+      const parts = [];
+      if (tempNow !== null) parts.push(`${tempNow}°C`);
+      parts.push('Kp offline · Tap radar for full solar wind');
+      metaEl.textContent = parts.join(' · ');
+    }
+    box.classList.add('ready');
+    return;
+  }
+
   const sc = computeAuroraScore({
     lat, lon,
     cloudNow: cloudNow ?? 50,
     sunAlt,
-    kp: kp ?? 2
+    kp
   });
-  const clearPct = cloudNow !== null ? Math.max(0, Math.min(100, Math.round(100 - cloudNow))) : null;
   const gradeEn = String(tGrade(sc.grade, 'en')).replace(/^[^\p{L}\p{N}]+\s*/u, '');
   const gradeZh = String(tGrade(sc.grade, 'zh')).replace(/^[^\p{L}\p{N}]+\s*/u, '');
 
-  const scoreEl = document.getElementById('spotLiveScore');
-  const metaEl = document.getElementById('spotLiveMeta');
   if (scoreEl) {
     scoreEl.textContent = sc.isTooBright
       ? 'Daylight · 白天'
@@ -95,7 +113,7 @@ export async function hydrateSpotLive() {
   if (metaEl) {
     const parts = [];
     if (clearPct !== null) parts.push(`Clear ${clearPct}% (晴空)`);
-    if (kp !== null) parts.push(`Kp ${kp.toFixed(1)}`);
+    parts.push(`Kp ${kp.toFixed(1)}`);
     if (tempNow !== null) parts.push(`${tempNow}°C`);
     metaEl.textContent = parts.join(' · ');
   }
