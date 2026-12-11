@@ -34,12 +34,19 @@ export function buildShareCardPayload({
   pos = {}, posName = '', sc = null, skyVal = '--', skySub = '',
   aurVal = '--', aurSub = '', darkVal = '--', darkSub = '',
   heroCue = '', bestAurora = null, bestIsNextNight = false,
-  nights3 = [], localTimeStr = '', lang = 'zh'
+  nights3 = [], localTimeStr = '', noaaBlind = false, localCloudyOverride = false, lang = 'zh'
 } = {}) {
   const en = lang === 'en';
+  const isBlind = Boolean(noaaBlind) && !sc?.isTooBright && !sc?.outOfZone;
+  const isLocalCloudy = Boolean(localCloudyOverride) && !sc?.isTooBright && !sc?.outOfZone;
   const total = Number.isFinite(sc?.total) ? Math.round(sc.total) : 0;
-  const tier = getTierKey(sc);
-  const gradeText = sc ? cleanGradeLabel(sc.grade, en ? 'en' : 'zh') : (en ? 'Updating' : '更新中');
+  const totalText = isBlind ? '--' : String(total);
+  const tier = isBlind ? 'mid' : getTierKey(sc);
+  const gradeText = isBlind
+    ? (en ? 'NOAA Offline' : 'NOAA 離線')
+    : (isLocalCloudy
+        ? (en ? 'Cloudy Here' : '現場陰天')
+        : (sc ? cleanGradeLabel(sc.grade, en ? 'en' : 'zh') : (en ? 'Updating' : '更新中')));
   const safeName = String(posName || pos.name || 'Tromsø').trim();
   const slugBase = String(pos.nameEn || pos.name || 'aurora')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28) || 'aurora';
@@ -51,19 +58,20 @@ export function buildShareCardPayload({
     { label: en ? 'Darkness' : '夜空暗度', val: String(darkVal || '--'), sub: String(darkSub || '') }
   ];
 
-  const peakLine = (bestAurora && bestAurora.time && Number.isFinite(bestAurora.score) && bestAurora.score >= 18)
+  const peakLine = (!isBlind && bestAurora && bestAurora.time && Number.isFinite(bestAurora.score) && bestAurora.score >= 18)
     ? (en
         ? `${bestIsNextNight ? 'Best in 24h' : 'Best tonight'}: ${bestAurora.time} (Score ${bestAurora.score}/99)`
         : `${bestIsNextNight ? '24 小時最佳時段' : '今晚最佳時段'}：${bestAurora.time}（指數 ${bestAurora.score}/99）`)
     : '';
 
   const rawNights = (Array.isArray(nights3) ? nights3 : []).slice(0, 3);
-  const hasExplicitBest = rawNights.some(n => Boolean(n?.isBest));
+  const hasExplicitBest = !isBlind && rawNights.some(n => Boolean(n?.isBest));
   let bestNightIdx = -1;
-  if (!hasExplicitBest) {
+  if (!isBlind && !hasExplicitBest) {
     let topScore = 17;
     let topClear = -1;
     rawNights.forEach((n, idx) => {
+      if (n?.kpAvailable === false) return;
       const s = Number.isFinite(n?.bestNightScore) ? n.bestNightScore : -1;
       const c = Number.isFinite(n?.bestClearPct) ? n.bestClearPct : (Number.isFinite(n?.bestClear) ? n.bestClear : -1);
       if (s > topScore || (s === topScore && s >= 18 && c > topClear)) {
@@ -73,18 +81,23 @@ export function buildShareCardPayload({
       }
     });
   }
-  const outlook = rawNights.map((n, idx) => ({
-    day: String(n?.dayLabel || '--'),
-    score: Number.isFinite(n?.bestNightScore) ? `${n.bestNightScore}` : '--',
-    clear: Number.isFinite(n?.bestClearPct) ? `${n.bestClearPct}%` : (Number.isFinite(n?.bestClear) ? `${n.bestClear}%` : '--'),
-    tone: n?.tone || 'muted',
-    isBest: hasExplicitBest ? Boolean(n?.isBest) : (idx === bestNightIdx)
-  }));
+  const outlook = rawNights.map((n, idx) => {
+    const rowBlind = isBlind && n?.kpAvailable === false;
+    return {
+      day: String(n?.dayLabel || '--'),
+      score: (!rowBlind && Number.isFinite(n?.bestNightScore)) ? `${n.bestNightScore}` : '--',
+      clear: Number.isFinite(n?.bestClearPct) ? `${n.bestClearPct}%` : (Number.isFinite(n?.bestClear) ? `${n.bestClear}%` : '--'),
+      tone: rowBlind ? 'muted' : (n?.tone || 'muted'),
+      isBest: rowBlind ? false : (hasExplicitBest ? Boolean(n?.isBest) : (idx === bestNightIdx))
+    };
+  });
 
   return {
     en,
     tier,
     total,
+    totalText,
+    noaaBlind: isBlind,
     gradeText,
     posName: safeName,
     localTimeStr: String(localTimeStr || ''),
@@ -229,7 +242,7 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.stroke();
 
-  const frac = Math.max(0.03, Math.min(1, payload.total / 99));
+  const frac = payload.noaaBlind ? 0.08 : Math.max(0.03, Math.min(1, payload.total / 99));
   ctx.lineCap = 'round';
   ctx.strokeStyle = pal.accent;
   ctx.beginPath();
@@ -242,7 +255,7 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
 
   ctx.fillStyle = '#ffffff';
   ctx.font = `900 124px ${fontStack}`;
-  ctx.fillText(String(payload.total), cx, cy + 40);
+  ctx.fillText(String(payload.totalText ?? payload.total), cx, cy + 40);
 
   // Grade pill inside ring bottom
   ctx.font = `800 28px ${fontStack}`;

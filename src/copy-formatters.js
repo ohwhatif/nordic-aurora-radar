@@ -786,32 +786,41 @@ export function buildStandbyHudViewModel({
   sc = null, bal = null, bz = null, speed = null, kp = null,
   fmiMag = null, goesSub = null, metarObs = null, metarFusion = null,
   tempStr = '', heroVm = null, sensitivity = 'standard',
-  activeAlert = null, wakeLockFailed = false, en = false
+  activeAlert = null, wakeLockFailed = false, noaaBlind = false, localCloudyOverride = false, en = false
 } = {}) {
   const sens = (sensitivity === 'sensitive' || sensitivity === 'strong') ? sensitivity : 'standard';
-  const score = Number.isFinite(Number(sc?.total)) ? Math.round(Number(sc.total)) : null;
-  const skyPct = Number.isFinite(Number(sc?.skyScore)) ? Math.round(Number(sc.skyScore)) : null;
-  const darkPct = Number.isFinite(Number(sc?.darkScore)) ? Math.round(Number(sc.darkScore)) : null;
+  const score = (sc?.total != null && Number.isFinite(Number(sc.total))) ? Math.round(Number(sc.total)) : null;
+  const skyPct = (sc?.skyScore != null && Number.isFinite(Number(sc.skyScore))) ? Math.round(Number(sc.skyScore)) : null;
+  const darkPct = (sc?.darkScore != null && Number.isFinite(Number(sc.darkScore))) ? Math.round(Number(sc.darkScore)) : null;
+  const isBlind = Boolean(noaaBlind) && !sc?.isTooBright && !sc?.outOfZone;
+  const isLocalCloudy = Boolean(localCloudyOverride) && !sc?.isTooBright && !sc?.outOfZone;
 
   // Tile 1: Index + concise dual-track summary
-  const idxVal = score !== null ? String(score) : '--';
+  const idxVal = isBlind ? '--' : (score !== null ? String(score) : '--');
   const idxTone = sc?.isTooBright ? 'blue'
-    : (score === null ? 'muted'
-      : (score >= 65 ? 'prime' : (score >= 40 ? 'good' : (score >= 18 ? 'amber' : 'muted'))));
-  const idxSub = heroVm?.headline
-    || (sc?.isTooBright ? (en ? 'Daylight · too bright' : '白晝過亮') : (en ? 'Syncing…' : '同步中…'));
+    : ((isBlind || isLocalCloudy) ? 'amber'
+      : (score === null ? 'muted'
+        : (score >= 65 ? 'prime' : (score >= 40 ? 'good' : (score >= 18 ? 'amber' : 'muted')))));
+  const idxSub = isBlind
+    ? (en ? 'NOAA offline · sky only' : 'NOAA 離線 · 僅供雲量')
+    : (heroVm?.headline
+        || (sc?.isTooBright ? (en ? 'Daylight · too bright' : '白晝過亮') : (en ? 'Syncing…' : '同步中…')));
 
   // Tile 2: Clear Sky % + local obs / temperature / darkness
-  const skyVal = skyPct !== null ? `${skyPct}%` : '--';
-  const skyTone = skyPct === null ? 'muted' : (skyPct >= 65 ? 'prime' : (skyPct >= 35 ? 'amber' : 'muted'));
+  const skyVal = isLocalCloudy ? (en ? 'Cloudy' : '現場陰天') : (skyPct !== null ? `${skyPct}%` : '--');
+  const skyTone = isLocalCloudy ? 'amber' : (skyPct === null ? 'muted' : (skyPct >= 65 ? 'prime' : (skyPct >= 35 ? 'amber' : 'muted')));
   const skyParts = [];
-  if (tempStr) skyParts.push(tempStr);
-  if (metarObs && metarFusion?.applied) {
-    skyParts.push(en ? 'Live obs' : '當地實測');
-  } else if (sc?.isTooBright) {
-    skyParts.push(en ? 'Too bright' : '天色過亮');
-  } else if (darkPct !== null) {
-    skyParts.push(en ? `Dark ${darkPct}%` : `暗度 ${darkPct}%`);
+  if (isLocalCloudy) {
+    skyParts.push(en ? 'Your report · 30m' : '手動回報 · 30 分');
+  } else {
+    if (tempStr) skyParts.push(tempStr);
+    if (metarObs && metarFusion?.applied) {
+      skyParts.push(en ? 'Live obs' : '當地實測');
+    } else if (sc?.isTooBright) {
+      skyParts.push(en ? 'Too bright' : '天色過亮');
+    } else if (darkPct !== null) {
+      skyParts.push(en ? `Dark ${darkPct}%` : `暗度 ${darkPct}%`);
+    }
   }
   const skySub = skyParts.join(' · ') || (en ? 'Cloud cover' : '分層雲量');
 
@@ -831,7 +840,7 @@ export function buildStandbyHudViewModel({
     spdInt !== null ? `${spdInt} km/s` : '',
     (etaMin !== null && liveBz !== null && liveBz <= -2) ? (en ? `~${etaMin}m` : `約 ${etaMin} 分`) : ''
   ].filter(Boolean);
-  const bzSub = bzMeta.join(' · ') || (en ? 'L1 upstream wind' : 'L1 上游太陽風');
+  const bzSub = bzMeta.join(' · ') || (isBlind ? (en ? 'NOAA offline' : 'NOAA 離線') : (en ? 'L1 upstream wind' : 'L1 上游太陽風'));
 
   // Tile 4: Local Ground Magnetometer ΔB (FMI / USGS / AWUK) OR graceful Kp / GOES fallback
   let magLbl = en ? 'Local Mag ΔB' : '當地地磁 ΔB';
@@ -853,12 +862,15 @@ export function buildStandbyHudViewModel({
     magSub = [stName, distPart, agePart].filter(Boolean).join(' · ');
   } else {
     magLbl = en ? 'Geomagnetic Kp' : '地磁活動 Kp';
-    magVal = Number.isFinite(Number(kp)) ? `Kp ${Number(kp).toFixed(1)}` : '--';
-    const kpNum = Number.isFinite(Number(kp)) ? Number(kp) : 0;
+    const hasKp = !isBlind && kp != null && Number.isFinite(Number(kp));
+    magVal = hasKp ? `Kp ${Number(kp).toFixed(1)}` : '--';
+    const kpNum = hasKp ? Number(kp) : 0;
     magTone = goesSub?.active || kpNum >= 5 ? 'prime' : (kpNum >= 3 ? 'amber' : 'muted');
-    magSub = goesSub?.active
-      ? (en ? `GOES substorm +${Math.round(goesSub.jumpNt || 0)} nT` : `GOES 副磁暴 +${Math.round(goesSub.jumpNt || 0)} nT`)
-      : (en ? 'GOES magnetic field quiet' : 'GOES 衛星磁場平靜');
+    magSub = isBlind
+      ? (en ? 'NOAA offline' : 'NOAA 離線')
+      : (goesSub?.active
+          ? (en ? `GOES substorm +${Math.round(goesSub.jumpNt || 0)} nT` : `GOES 副磁暴 +${Math.round(goesSub.jumpNt || 0)} nT`)
+          : (en ? 'GOES magnetic field quiet' : 'GOES 衛星磁場平靜'));
   }
 
   // Status banner text

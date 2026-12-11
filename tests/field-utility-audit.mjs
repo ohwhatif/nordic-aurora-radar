@@ -352,8 +352,8 @@ for (let i = 0; i < N; i++) {
   const midLatFail = midLatApp && !/未來 3 晚|熬夜|Next 3 nights|stay up|明晚|Tomorrow|Tonight|今晚|後晚|\+2 Nights/i.test(act.lead || '');
   if (record('midlat_no_horizon', midLatApp, midLatFail, `${hub.name} [${lang}]: "${act.lead}"`)) anyPain = true;
 
-  // Pain 11: Partial outage wipeout on clear strong-aurora Arctic night
-  const outApp = conn === 'partial' && hub.tier === 'arctic' && !sc.isTooBright && !sc.outOfZone && sc.skyScore >= 55 && kp >= 4.0;
+  // Pain 11: Partial outage wipeout on dark clear strong-aurora Arctic night (exclude bright twilight sunAlt > -8°)
+  const outApp = conn === 'partial' && hub.tier === 'arctic' && !sc.isTooBright && !sc.outOfZone && sunAlt <= -8 && sc.skyScore >= 55 && kp >= 4.0;
   const outFail = outApp && sc.total < 18;
   if (record('partial_outage_wipeout', outApp, outFail, `${hub.name}: kp=${kp} sc=${sc.total}`)) anyPain = true;
 

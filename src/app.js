@@ -240,6 +240,37 @@ function toast(msg, type = 'info') {
   state.toastTimer = setTimeout(() => el.classList.remove('show'), TOAST_DURATIONS[t]);
 }
 
+const LOCAL_CLOUDY_KEY = 'aurora_local_cloudy_v1';
+const LOCAL_CLOUDY_TTL_MS = 30 * 60 * 1000;
+
+function loadLocalCloudyOverride() {
+  try {
+    const raw = sessionStorage.getItem(LOCAL_CLOUDY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.posKey === 'string' && Number.isFinite(parsed.ts) && (Date.now() - parsed.ts) < LOCAL_CLOUDY_TTL_MS) {
+      return { posKey: parsed.posKey, ts: parsed.ts };
+    }
+    sessionStorage.removeItem(LOCAL_CLOUDY_KEY);
+  } catch {}
+  return null;
+}
+
+function saveLocalCloudyOverride(val) {
+  try {
+    if (val && typeof val.posKey === 'string' && Number.isFinite(val.ts)) {
+      sessionStorage.setItem(LOCAL_CLOUDY_KEY, JSON.stringify({ posKey: val.posKey, ts: val.ts }));
+    } else {
+      sessionStorage.removeItem(LOCAL_CLOUDY_KEY);
+    }
+  } catch {}
+}
+
+function clearLocalCloudyOverride() {
+  state.localCloudyOverride = null;
+  saveLocalCloudyOverride(null);
+}
+
 /** Keep address bar synchronized with selected city & language so copying URL always works */
 function syncBrowserUrl() {
   try {
@@ -441,7 +472,7 @@ function renderStandbyHud(shiftPixel = false) {
   });
 
   const st = state.renderState;
-  const sc = st?.sc || state.lastScore || null;
+  const sc = st?.effSc || state.lastScore || st?.sc || null;
   const tempRaw = st?.hereHrs?.[0]?.temp;
   const tempStr = Number.isFinite(Number(tempRaw)) ? fmtTemp(Number(tempRaw)) : '';
   const vm = buildStandbyHudViewModel({
@@ -459,6 +490,8 @@ function renderStandbyHud(shiftPixel = false) {
     sensitivity: activeSens,
     activeAlert: state.activeAlert,
     wakeLockFailed: state.wakeLockFailed,
+    noaaBlind: Boolean(st?.noaaBlind),
+    localCloudyOverride: Boolean(st?.localCloudyActive),
     en
   });
 
@@ -641,6 +674,7 @@ async function toggleAlertMode(triggerEl) {
 
 function maybeTriggerAlert(sc, goesSub, scNext, bal, pos = state.pos, fmiMag = null) {
   if (!state.alertEnabled) return;
+  if (state.renderState?.noaaBlind && !fmiMag?.active) return;
   const sensitivity = state.alertPrefs?.sensitivity || 'standard';
   const check = shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal, sensitivity });
   const nowMs = Date.now();
@@ -693,6 +727,7 @@ function loadSavedPrefs() {
   state.alertPrefs = loadAlertPrefs();
   state.travelMode = loadTravelMode();
   state.watchlist = loadWatchlist();
+  state.localCloudyOverride = loadLocalCloudyOverride();
   applyRedModeUI();
   syncTravelModeUI();
   const urlPos = parseUrlLocation(location.search);
@@ -1607,7 +1642,7 @@ function renderWaveCard(focusBest = false) {
   const bestInVis = isOutOfZone ? null : pickBestInSlice(vis);
   const bestTimeLbl = bestInVis ? formatHourLabel(bestInVis, en) : '';
   const bestIsNextNight = bestInVis ? isNextNightHour(bestInVis) : false;
-  const dirs = state.renderState?.dirResults;
+  const dirs = state.renderState?.effDirResults || state.renderState?.dirResults;
   const worthChase = state.renderState?.compassOpts ? Boolean(state.renderState.compassOpts.auroraWorthViewing) : true;
   const compassGood = worthChase && (!Array.isArray(dirs) || dirs.length < 2 || Boolean(summarizeCompass(dirs, getLang(), state.renderState?.compassOpts)?.good));
   const bestText = formatWavePeakSummary({
@@ -2185,18 +2220,58 @@ function renderFromState(st) {
   if (!hereHrs || !hereHrs.length) return;
   const c0 = hereHrs[0].block;
 
-  // Dynamic ambient sky mood (subtle 1P atmosphere)
-  const severeStorm = Boolean((noaaAlert?.active && (noaaAlert.kind === 'cme-shock' || (noaaAlert.gScale || 0) >= 3)) || (noaaScales?.currentScale || 0) >= 3);
-  document.body.dataset.mood = severeStorm ? 'storm' : (sc.total >= 65 ? 'prime' : (sc.total >= 35 ? 'active' : 'quiet'));
+  const posBucketKey = `${Math.round(pos.lat * 2) / 2},${Math.round(pos.lon * 2) / 2}`;
+  const noaaBlind = !noaaOk && !Number.isFinite(kp) && !Number.isFinite(bz) && !Number.isFinite(ovation) && !Number.isFinite(hpiGw);
+  if (state.localCloudyOverride && (Date.now() - state.localCloudyOverride.ts) >= LOCAL_CLOUDY_TTL_MS) {
+    clearLocalCloudyOverride();
+  }
+  const localCloudyActive = Boolean(
+    state.localCloudyOverride &&
+    state.localCloudyOverride.posKey === posBucketKey &&
+    (Date.now() - state.localCloudyOverride.ts) < LOCAL_CLOUDY_TTL_MS &&
+    !sc.isTooBright && !sc.outOfZone
+  );
 
   const metarCalibrated = Boolean(
     metarObs && metarFusion?.applied && (metarObs.distKm ?? 99) <= 25 && (metarObs.ageMin ?? 99) <= 60
   );
   const effSubstormJump = Math.max(goesSub ? goesSub.jumpNt : 0, fmiMag?.groundSubstormJumpNt || 0);
   const substormSource = (fmiMag?.groundSubstormJumpNt || 0) > (goesSub ? goesSub.jumpNt : 0) ? (fmiMag?.source || 'FMI') : 'GOES';
+  const effC0 = localCloudyActive ? 92 : c0;
+  const effSc = localCloudyActive
+    ? computeAuroraScore({
+        lat: pos.lat, lon: pos.lon, cloudNow: 92, sunAlt: sunAltNow,
+        bz: safeBal.nowBz ?? bz, speed, kp, ovation, hpiGw,
+        substormJumpNt: effSubstormJump, pdyn: safeBal.nowPdyn, shockJumpNpa: safeBal.nowShockJumpNpa,
+        newell: safeBal.nowNewell, preconditionedNewell60: safeBal.avgNewell60,
+        preconditionedNewell360: safeBal.avgNewell360 ?? null,
+        preconditionedNewell720: safeBal.avgNewell720 ?? null,
+        sigmaB: safeBal.nowSigmaB ?? 0,
+        dst: st.effectiveDst?.dstNow ?? kyotoDst?.dst ?? null,
+        estDstStar: safeBal.nowDstStarL1 ?? null,
+        mlt: mltNow, effMoonPct: moon.effMoonPct
+      })
+    : sc;
+  const effDirResults = (localCloudyActive && Array.isArray(dirResults))
+    ? dirResults.map(d => {
+        if (!d) return d;
+        if (d.key === 'here') return { ...d, avg3h: 92, nowC: 92 };
+        return { ...d, hereAtEtaAvg3h: null };
+      })
+    : dirResults;
+
+  st.noaaBlind = noaaBlind;
+  st.localCloudyActive = localCloudyActive;
+  st.effSc = effSc;
+  st.effDirResults = effDirResults;
+
+  // Dynamic ambient sky mood (subtle 1P atmosphere)
+  const severeStorm = Boolean((noaaAlert?.active && (noaaAlert.kind === 'cme-shock' || (noaaAlert.gScale || 0) >= 3)) || (noaaScales?.currentScale || 0) >= 3);
+  document.body.dataset.mood = severeStorm ? 'storm' : (noaaBlind ? 'quiet' : (effSc.total >= 65 ? 'prime' : (effSc.total >= 35 ? 'active' : 'quiet')));
+
   const expNow = explainAuroraScore({
     lat: pos.lat, lon: pos.lon,
-    cloudNow: c0, sunAlt: sunAltNow,
+    cloudNow: effC0, sunAlt: sunAltNow,
     bz: safeBal.nowBz ?? bz, speed, kp, ovation, hpiGw,
     substormJumpNt: effSubstormJump, substormSource,
     pdyn: safeBal.nowPdyn, shockJumpNpa: safeBal.nowShockJumpNpa,
@@ -2274,10 +2349,10 @@ function renderFromState(st) {
       ? `Local weather station (${stLabel}, ${stDistInt} km) observed ${metarObs.clearPct}% clear ${stAgeEn}${metarObs.ceilingM ? ` · cloud base ${metarObs.ceilingM} m` : ''}; short-term clouds adjusted.`
       : `當地氣象站（${stLabel}，距 ${stDistInt} km）${stAgeZh}實測晴空率 ${metarObs.clearPct}%${metarObs.ceilingM ? ` · 雲底 ${metarObs.ceilingM} m` : ''}，已用於修正短時雲量預報。`;
   }
-  renderTrustSheetLive(expNow, sc, rawParts.join(' · '), metarNote, st);
+  renderTrustSheetLive(expNow, effSc, rawParts.join(' · '), metarNote, st);
 
   setHtml('skySvg', buildSkySceneSVG({
-    cloudPct: c0, auroraScore: sc.auroraScore, moonUp: moon.up, moonPct: moon.pct, isTooBright: sc.isTooBright
+    cloudPct: effC0, auroraScore: effSc.auroraScore, moonUp: moon.up, moonPct: moon.pct, isTooBright: effSc.isTooBright
   }));
 
   const t0Int = Math.round(hereHrs[0].temp) || 0;
@@ -2287,41 +2362,9 @@ function renderFromState(st) {
   const isExtremeCold = (t0Int <= -25 || wc0Int <= -32);
   const isBlowingSnow = (wind0 >= 9 && t0Int <= 1 && precip0 >= 0.2);
 
-  const posBucketKey = `${Math.round(pos.lat * 2) / 2},${Math.round(pos.lon * 2) / 2}`;
-  const noaaBlind = !noaaOk && !Number.isFinite(kp) && !Number.isFinite(bz) && !Number.isFinite(ovation) && !Number.isFinite(hpiGw);
-  const localCloudyActive = Boolean(
-    state.localCloudyOverride &&
-    state.localCloudyOverride.posKey === posBucketKey &&
-    (Date.now() - state.localCloudyOverride.ts) < 30 * 60000 &&
-    !sc.isTooBright && !sc.outOfZone
-  );
-  if (state.localCloudyOverride && (Date.now() - state.localCloudyOverride.ts) >= 30 * 60000) {
-    state.localCloudyOverride = null;
-  }
   const skyRange = (!localCloudyActive && !noaaBlind && !sc.isTooBright && !sc.outOfZone)
     ? computeHeroSkyRange({ cloudConsensus, nowHour: hereHrs[0], metarCalibrated })
     : null;
-  const effSc = localCloudyActive
-    ? computeAuroraScore({
-        lat: pos.lat, lon: pos.lon, cloudNow: 92, sunAlt: sunAltNow,
-        bz: safeBal.nowBz ?? bz, speed, kp, ovation, hpiGw,
-        substormJumpNt: effSubstormJump, pdyn: safeBal.nowPdyn, shockJumpNpa: safeBal.nowShockJumpNpa,
-        newell: safeBal.nowNewell, preconditionedNewell60: safeBal.avgNewell60,
-        preconditionedNewell360: safeBal.avgNewell360 ?? null,
-        preconditionedNewell720: safeBal.avgNewell720 ?? null,
-        sigmaB: safeBal.nowSigmaB ?? 0,
-        dst: st.effectiveDst?.dstNow ?? kyotoDst?.dst ?? null,
-        estDstStar: safeBal.nowDstStarL1 ?? null,
-        mlt: mltNow, effMoonPct: moon.effMoonPct
-      })
-    : sc;
-  const effDirResults = (localCloudyActive && Array.isArray(dirResults))
-    ? dirResults.map(d => {
-        if (!d) return d;
-        if (d.key === 'here') return { ...d, avg3h: 92, nowC: 92 };
-        return { ...d, hereAtEtaAvg3h: null };
-      })
-    : dirResults;
 
   // Flex-wrapped atomic sub-metrics (zero awkward floating dot wrap at 19px-21px)
   const skyParts = localCloudyActive
@@ -2398,21 +2441,30 @@ function renderFromState(st) {
   setHtml('heroTags', heroTags.join('<span class="meta-sep" aria-hidden="true"></span>'));
 
   const darkWin = computeDarkWindow(refNow, pos.lat, pos.lon, pos.tz);
-  st.noaaBlind = noaaBlind;
   st.darkWinState = darkWin?.state || null;
   const sunAltNext30 = computeSolarElevation(new Date(refNow.getTime() + 30 * 60000), pos.lat, pos.lon);
+
+  if ((!Array.isArray(st.scoredHours) || !st.scoredHours.length) && Array.isArray(state.scoredHours) && state.scoredHours.length) {
+    st.scoredHours = state.scoredHours;
+  }
+  const baseHrs = Array.isArray(st.scoredHours) && st.scoredHours.length ? st.scoredHours : state.scoredHours;
+  const activeHrs = (localCloudyActive && Array.isArray(baseHrs) && baseHrs.length)
+    ? [{ ...baseHrs[0], clear: 8, block: 92, score: effSc.total, scoreLow: effSc.total, scoreHigh: effSc.total }, ...baseHrs.slice(1)]
+    : baseHrs;
+  if (Array.isArray(activeHrs) && activeHrs.length) {
+    state.scoredHours = activeHrs;
+    state.bestAurora = pickBestInSlice(activeHrs.slice(0, 24));
+  }
+
   const localizedNights3 = multiDayPts
     ? summarize3NightOutlook({
         cloudPoints: multiDayPts, kpForecast: kpForecast || [], currentKp: kp,
         lat: pos.lat, lon: pos.lon, timeZone: pos.tz, nowDate: refNow,
         enlilForecast: enlilForecast || null,
-        chartHours: Array.isArray(st.scoredHours) && st.scoredHours.length ? st.scoredHours : state.scoredHours
+        chartHours: activeHrs
       })
     : nights3;
   state.localizedNights3 = localizedNights3;
-
-  const activeHrs = Array.isArray(st.scoredHours) && st.scoredHours.length ? st.scoredHours : state.scoredHours;
-  if (Array.isArray(st.scoredHours) && st.scoredHours.length) state.scoredHours = st.scoredHours;
 
   const compassSum = summarizeCompass(effDirResults, getLang(), compassOpts);
   const bestDir = (compassSum?.good && compassSum.bestKey && compassSum.bestKey !== 'here' && Array.isArray(effDirResults))
@@ -2641,7 +2693,7 @@ async function refreshAll(manual, { forceNoaa = false, bypassThrottle = false } 
 
       renderFromState(state.renderState);
       updateClockAndPhoto();
-      maybeTriggerAlert(snap.renderState.sc, snap.renderState.goesSub, snap.renderState.scNext, snap.renderState.bal, pos, snap.renderState.fmiMag);
+      maybeTriggerAlert(state.renderState?.effSc || state.lastScore || snap.renderState.sc, snap.renderState.goesSub, snap.renderState.scNext, snap.renderState.bal, pos, snap.renderState.fmiMag);
 
       // Only persist SWR cache when NOAA is live OR no valid cached NOAA exists (never overwrite good cached NOAA with empty nulls)
       if (noaaOk || noaa.noaaStaleFallback || !swrNoaaFb) {
@@ -2692,7 +2744,7 @@ async function refreshAll(manual, { forceNoaa = false, bypassThrottle = false } 
         syncBannerBudget();
         renderFromState(state.renderState);
         updateClockAndPhoto();
-        maybeTriggerAlert(snap.renderState.sc, snap.renderState.goesSub, snap.renderState.scNext, snap.renderState.bal, pos, snap.renderState.fmiMag);
+        maybeTriggerAlert(state.renderState?.effSc || state.lastScore || snap.renderState.sc, snap.renderState.goesSub, snap.renderState.scNext, snap.renderState.bal, pos, snap.renderState.fmiMag);
       } else {
         handleOfflineFallback(pos, { sameCityRendered });
       }
@@ -2874,6 +2926,7 @@ function applyGpsPosition(lat, lon, accuracy, { closeSheet = true, autoFollow = 
   const myLocSeq = ++state.locationSeq;
   state.camUserPicked = false;
   state.urlHasExplicitPos = false;
+  clearLocalCloudyOverride();
   if (!autoFollow) {
     state.activeAlert = null;
     state.alertTransition = null;
@@ -2989,6 +3042,7 @@ function pickPreset(nameZh, nameEn, lat, lon, btn) {
   state.locationSeq++;
   state.camUserPicked = false;
   state.urlHasExplicitPos = false;
+  clearLocalCloudyOverride();
   state.activeAlert = null;
   state.alertTransition = null;
   state.lastAlertMs = 0;
@@ -3046,6 +3100,7 @@ function applyPickedCity(found) {
   clearSearchResults();
   state.camUserPicked = false;
   state.urlHasExplicitPos = false;
+  clearLocalCloudyOverride();
   state.activeAlert = null;
   state.alertTransition = null;
   state.lastAlertMs = 0;
@@ -3119,9 +3174,15 @@ async function shareStatus() {
   const en = isEn();
   trackEvent('share-link', 'Share Link');
   const shareUrl = buildShareUrl(location.href, state.pos, getLang());
-  const sc = state.lastScore;
-  const scStr = sc ? (en ? `${sc.total} (${tGrade(sc.grade, 'en').replace(/^[^\p{L}\p{N}]+\s*/u, '')})` : `${sc.total}（${tGrade(sc.grade, 'zh').replace(/^[^\p{L}\p{N}]+\s*/u, '')}）`) : (en ? 'Updating' : '更新中');
-  const visHint = !sc || sc.isTooBright
+  const sc = state.renderState?.effSc || state.lastScore || state.renderState?.sc || null;
+  const isBlind = Boolean(state.renderState?.noaaBlind) && !sc?.isTooBright && !sc?.outOfZone;
+  const isLocalCloudy = Boolean(state.renderState?.localCloudyActive) && !sc?.isTooBright && !sc?.outOfZone;
+  const scStr = isBlind
+    ? (en ? '-- (NOAA Offline)' : '--（NOAA 離線）')
+    : (isLocalCloudy && sc
+        ? (en ? `${sc.total} (Cloudy here)` : `${sc.total}（現場陰天）`)
+        : (sc ? (en ? `${sc.total} (${tGrade(sc.grade, 'en').replace(/^[^\p{L}\p{N}]+\s*/u, '')})` : `${sc.total}（${tGrade(sc.grade, 'zh').replace(/^[^\p{L}\p{N}]+\s*/u, '')}）`) : (en ? 'Updating' : '更新中')));
+  const visHint = !sc || sc.isTooBright || isBlind || isLocalCloudy
     ? ''
     : (sc.total >= 65
         ? (en ? ' · Bright to naked eye' : ' · 肉眼清楚可見')
@@ -3131,9 +3192,11 @@ async function shareStatus() {
   const title = en ? `[${getPosDisplayName()}] Aurora ${scStr}${visHint}` : `【${getPosDisplayName()}】極光指數 ${scStr}${visHint}`;
   const skyVal = $('fSkyVal')?.textContent || '';
   const skySub = $('fSkySub')?.textContent || '';
-  const skyLine = skyVal && skyVal !== '--'
-    ? (en ? `${skyVal} clear${skySub ? ` · ${skySub}` : ''}` : `晴空率 ${skyVal}${skySub ? ` · ${skySub}` : ''}`)
-    : skySub;
+  const skyLine = isLocalCloudy
+    ? (en ? 'Marked cloudy here (your report)' : '現場手動標記為陰天')
+    : (skyVal && skyVal !== '--'
+        ? (en ? `${skyVal} clear${skySub ? ` · ${skySub}` : ''}` : `晴空率 ${skyVal}${skySub ? ` · ${skySub}` : ''}`)
+        : skySub);
   const best = state.bestAurora;
   let bestIsNextNight = false;
   if (best && Number.isFinite(best.dtMs)) {
@@ -3142,7 +3205,7 @@ async function shareStatus() {
     bestIsNextNight = getZoneParts(new Date(best.dtMs - 12 * 3600000), tz).dateStr
       !== getZoneParts(new Date(refMs - 12 * 3600000), tz).dateStr;
   }
-  const bestLine = (best && best.time && Number.isFinite(best.score) && best.score >= 18)
+  const bestLine = (!isBlind && best && best.time && Number.isFinite(best.score) && best.score >= 18)
     ? (en
         ? `\n• ${bestIsNextNight ? 'Best in 24h' : 'Best tonight'}: ${best.time} (score ${best.score})`
         : `\n• ${bestIsNextNight ? '24 小時最佳' : '今晚最佳'}：${best.time}（指數 ${best.score}）`)
@@ -3171,7 +3234,7 @@ async function shareForecastCard() {
   btns.forEach(b => { b.disabled = true; });
   try {
     const shareUrl = buildShareUrl(location.href, state.pos, getLang());
-    const sc = state.lastScore || state.renderState?.sc || null;
+    const sc = state.renderState?.effSc || state.lastScore || state.renderState?.sc || null;
     const best = state.bestAurora;
     let bestIsNextNight = false;
     if (best && Number.isFinite(best.dtMs)) {
@@ -3196,6 +3259,8 @@ async function shareForecastCard() {
       bestIsNextNight,
       nights3: state.localizedNights3 || state.renderState?.nights3 || [],
       localTimeStr,
+      noaaBlind: Boolean(state.renderState?.noaaBlind),
+      localCloudyOverride: Boolean(state.renderState?.localCloudyActive),
       lang: getLang()
     });
     haptic(8);
@@ -3381,8 +3446,9 @@ async function compareTripCities() {
 
 // ====== Trust, Telemetry & Sources Bottom-Sheet ======
 function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, metarNote = null, stOpt = null) {
+  const stLive = stOpt || state.renderState;
   const exp = expOpt || state.explainState;
-  const sc = scOpt || state.renderState?.sc;
+  const sc = scOpt || stLive?.effSc || state.lastScore || stLive?.sc;
   if (!exp || !sc) return;
   state.explainState = exp;
   if (rawTelemetry !== null) state.lastRawTelemetry = rawTelemetry;
@@ -3391,10 +3457,16 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
   const effMetarNote = metarNote !== null ? metarNote : (state.lastMetarNote || '');
   const en = isEn();
   const colOut = scoreCssColor(sc.color);
+  const isBlind = Boolean(stLive?.noaaBlind) && !sc.isTooBright && !sc.outOfZone;
+  const isLocalCloudy = Boolean(stLive?.localCloudyActive) && !sc.isTooBright && !sc.outOfZone;
 
-  setHtml('tsLiveTitle', en
-    ? `Why is the score <strong id="tsLiveTotal" style="color:${colOut}">${sc.total}/99</strong> now?`
-    : `為何現在指數是 <strong id="tsLiveTotal" style="color:${colOut}">${sc.total}/99</strong>？`);
+  setHtml('tsLiveTitle', isBlind
+    ? (en
+        ? 'NOAA feed is offline <strong id="tsLiveTotal" style="color:var(--amber)">(sky &amp; darkness only)</strong>'
+        : 'NOAA 資料暫時離線 <strong id="tsLiveTotal" style="color:var(--amber)">（僅顯示雲量與暗度）</strong>')
+    : (en
+        ? `Why is the score <strong id="tsLiveTotal" style="color:${colOut}">${sc.total}/99</strong> now?`
+        : `為何現在指數是 <strong id="tsLiveTotal" style="color:${colOut}">${sc.total}/99</strong>？`));
   const setCell = (id, html, col) => { const el = $(id); if (el) { el.innerHTML = html; el.style.color = col; } };
   const skyEffPct = Number.isFinite(exp.breakdown?.skyFactor)
     ? Math.round(exp.breakdown.skyFactor * 100)
@@ -3402,29 +3474,50 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
   const darkEffPct = sc.isTooBright
     ? 0
     : (Number.isFinite(exp.breakdown?.darkFactor) ? Math.round(exp.breakdown.darkFactor * 100) : sc.darkScore);
-  setText('tsLblSky', skyEffPct !== sc.skyScore
-    ? (en ? 'Sky factor' : '晴空係數')
-    : term(TERMS.clearSky, en));
-  setCell('tsValSky', `${skyEffPct}<span class="ts-unit">%</span>`, barColor(sc.skyScore));
-  setCell('tsValAur', `${sc.auroraScore}<span class="ts-unit">/100</span>`, barColor(sc.auroraScore));
+  setText('tsLblSky', isLocalCloudy
+    ? (en ? 'Local report' : '現場回報晴空')
+    : (skyEffPct !== sc.skyScore
+        ? (en ? 'Sky factor' : '晴空係數')
+        : term(TERMS.clearSky, en)));
+  setCell('tsValSky', `${skyEffPct}<span class="ts-unit">%</span>`, isLocalCloudy ? 'var(--amber)' : barColor(sc.skyScore));
+  setCell('tsValAur', isBlind ? (en ? 'Offline' : '離線') : `${sc.auroraScore}<span class="ts-unit">/100</span>`, isBlind ? 'var(--amber)' : barColor(sc.auroraScore));
   setCell('tsValDark', `${darkEffPct}<span class="ts-unit">%</span>`, sc.isTooBright ? 'var(--blue)' : barColor(sc.darkScore));
-  setCell('tsValOut', `${sc.total}<span class="ts-unit">/99</span>`, colOut);
+  setCell('tsValOut', isBlind ? '--' : `${sc.total}<span class="ts-unit">/99</span>`, isBlind ? 'var(--amber)' : colOut);
 
   const badge = $('tsLiveBadge');
   if (badge) {
-    const bCls = exp.score.statusTier === 'optimal'
-      ? 'ok'
-      : (exp.bottleneck.key === 'gate-low-lat' || exp.bottleneck.key === 'clouds' ? 'block' : (exp.bottleneck.key === 'gate-daylight' || exp.bottleneck.key === 'quiet-aurora' ? 'info' : 'warn'));
-    badge.textContent = exp.bottleneck.label;
-    badge.className = `ts-badge ${bCls}`;
+    if (isBlind) {
+      badge.textContent = en ? 'NOAA offline' : 'NOAA 離線';
+      badge.className = 'ts-badge warn';
+    } else if (isLocalCloudy) {
+      badge.textContent = en ? 'Cloudy here' : '現場陰天';
+      badge.className = 'ts-badge block';
+    } else {
+      const bCls = exp.score.statusTier === 'optimal'
+        ? 'ok'
+        : (exp.bottleneck.key === 'gate-low-lat' || exp.bottleneck.key === 'clouds' ? 'block' : (exp.bottleneck.key === 'gate-daylight' || exp.bottleneck.key === 'quiet-aurora' ? 'info' : 'warn'));
+      badge.textContent = exp.bottleneck.label;
+      badge.className = `ts-badge ${bCls}`;
+    }
   }
-  const diagBase = exp.bottleneck.headline || '';
-  const skyDeltaNote = (skyEffPct !== sc.skyScore && sc.skyScore > 0 && !diagBase.includes('晴空係數') && !diagBase.includes('sky factor'))
-    ? (en
-        ? ` (Sky factor ${skyEffPct}% reflects thin-cloud & activity weighting on ${sc.skyScore}% clear sky.)`
-        : `（晴空係數 ${skyEffPct}% 為原始晴空 ${sc.skyScore}% 依雲層透光與活動強度加權。）`)
-    : '';
-  setText('tsDiagTxt', `${diagBase}${skyDeltaNote}`);
+  if (isBlind) {
+    setText('tsDiagTxt', en
+      ? 'NOAA live space-weather feeds are offline right now. Showing local sky and darkness only until feeds reconnect.'
+      : '目前無法取得 NOAA 即時太陽風與極光資料，以下先提供當地雲量與夜空暗度，待連線恢復後將自動更新完整指數。');
+  } else {
+    const localNote = isLocalCloudy
+      ? (en
+          ? 'Using your local cloudy report (clear sky set to 8% for 30 min). '
+          : '已依你回報的「現場陰天」暫將目前晴空設為 8%（30 分鐘後自動恢復）。')
+      : '';
+    const diagBase = exp.bottleneck.headline || '';
+    const skyDeltaNote = (!isLocalCloudy && skyEffPct !== sc.skyScore && sc.skyScore > 0 && !diagBase.includes('晴空係數') && !diagBase.includes('sky factor'))
+      ? (en
+          ? ` (Sky factor ${skyEffPct}% reflects thin-cloud & activity weighting on ${sc.skyScore}% clear sky.)`
+          : `（晴空係數 ${skyEffPct}% 為原始晴空 ${sc.skyScore}% 依雲層透光與活動強度加權。）`)
+      : '';
+    setText('tsDiagTxt', `${localNote}${diagBase}${skyDeltaNote}`);
+  }
   const mn = $('tsMetarNote');
   if (mn) {
     if (effMetarNote) {
@@ -3435,7 +3528,6 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
       mn.textContent = '';
     }
   }
-  const stLive = stOpt || state.renderState;
   const ln = $('tsLightNote');
   if (ln) {
     const posLive = stLive?.pos || state.pos;
@@ -4143,11 +4235,12 @@ function bindEvents() {
     if (lcBtn) {
       const actMode = lcBtn.dataset.localCloudy;
       if (actMode === 'reset') {
-        state.localCloudyOverride = null;
+        clearLocalCloudyOverride();
       } else {
         const p = state.renderState?.pos || state.pos;
         const posKey = `${Math.round(p.lat * 2) / 2},${Math.round(p.lon * 2) / 2}`;
         state.localCloudyOverride = { posKey, ts: Date.now() };
+        saveLocalCloudyOverride(state.localCloudyOverride);
       }
       haptic(8);
       if (state.renderState) renderFromState(state.renderState);

@@ -9,6 +9,7 @@ import * as charts from '../src/charts.js';
 import * as storage from '../src/storage.js';
 import * as dataClient from '../src/data-client.js';
 import * as copyFmt from '../src/copy-formatters.js';
+import * as shareCard from '../src/share-card.js';
 import { evaluateHistoricalBenchmark, evaluateAstronomyBenchmark } from './benchmark.mjs';
 
 const api = { ...engine, ...charts };
@@ -5254,5 +5255,87 @@ test('90. v87 Physics-Ceiling Field UX: Honest Sky Range, 1-Tap Local Cloudy Res
   assert.equal(hyd.renderState.offlineAgeMin, 25);
   assert.equal(hyd.renderState.dirResults[1].returnHazard, true);
 });
+
+test('91. v88 Cross-Surface Parity: Honest NOAA-Blind & Local-Cloudy Sync Across Standby HUD, Share Card, Trust Sheet & Session Persistence', () => {
+  const scBlind = { total: 2, skyScore: 85, auroraScore: 3, darkScore: 95, isTooBright: false, outOfZone: null, grade: 'low', color: '#94a3b8' };
+  const scLocal = { total: 16, skyScore: 8, auroraScore: 86, darkScore: 95, isTooBright: false, outOfZone: null, grade: 'low', color: '#fbbf24' };
+
+  // (a) Standby HUD: NOAA blind renders '--' instead of fake '2' or 'Kp 0.0', and local cloudy override shows '現場陰天' / 'Cloudy'
+  const hudBlindZh = copyFmt.buildStandbyHudViewModel({ sc: scBlind, kp: null, noaaBlind: true, en: false });
+  const hudBlindEn = copyFmt.buildStandbyHudViewModel({ sc: scBlind, kp: null, noaaBlind: true, en: true });
+  assert.equal(hudBlindZh.tiles.index.val, '--');
+  assert.equal(hudBlindZh.tiles.mag.val, '--');
+  assert.match(hudBlindZh.tiles.index.sub, /NOAA 離線/);
+  assert.equal(hudBlindEn.tiles.index.val, '--');
+  assert.equal(hudBlindEn.tiles.mag.val, '--');
+  assert.match(hudBlindEn.tiles.index.sub, /NOAA offline/i);
+  assert.ok(!`${hudBlindEn.tiles.index.sub} ${hudBlindEn.tiles.bz.sub} ${hudBlindEn.tiles.mag.sub}`.includes('—'), 'EN Standby HUD must have zero em-dashes');
+
+  const hudCloudyZh = copyFmt.buildStandbyHudViewModel({ sc: scLocal, localCloudyOverride: true, en: false });
+  const hudCloudyEn = copyFmt.buildStandbyHudViewModel({ sc: scLocal, localCloudyOverride: true, en: true });
+  assert.equal(hudCloudyZh.tiles.index.val, '16');
+  assert.equal(hudCloudyZh.tiles.sky.val, '現場陰天');
+  assert.match(hudCloudyZh.tiles.sky.sub, /手動回報/);
+  assert.equal(hudCloudyEn.tiles.sky.val, 'Cloudy');
+  assert.match(hudCloudyEn.tiles.sky.sub, /Your report/i);
+
+  // (b) Share card payload & canvas renderer: noaaBlind renders '--', suppresses peakLine & blind outlook rows; localCloudyOverride labels 'Cloudy Here'
+  const cardBlindEn = shareCard.buildShareCardPayload({
+    pos: { name: 'Norway · Tromsø', nameEn: 'Norway · Tromsø' },
+    posName: 'Norway · Tromsø',
+    sc: scBlind,
+    skyVal: '85%',
+    aurVal: 'Offline',
+    darkVal: '95%',
+    bestAurora: { time: '23:00', score: 54 },
+    nights3: [
+      { dayLabel: 'Tonight', bestNightScore: 2, bestClearPct: 85, kpAvailable: false, isBest: true },
+      { dayLabel: 'Tomorrow', bestNightScore: 3, bestClearPct: 60, kpAvailable: false }
+    ],
+    noaaBlind: true,
+    lang: 'en'
+  });
+  assert.equal(cardBlindEn.totalText, '--');
+  assert.equal(cardBlindEn.gradeText, 'NOAA Offline');
+  assert.equal(cardBlindEn.peakLine, '');
+  assert.equal(cardBlindEn.outlook[0].score, '--');
+  assert.equal(cardBlindEn.outlook[0].isBest, false);
+
+  const drawnTexts = [];
+  const fakeGrad = { addColorStop() {} };
+  const fakeCtx = {
+    createLinearGradient: () => fakeGrad,
+    createRadialGradient: () => fakeGrad,
+    fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arcTo() {}, closePath() {},
+    arc() {}, stroke() {}, fill() {}, save() {}, restore() {}, clip() {},
+    measureText: (t) => ({ width: String(t).length * 14 }),
+    fillText(txt, x, y) {
+      assert.ok(Number.isFinite(x) && Number.isFinite(y), `Canvas fillText coords must be finite for "${txt}"`);
+      drawnTexts.push(String(txt));
+    }
+  };
+  shareCard.renderShareCardCanvas(cardBlindEn, { getContext: () => fakeCtx, width: 0, height: 0 });
+  assert.ok(drawnTexts.includes('--') && drawnTexts.includes('NOAA Offline'), 'NOAA-blind share card canvas must render "--" and "NOAA Offline"');
+  assert.ok(!drawnTexts.includes('2'), 'NOAA-blind share card canvas must not leak fake score "2"');
+
+  const cardCloudyZh = shareCard.buildShareCardPayload({
+    pos: { name: '挪威 · Tromsø', nameEn: 'Norway · Tromsø' },
+    posName: '挪威 · Tromsø',
+    sc: scLocal,
+    localCloudyOverride: true,
+    lang: 'zh'
+  });
+  assert.equal(cardCloudyZh.totalText, '16');
+  assert.equal(cardCloudyZh.gradeText, '現場陰天');
+
+  // (c) app.js cross-surface invariants: effSc computed before Trust Sheet, sessionStorage persistence, clear on location switch, alert guard
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+  assert.ok(appSrc.indexOf('st.effSc = effSc;') > 0 && appSrc.indexOf('st.effSc = effSc;') < appSrc.indexOf('renderTrustSheetLive(expNow, effSc'),
+    'renderFromState must compute effSc before rendering Trust Sheet');
+  assert.ok(appSrc.includes("LOCAL_CLOUDY_KEY = 'aurora_local_cloudy_v1'"), 'localCloudyOverride must persist via sessionStorage');
+  assert.ok((appSrc.match(/clearLocalCloudyOverride\(\)/g) || []).length >= 5, 'localCloudyOverride must clear on GPS/preset/search city switches, expiry, and reset');
+  assert.ok(appSrc.includes('if (state.renderState?.noaaBlind && !fmiMag?.active) return;'), 'maybeTriggerAlert must suppress alerts during total NOAA outage');
+});
+
 
 
