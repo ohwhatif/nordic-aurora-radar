@@ -375,13 +375,35 @@ export function formatStormAlertDetail({
 }
 
 /**
+ * Compute an honest clear-sky percentage range (e.g. 20–80%) when weather models diverge sharply
+ * or ensemble spread is wide and no nearby ground station overrides it.
+ */
+export function computeHeroSkyRange({ cloudConsensus = null, nowHour = null, metarCalibrated = false } = {}) {
+  if (metarCalibrated) return null;
+  if (cloudConsensus && Number.isFinite(cloudConsensus.metAvg3h) && Number.isFinite(cloudConsensus.omAvg3h) && (cloudConsensus.diffPct ?? 0) >= 25) {
+    const c1 = Math.max(0, Math.min(100, Math.round(100 - cloudConsensus.metAvg3h)));
+    const c2 = Math.max(0, Math.min(100, Math.round(100 - cloudConsensus.omAvg3h)));
+    const lo = Math.min(c1, c2);
+    const hi = Math.max(c1, c2);
+    if (hi - lo >= 20) return { lo, hi, spread: hi - lo, source: 'models' };
+  }
+  if (nowHour && Number.isFinite(nowHour.clearLow) && Number.isFinite(nowHour.clearHigh)) {
+    const lo = Math.max(0, Math.min(100, Math.round(nowHour.clearLow)));
+    const hi = Math.max(0, Math.min(100, Math.round(nowHour.clearHigh)));
+    if (hi - lo >= 35) return { lo, hi, spread: hi - lo, source: 'ensemble' };
+  }
+  return null;
+}
+
+/**
  * Pure Hero ViewModel builder (Single Source of Truth for aurSubHtml, heroCue, heroSub,
  * plain-language headline, and Naked Eye vs Phone Night Mode dual-track guidance).
  * Keeps src/app.js thin while letting copy-contract.mjs exhaustively verify Hero copy invariants.
  */
 export function buildHeroViewModel({
   pos = { lat: 69.65, lon: 18.96 }, sc = {}, kp = null, mltNow = null, darkWin = null,
-  act = {}, activeHrs = [], localizedNights3 = [], refNowMs = Date.now(), urbanGlare = null, noaaBlind = false, en = false
+  act = {}, activeHrs = [], localizedNights3 = [], refNowMs = Date.now(), urbanGlare = null,
+  noaaBlind = false, skyRange = null, localCloudyOverride = false, escapeSummary = null, en = false
 } = {}) {
   const kpShort = kp !== null && Number.isFinite(Number(kp)) ? Number(kp).toFixed(1) : '--';
   const baseMag = (Number.isFinite(pos?.lat) && Number.isFinite(pos?.lon))
@@ -418,6 +440,32 @@ export function buildHeroViewModel({
   const total = Number(sc.total) || 0;
   const skyScore = Number(sc.skyScore) || 0;
   const aurScore = Number(sc.auroraScore) || 0;
+
+  if (localCloudyOverride && !sc.isTooBright && sc.outOfZone !== 'low-lat') {
+    const hasEscape = Boolean(escapeSummary?.label && Number.isFinite(escapeSummary?.clear3h));
+    const escTxtZh = hasEscape
+      ? `周邊較晴方向：${escapeSummary.label}（晴空約 ${escapeSummary.clear3h}%）`
+      : '周邊同樣雲厚，建議先看實拍鏡頭或稍後再確認';
+    const escTxtEn = hasEscape
+      ? `Clearer nearby: ${escapeSummary.label} (~${escapeSummary.clear3h}% clear)`
+      : 'Nearby areas are also cloudy · check live sky cams or wait';
+    return {
+      aurSubHtml,
+      headline: en ? 'Marked Cloudy Here' : '現場已標記為陰天',
+      pillTone: 'amber',
+      showDualTrack: true,
+      eyeText: en ? 'Blocked by local clouds' : '頭頂雲層遮擋',
+      eyeTone: 'muted',
+      camText: hasEscape
+        ? (en ? 'Try clearer skies nearby' : '改往周邊晴空或看實拍')
+        : (en ? 'Check sky cams for breaks' : '看實拍鏡頭等雲縫'),
+      camTone: 'amber',
+      heroCue: en ? escTxtEn : escTxtZh,
+      heroSub: en
+        ? 'Local report active for 30 min · tap Reset below to restore forecast'
+        : '已暫以現場陰天計算，30 分鐘後自動恢復（或點下方恢復預報）'
+    };
+  }
 
   if (noaaBlind && !sc.isTooBright && sc.outOfZone !== 'low-lat') {
     const skyClearNow = skyScore >= 55;
@@ -601,6 +649,30 @@ export function buildHeroViewModel({
       heroCue = futureBest && nextLbl
         ? (en ? `Low chance tonight · ${nextLbl} looks better` : `今晚機率偏低，${nextLbl}機會較佳`)
         : (en ? 'Low chance right now · check back later' : '目前機率偏低，可先休息稍後再看');
+    }
+  }
+
+  // Universal urban-glare safety net: never let a clear-sky strong-glare session slip through unwarned
+  if (inStrongGlare && !sc.isTooBright && !sc.outOfZone && skyScore >= 55 && total >= 18) {
+    if (!/光害|路燈|glare|city light|streetlamp|暗處|dark spot/i.test(`${heroCue} ${heroSub}`)) {
+      heroCue = heroCue
+        ? (en ? `${heroCue} · step away from city lights` : `${heroCue} · 避開市區光害`)
+        : (en ? 'Step away from city lights' : '請避開市區光害');
+    }
+  }
+
+  // Honest sub-line cues (single clean line when heroSub is empty):
+  // (a) Sharp weather-model split -> warn before heading out
+  // (b) Fair clear-sky faint aurora -> prevent the classic "thought it was a grey cloud" mistake
+  if (!heroSub && !sc.isTooBright && !sc.outOfZone) {
+    if (skyRange && skyRange.spread >= 35 && skyScore >= 30) {
+      heroSub = en
+        ? 'Weather models disagree widely · check a live sky cam or look up first'
+        : '各家預報落差大，出發前先看實拍鏡頭或抬頭確認';
+    } else if (total >= 18 && total < 40 && skyScore >= 45) {
+      heroSub = en
+        ? 'Often looks like a faint grey cloud to the eye · test with a 3s phone photo'
+        : '微弱極光肉眼常像不會動的灰雲，先用手機拍 3 秒確認';
     }
   }
 

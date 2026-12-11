@@ -5306,13 +5306,22 @@ export function isAuroraWorthViewing({ sc, scNext = null, bal = null, goesSub = 
 export function synthesizeTonightAction({
   lat = 69.97, lon = 23.27, sc, scNext = null, bal = null, goesSub = null, fmiMag = null,
   substormPhase = null, bestDark = null, dirResults = null, nights3 = null, darkWin = null,
-  kp = null, mlt = null, effMoonPct = 0, compassOpts = null, nowHour = null, travelMode = 'car', lang
+  kp = null, mlt = null, effMoonPct = 0, compassOpts = null, nowHour = null, travelMode = 'car',
+  nowDate = null, timeZone = null, lang
 } = {}) {
   const en = isEn(lang);
   const base = evaluateVerdict({ lat, lon, bestDark, kp, mlt, effMoonPct, scoreObj: sc, lang });
   if (!sc || typeof sc !== 'object') {
     return { ...base, actionType: 'wait', auroraWorthDriving: false, ctaView: null, ctaLabel: '' };
   }
+  const fmtClockOffset = (addMin) => {
+    if (!nowDate || !timeZone || !Number.isFinite(addMin)) return '';
+    const baseMs = nowDate instanceof Date ? nowDate.getTime() : Number(nowDate);
+    if (!Number.isFinite(baseMs)) return '';
+    const roundedMs = Math.round((baseMs + addMin * 60000) / 300000) * 300000;
+    const zp = getZoneParts(new Date(roundedMs), timeZone);
+    return (zp?.hourStr && zp?.minStr) ? `${zp.hourStr}:${zp.minStr}` : '';
+  };
   if (sc.outOfZone) {
     let lead = base.lead;
     // Mid-latitude users ('need-storm') benefit directly from knowing whether NOAA forecasts a storm in the next 3 nights
@@ -5510,16 +5519,23 @@ export function synthesizeTonightAction({
   const risingEnough = Boolean(scNext && !scNext.outOfZone && !scNext.isTooBright && scNext.total >= Math.max(20, sc.total + 5));
   const incomingStrong = Boolean(scNext && !scNext.outOfZone && !scNext.isTooBright && (scNext.total >= 35 || (bal?.shockActive && risingEnough)));
   if (incomingStrong && bal?.etaMin) {
-    const title = en ? `Activity may rise in about ${bal.etaMin} min` : `約 ${bal.etaMin} 分鐘後有機會增強`;
+    const arrHM = fmtClockOffset(bal.etaMin);
+    const holdHM = fmtClockOffset(bal.etaMin + 20);
+    const title = arrHM && holdHM
+      ? (en ? `Solar wind arrives ~${arrHM}; worth waiting until ${holdHM}` : `約 ${arrHM} 太陽風抵達，建議等到 ${holdHM}`)
+      : (en ? `Activity may rise in about ${bal.etaMin} min` : `約 ${bal.etaMin} 分鐘後有機會增強`);
     const lead = en
       ? `Incoming solar wind is strengthening (score may reach ${scNext.total}). Stay ready with the screen-on monitor.`
       : `太陽風正在增強（指數預估升到 ${scNext.total}），建議原地稍等並開啟螢幕常亮監測。`;
     return { ...base, title, lead, actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: '' };
   }
   if (bal?.shockActive && bal?.etaMin && scNext && !scNext.outOfZone && !scNext.isTooBright && sc.skyScore < 45) {
-    const title = en ? `Solar storm arrives in about ${bal.etaMin} min` : `太陽風暴約 ${bal.etaMin} 分鐘後抵達`;
+    const arrHM = fmtClockOffset(bal.etaMin);
+    const title = arrHM
+      ? (en ? `Solar storm arrives around ${arrHM}` : `太陽風暴預計約 ${arrHM} 抵達`)
+      : (en ? `Solar storm arrives in about ${bal.etaMin} min` : `太陽風暴約 ${bal.etaMin} 分鐘後抵達`);
     const lead = en
-      ? `Heavy clouds here (score may reach only ${scNext.total}) — try Find clear skies for nearby gaps.`
+      ? `Heavy clouds here (score may reach only ${scNext.total}); try Find clear skies for nearby gaps.`
       : `但原地雲層偏厚（指數預估僅 ${scNext.total}），建議先用「找晴空」看看周邊雲縫。`;
     return {
       ...base, title, lead, actionType: 'drive', auroraWorthDriving: true,
@@ -5529,8 +5545,8 @@ export function synthesizeTonightAction({
   if (sc.total < 18 && sc.skyScore < 45 && bestDark && (bestDark.clear >= 55 || (bestDark.score ?? 0) >= 40)) {
     const quietNow = !auroraWorthDriving;
     const title = quietNow
-      ? (en ? `Quiet & cloudy now — better around ${bestDark.time}` : `目前極光偏弱且多雲，預計 ${bestDark.time} 後轉佳`)
-      : (en ? `Cloudy now — clears around ${bestDark.time}` : `現在雲厚，預計 ${bestDark.time} 轉晴`);
+      ? (en ? `Quiet & cloudy now; better around ${bestDark.time}` : `目前極光偏弱且多雲，預計 ${bestDark.time} 後轉佳`)
+      : (en ? `Cloudy now; clears around ${bestDark.time}` : `現在雲厚，預計 ${bestDark.time} 轉晴`);
     const lead = en
       ? `Forecast improves around ${bestDark.time} (${bestDark.clear}% clear, score ${bestDark.score}). Rest until then.`
       : `預計 ${bestDark.time} 晴空率 ${bestDark.clear}%（指數 ${bestDark.score}），可先休息稍後再出發。`;
@@ -5539,7 +5555,7 @@ export function synthesizeTonightAction({
   // Clear & quiet RIGHT NOW, but a genuine stronger window arrives later TONIGHT -> NEVER fall through to 'sleep' ("Low chance tonight")!
   if (sc.total < 18 && sc.skyScore >= 45 && bestDark && (bestDark.score ?? 0) >= 35) {
     const title = en
-      ? `Clear & quiet now — peaks around ${bestDark.time}`
+      ? `Clear & quiet now; peaks around ${bestDark.time}`
       : `天空晴朗但目前極光偏弱，預計 ${bestDark.time} 後轉佳`;
     const lead = en
       ? `Forecast peaks around ${bestDark.time} (${bestDark.clear}% clear, score ${bestDark.score}). Check back later tonight.`
@@ -5552,9 +5568,12 @@ export function synthesizeTonightAction({
   if (sc.skyScore >= 45 && sc.total < 40 && substormPhase && typeof substormPhase === 'object') {
     const freshSouthWave = Boolean((Number.isFinite(bal?.nextBz) && bal.nextBz <= -4) || bal?.shockActive);
     if (substormPhase.phase === 'loading') {
+      const waitUntilHM = fmtClockOffset(40);
       return {
         ...base,
-        title: en ? 'Geomagnetic energy building: worth staying 30 to 45 min' : '地磁正在蓄能，建議多留守 30–45 分鐘',
+        title: waitUntilHM
+          ? (en ? `Geomagnetic energy building: worth staying 30 to 45 min (until ~${waitUntilHM})` : `地磁正在蓄能，建議等到 ${waitUntilHM} 再決定`)
+          : (en ? 'Geomagnetic energy building: worth staying 30 to 45 min' : '地磁正在蓄能，建議多留守 30–45 分鐘'),
         lead: en
           ? 'Magnetotail energy is loading; substorm bursts often erupt within 30 to 45 min under clear skies.'
           : '磁尾能量累積中，這類蓄能常在 30–45 分鐘內觸發突然爆發，天空條件不錯值得再等等。',
@@ -5562,9 +5581,12 @@ export function synthesizeTonightAction({
       };
     }
     if (substormPhase.phase === 'recovery' && sc.total < 40 && !freshSouthWave) {
+      const quietUntilHM = fmtClockOffset(bal?.etaMin || 45);
       return {
         ...base,
-        title: en ? 'This burst is fading: good time to warm up or rest' : '這波爆發已進尾聲，可先回暖或休息',
+        title: quietUntilHM
+          ? (en ? `This burst is fading: no fresh surge before ~${quietUntilHM}, warm up or rest` : `這波爆發已轉弱，${quietUntilHM} 前暫無新訊號，先回車暖身`)
+          : (en ? 'This burst is fading: good time to warm up or rest' : '這波爆發已進尾聲，可先回暖或休息'),
         lead: en
           ? 'Substorm activity is tapering off with no fresh southward surge upstream. Warm up and let alerts watch for the next wave.'
           : '地磁擾動正在衰退，且上游暫無新一波南向太陽風；建議先回車內保暖或開啟提醒休息。',

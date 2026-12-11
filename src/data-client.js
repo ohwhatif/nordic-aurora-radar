@@ -738,9 +738,21 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       const maxPrecip3h = Math.max(...win.map(h => Number(h.precip || 0)));
       const maxWind3h = Math.max(...win.map(h => Number(h.windMs || 0)));
       const iceFogRisk = win.some(h => Boolean(h.iceFogRisk));
+      // Return-trip weather check (+2h..+4h after arrival): warns drivers before heading out if storms build for the drive back
+      const retStart = Math.min(hrs.length, winStart + 2);
+      const retWin = (pt.key !== 'here' && !pt.isOcean && retStart < hrs.length) ? hrs.slice(retStart, retStart + 3) : [];
+      const returnMaxWind = retWin.length ? Math.max(...retWin.map(h => Number(h.windMs || 0))) : 0;
+      const returnMaxPrecip = retWin.length ? Math.max(...retWin.map(h => Number(h.precip || 0))) : 0;
+      const returnMinTemp = retWin.length ? Math.min(...retWin.map(h => Number.isFinite(h.temp) ? h.temp : 5)) : 5;
+      const arrivalHaz = maxWind3h >= 12 || (maxWind3h >= 9 && maxPrecip3h >= 0.2 && (win[0].temp ?? 5) <= 1.5);
+      const returnHazard = Boolean(
+        pt.key !== 'here' && !pt.isOcean && !arrivalHaz &&
+        (returnMaxWind >= 12 || (returnMaxWind >= 9 && returnMaxPrecip >= 0.2 && returnMinTemp <= 1.5))
+      );
       return {
         ...pt, distKm, unavailable: false, nowC, avg3h,
         min12: Math.min(...first12.map(h => h.block)), temp: win[0].temp, maxPrecip3h, maxWind3h,
+        returnMaxWind, returnMaxPrecip, returnHazard,
         etaHours, arrivalTrend, iceFogRisk, daylightArrival, hereAtEtaAvg3h
       };
     };

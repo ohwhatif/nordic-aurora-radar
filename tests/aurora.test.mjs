@@ -5177,3 +5177,82 @@ test('89. v86 VLM Red-Team Breaches: NOAA Blind Honesty, Midnight-Sun Zero Em-Da
   assert.equal(blindN3[0].kpAvailable, false, 'Tonight outlook must mark kpAvailable=false when all NOAA Kp feeds are offline');
 });
 
+test('90. v87 Physics-Ceiling Field UX: Honest Sky Range, 1-Tap Local Cloudy Rescue, Clock Anchors, Fair 3s Photo Check, Universal Glare Guard & Offline Corridor Survival', () => {
+  // (a) computeHeroSkyRange: surfaces honest range on >=25% model split or >=35% ensemble spread; suppresses when METAR-calibrated
+  const splitRange = copyFmt.computeHeroSkyRange({ cloudConsensus: { metAvg3h: 18, omAvg3h: 82, diffPct: 64 }, metarCalibrated: false });
+  assert.deepEqual(splitRange, { lo: 18, hi: 82, spread: 64, source: 'models' });
+  assert.equal(copyFmt.computeHeroSkyRange({ cloudConsensus: { metAvg3h: 18, omAvg3h: 82, diffPct: 64 }, metarCalibrated: true }), null,
+    'Fresh nearby METAR observation should override model-split range');
+  const ensRange = copyFmt.computeHeroSkyRange({ nowHour: { clearLow: 25, clearHigh: 72 }, metarCalibrated: false });
+  assert.deepEqual(ensRange, { lo: 25, hi: 72, spread: 47, source: 'ensemble' });
+
+  // (b) buildHeroViewModel: 1-tap local cloudy override turns false-clear into instant escape guidance
+  const scClear = api.computeAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 15, sunAlt: -20, bz: -8, speed: 550, kp: 4.5, ovation: 55 });
+  const lcZh = copyFmt.buildHeroViewModel({
+    pos: { lat: 69.65, lon: 18.96 }, sc: scClear, kp: 4.5,
+    localCloudyOverride: true, escapeSummary: { label: '往東南 Skibotn', clear3h: 84 }, en: false
+  });
+  const lcEn = copyFmt.buildHeroViewModel({
+    pos: { lat: 69.65, lon: 18.96 }, sc: scClear, kp: 4.5,
+    localCloudyOverride: true, escapeSummary: { label: 'SE Skibotn', clear3h: 84 }, en: true
+  });
+  assert.match(lcZh.headline, /陰天/);
+  assert.ok(lcZh.heroCue.includes('Skibotn') && lcZh.heroCue.includes('84%'));
+  assert.match(lcEn.headline, /Marked Cloudy/i);
+  assert.ok(!`${lcEn.headline} ${lcEn.heroCue} ${lcEn.heroSub}`.includes('—'), 'EN local cloudy override must have zero em-dashes');
+
+  // (c) buildHeroViewModel: wide model split caution & Fair-tier 3s grey-cloud phone test
+  const splitVmZh = copyFmt.buildHeroViewModel({
+    pos: { lat: 69.65, lon: 18.96 }, sc: scClear, kp: 4.5, skyRange: splitRange, act: { actionType: 'go', title: 'go' }, en: false
+  });
+  assert.match(splitVmZh.heroSub, /落差大|實拍/);
+  const scFair = { total: 26, skyScore: 80, auroraScore: 30, darkScore: 95, isTooBright: false, outOfZone: null, neededKp: 1.0, magLat: 66.5 };
+  const fairVmZh = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: scFair, kp: 2.0, act: { actionType: 'go', title: 'go' }, en: false });
+  const fairVmEn = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: scFair, kp: 2.0, act: { actionType: 'go', title: 'go' }, en: true });
+  assert.ok(fairVmZh.heroSub.includes('灰雲') && fairVmZh.heroSub.includes('3 秒'), `Fair ZH heroSub must warn about grey-cloud 3s test: ${fairVmZh.heroSub}`);
+  assert.ok(fairVmEn.heroSub.includes('grey cloud') && fairVmEn.heroSub.includes('3s') && !fairVmEn.heroSub.includes('—'), `Fair EN heroSub mismatch: ${fairVmEn.heroSub}`);
+
+  // (d) Universal urban-glare safety net: even recovery/wait states on clear urban nights warn about city lights
+  const glareObj = { level: 'strong', cityName: 'Tromsø', escapeDir: 'north', escapeDirShort: '北', stormPierces: false };
+  const recGlareEn = copyFmt.buildHeroViewModel({
+    pos: { lat: 69.65, lon: 18.96 }, sc: scFair, kp: 2.0, urbanGlare: glareObj,
+    act: { actionType: 'wait', stayAdvisor: 'recovery', title: 'This burst is fading: warm up or rest' }, en: true
+  });
+  assert.match(recGlareEn.heroCue, /city lights/i, `Universal urban glare guard must catch wait/recovery states: ${recGlareEn.heroCue}`);
+
+  // (e) synthesizeTonightAction exact local clock anchors (rounded to 5m)
+  const nowRef = new Date('2026-11-25T20:05:00Z'); // 21:05 in Europe/Oslo (+1)
+  const actLoadZh = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96, sc: scFair, substormPhase: { phase: 'loading' },
+    kp: 2.3, nowDate: nowRef, timeZone: 'Europe/Oslo', lang: 'zh'
+  });
+  const actRecZh = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96, sc: scFair, substormPhase: { phase: 'recovery' },
+    bal: { etaMin: 40, nextBz: 2.0 }, kp: 2.0, nowDate: nowRef, timeZone: 'Europe/Oslo', lang: 'zh'
+  });
+  assert.ok(/\d{2}:\d{2}/.test(actLoadZh.title), `Loading advisor with clock must show HH:MM: ${actLoadZh.title}`);
+  assert.ok(/\d{2}:\d{2}/.test(actRecZh.title), `Recovery advisor with clock must show HH:MM: ${actRecZh.title}`);
+
+  // (f) hydrateOfflineState preserves dirResults (including returnHazard) & exposes offlineAgeMin
+  const baseMs = Date.UTC(2026, 10, 25, 20, 0, 0);
+  const pos = { lat: 69.65, lon: 18.96, tz: 'Europe/Oslo' };
+  const payload = storage.buildSwrPayload({
+    pos, lang: 'zh', posName: 'Tromsø',
+    snapshot: {
+      bal: { etaMin: 40, nowBz: -8, nextBz: -8 }, moon: { effMoonPct: 10 }, sc: scClear, scNext: scClear,
+      bestDark: null, hereHrs: [{ dtMs: baseMs, time: '21:00', block: 15, clear: 85, temp: -5, windMs: 3, precip: 0, isDay: false }],
+      dirResults: [
+        { key: 'here', label: '📍 目前位置', avg3h: 15, nowC: 15 },
+        { key: 'SE', label: '往東南 Skibotn', avg3h: 10, nowC: 10, returnHazard: true, returnMaxWind: 14 }
+      ],
+      nights3: [], multiDayPts: [], kpForecast: [], kp: 4.5, bz: -8, speed: 550, ovation: 55, hpiGw: 60,
+      mltNow: 22, sunAltNow: -20, weatherSourceLabel: 'Yr.no 官方', usedMet: true, cloudConsensus: null
+    },
+    verdict: { title: 't', lead: 'l' }, skySub: '', aurSub: '', darkSub: '', nowMs: baseMs
+  });
+  const hyd = storage.hydrateOfflineState(payload, pos, baseMs + 25 * 60000);
+  assert.equal(hyd.renderState.offlineAgeMin, 25);
+  assert.equal(hyd.renderState.dirResults[1].returnHazard, true);
+});
+
+

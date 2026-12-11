@@ -315,7 +315,7 @@ export function hydrateOfflineState(cached, pos, nowMs = Date.now()) {
       kp: cached.kp ?? null, ovation: cached.ovation ?? null, hpiGw: cached.hpiGw ?? null,
       goesSub: null, noaaScales: null, noaaAlert: null, kyotoDst: cached.kyotoDst ?? null,
       enlilForecast: null, predKp1h: cached.predKp1h ?? null, bal: cached.bal || { etaMin: 45, energy120: [], arrivingIdx: -1 },
-      noaaOk: false, noaaLagMin: minsAgo, hereHrs: activeHereHrs, dirResults: cached.dirResults || [],
+      noaaOk: false, noaaLagMin: minsAgo, offlineAgeMin: minsAgo, hereHrs: activeHereHrs, dirResults: cached.dirResults || [],
       weatherSourceLabel: cached.weatherSourceLabel || 'Cached', usedMet: Boolean(cached.usedMet),
       cloudConsensus: cached.cloudConsensus || null, sunAltNow: liveSunAlt, mltNow: liveMlt,
       moon: cachedMoon,

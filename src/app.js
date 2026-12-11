@@ -21,7 +21,7 @@ import { buildShareCardPayload, exportShareCardPng } from './share-card.js';
 import { trackPageview, trackEvent, normalizeCitySlug } from './analytics.js';
 import {
   formatWavePeakSummary, formatHourScrubDetail, formatOutlookRowStats,
-  resolveStormEvent, formatStormAlertDetail, buildHeroViewModel,
+  resolveStormEvent, formatStormAlertDetail, computeHeroSkyRange, buildHeroViewModel,
   formatDarkCountdownSub, formatLightPollutionNote, buildStandbyHudViewModel
 } from './copy-formatters.js';
 import { SKY_CAMS, renderSkyCamCaption, renderTrustStatGrid, applyStaticI18n as applyStaticI18nDom } from './i18n.js';
@@ -34,7 +34,7 @@ const {
   detectDefaultLang, getLang, setLang, isEn, escapeHtml, tSky, tDirLabel, tGrade,
   isInNordicMetBox, getZoneParts, matchKnownCity, hasCjkChars, resolveCityDisplayName,
   parseUrlLocation, buildShareUrl, computeSolarElevation, computeDistanceKm, computeEffectiveCloud,
-  computeDarkWindow, getMoonState, computeViewingGeometry,
+  computeDarkWindow, getMoonState, computeViewingGeometry, computeAuroraScore,
   computeMLT, explainAuroraScore, summarize3NightOutlook, evaluateVerdict,
   isCorridorHazard, isAuroraWorthViewing, synthesizeTonightAction, summarizeEnergyTrend, summarizeCompass,
   shouldTriggerAuroraAlert, evaluateAlertTransition, evaluateSilentGpsDecision, utcTagToLocalHM, estimateUrbanSkyglow,
@@ -83,6 +83,7 @@ const state = {
   standbyShiftIdx: 0,
   alertPrefs: { sensitivity: 'standard', muted: false, dim: false },
   travelMode: 'car',
+  localCloudyOverride: null,
   lastHeroVm: null,
   wakeLockFailed: false,
   activeAlert: null,
@@ -1490,14 +1491,21 @@ function renderGauge(sc, details) {
   syncAnimBatteryGuard();
   const en = isEn();
   const noaaBlind = Boolean(details?.noaaBlind) && !sc.isTooBright && !sc.outOfZone;
+  const localCloudy = Boolean(details?.localCloudyOverride) && !sc.isTooBright && !sc.outOfZone;
   const ringCol = sc.isTooBright
     ? 'var(--blue)'
-    : (sc.outOfZone ? 'var(--muted)' : (noaaBlind ? 'var(--amber)' : tierColor(sc.total)));
+    : (sc.outOfZone ? 'var(--muted)' : ((noaaBlind || localCloudy) ? 'var(--amber)' : tierColor(sc.total)));
   const numEl = $('ringNum');
   if (numEl) {
     if (noaaBlind) {
-      if (state.scoreRaf) { cancelAnimationFrame(state.scoreRaf); state.scoreRaf = null; }
+      if (state.scoreAnimFrame) { cancelAnimationFrame(state.scoreAnimFrame); state.scoreAnimFrame = 0; }
+      state.displayedScore = null;
       numEl.textContent = '--';
+      numEl.style.color = 'var(--amber)';
+    } else if (localCloudy) {
+      if (state.scoreAnimFrame) { cancelAnimationFrame(state.scoreAnimFrame); state.scoreAnimFrame = 0; }
+      state.displayedScore = sc.total;
+      numEl.textContent = sc.total;
       numEl.style.color = 'var(--amber)';
     } else {
       animateScoreNumber(sc.total, numEl);
@@ -1508,7 +1516,7 @@ function renderGauge(sc, details) {
   if (grEl) {
     grEl.textContent = noaaBlind
       ? (en ? 'NOAA Offline' : 'NOAA 離線')
-      : tGrade(sc.grade).replace(/^[^\p{L}\p{N}]+\s*/u, '');
+      : (localCloudy ? (en ? 'Cloudy Here' : '現場陰天') : tGrade(sc.grade).replace(/^[^\p{L}\p{N}]+\s*/u, ''));
     grEl.style.color = ringCol;
   }
 
@@ -1518,7 +1526,16 @@ function renderGauge(sc, details) {
     if (ve) { ve.innerHTML = valHtml; ve.style.color = valCol(pct, forceC); }
     setHtml(sid, subHtml);
   };
-  setFactor('fSkyVal', 'fSkySub', sc.skyScore, `${sc.skyScore}<span class="f-unit">%</span>`, details.skySubHtml ?? escapeHtml(details.skySub || ''));
+  const skyRange = (!localCloudy && !sc.isTooBright && !sc.outOfZone && details?.skyRange) ? details.skyRange : null;
+  const skyEl = $('fSkyVal');
+  if (skyEl) skyEl.classList.toggle('is-range', Boolean(skyRange));
+  const skyValHtml = localCloudy
+    ? escapeHtml(en ? 'Cloudy' : '現場陰天')
+    : (skyRange
+        ? `${skyRange.lo}–${skyRange.hi}<span class="f-unit">%</span>`
+        : `${sc.skyScore}<span class="f-unit">%</span>`);
+  const skyForceCol = localCloudy ? 'var(--amber)' : (skyRange ? 'var(--amber)' : null);
+  setFactor('fSkyVal', 'fSkySub', sc.skyScore, skyValHtml, details.skySubHtml ?? escapeHtml(details.skySub || ''), skyForceCol);
   setFactor(
     'fAurVal', 'fAurSub', sc.auroraScore,
     noaaBlind ? escapeHtml(en ? 'Offline' : '離線') : escapeHtml(auroraStrengthWord(sc.auroraScore, en)),
@@ -1530,7 +1547,7 @@ function renderGauge(sc, details) {
     : `${sc.darkScore}<span class="f-unit">%</span>`;
   setFactor('fDarkVal', 'fDarkSub', sc.darkScore, darkValHtml, details.darkSubHtml ?? escapeHtml(details.darkSub || ''), details.isTooBright ? 'var(--blue)' : null);
 
-  setHtml('fSkyIco', buildSkyFactorIcon(sc.skyScore, details.isTooBright));
+  setHtml('fSkyIco', buildSkyFactorIcon(localCloudy ? 8 : sc.skyScore, details.isTooBright));
   setHtml('fAurIco', buildAuroraFactorIcon(sc.auroraScore));
   setHtml('fDarkIco', buildMoonPhaseIcon({
     pct: details.moon?.pct ?? 0,
@@ -2023,7 +2040,11 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
   const cs = $('compassSummary');
   if (cs) {
     cs.className = 'callout ' + (sum?.good ? 'good' : 'warn');
-    cs.textContent = sum ? sum.text : (en ? 'No data' : '無資料');
+    const offAge = Number.isFinite(compassOpts?.offlineAgeMin) ? Math.max(1, Math.round(compassOpts.offlineAgeMin)) : null;
+    const offPrefix = offAge
+      ? (en ? `Offline cache (${offAge}m ago) · ` : `離線快取（${offAge} 分鐘前）· `)
+      : '';
+    cs.textContent = sum ? `${offPrefix}${sum.text}` : (en ? 'No data' : '無資料');
   }
   setHtml('radarSvg', buildCompassRadarSVG(dirResults, pos, getLang()));
 
@@ -2070,15 +2091,18 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
       hazards.push(en ? 'Snow/Ice risk' : '降雪／結冰風險');
     }
     if (!d.isOcean && !unavail && Number.isFinite(d.temp) && d.temp <= -25) {
-      hazards.push(en ? '⚠ Extreme cold' : '⚠ 極寒凍傷風險');
+      hazards.push(en ? '⚠ Extreme cold' : `⚠ 極寒凍傷風險`);
     }
     if (!d.isOcean && !unavail && d.iceFogRisk) {
       hazards.push(en ? 'Local fog / ice mist' : '局部凍霧／低霧');
     }
+    const returnWarnHtml = (!d.isOcean && !unavail && !hazard && d.returnHazard)
+      ? `<div class="dir-note">${escapeHtml(en ? `⚠ Return trip in 2–3h may turn windy/snowy (${Math.round(d.returnMaxWind || 0)}m/s) · check road closures` : `⚠ 去程尚可，但 2–3 小時後回程恐轉強風雪（${Math.round(d.returnMaxWind || 0)}m/s），請先查封路`)}</div>`
+      : '';
     const rainTag = (!d.isOcean && !unavail && precipMm >= 0.2 && d.temp > 1.5)
       ? (en ? ' · Rain' : ' · 降雨')
       : '';
-    const hazardHtml = hazards.length ? `<div class="dir-hazards">${escapeHtml(hazards.join(' · '))}</div>` : '';
+    const hazardHtml = (hazards.length ? `<div class="dir-hazards">${escapeHtml(hazards.join(' · '))}</div>` : '') + returnWarnHtml;
     const baseNote = en ? (d.roadNoteEn || '') : (d.roadNote || '');
     const noteText = baseNote || (isGeneric && isBest && !hereIsClear
       ? (en ? 'Weather sample point; tap View area to pick a main-road town or pullout' : '直線氣象採樣點，點「看區域」挑選主幹道城鎮或停靠處')
@@ -2263,58 +2287,110 @@ function renderFromState(st) {
   const isExtremeCold = (t0Int <= -25 || wc0Int <= -32);
   const isBlowingSnow = (wind0 >= 9 && t0Int <= 1 && precip0 >= 0.2);
 
+  const posBucketKey = `${Math.round(pos.lat * 2) / 2},${Math.round(pos.lon * 2) / 2}`;
+  const noaaBlind = !noaaOk && !Number.isFinite(kp) && !Number.isFinite(bz) && !Number.isFinite(ovation) && !Number.isFinite(hpiGw);
+  const localCloudyActive = Boolean(
+    state.localCloudyOverride &&
+    state.localCloudyOverride.posKey === posBucketKey &&
+    (Date.now() - state.localCloudyOverride.ts) < 30 * 60000 &&
+    !sc.isTooBright && !sc.outOfZone
+  );
+  if (state.localCloudyOverride && (Date.now() - state.localCloudyOverride.ts) >= 30 * 60000) {
+    state.localCloudyOverride = null;
+  }
+  const skyRange = (!localCloudyActive && !noaaBlind && !sc.isTooBright && !sc.outOfZone)
+    ? computeHeroSkyRange({ cloudConsensus, nowHour: hereHrs[0], metarCalibrated })
+    : null;
+  const effSc = localCloudyActive
+    ? computeAuroraScore({
+        lat: pos.lat, lon: pos.lon, cloudNow: 92, sunAlt: sunAltNow,
+        bz: safeBal.nowBz ?? bz, speed, kp, ovation, hpiGw,
+        substormJumpNt: effSubstormJump, pdyn: safeBal.nowPdyn, shockJumpNpa: safeBal.nowShockJumpNpa,
+        newell: safeBal.nowNewell, preconditionedNewell60: safeBal.avgNewell60,
+        preconditionedNewell360: safeBal.avgNewell360 ?? null,
+        preconditionedNewell720: safeBal.avgNewell720 ?? null,
+        sigmaB: safeBal.nowSigmaB ?? 0,
+        dst: st.effectiveDst?.dstNow ?? kyotoDst?.dst ?? null,
+        estDstStar: safeBal.nowDstStarL1 ?? null,
+        mlt: mltNow, effMoonPct: moon.effMoonPct
+      })
+    : sc;
+  const effDirResults = (localCloudyActive && Array.isArray(dirResults))
+    ? dirResults.map(d => {
+        if (!d) return d;
+        if (d.key === 'here') return { ...d, avg3h: 92, nowC: 92 };
+        return { ...d, hereAtEtaAvg3h: null };
+      })
+    : dirResults;
+
   // Flex-wrapped atomic sub-metrics (zero awkward floating dot wrap at 19px-21px)
-  const skyParts = [`<span class="nowrap">${fmtTemp(t0Int)}</span>`];
-  if (t0Int - wc0Int >= 3) {
-    skyParts.push(`<span class="nowrap">${en ? `Feels ${fmtTemp(wc0Int)}` : `體感 ${fmtTemp(wc0Int)}`}</span>`);
-  } else if (!isBlowingSnow && precip0 >= 0.2) {
-    skyParts.push(`<span class="nowrap">${t0Int <= 1 ? (en ? 'Snow' : '降雪') : (en ? 'Rain' : '降雨')}</span>`);
+  const skyParts = localCloudyActive
+    ? [`<span class="nowrap">${en ? 'Your report · 30m' : '手動回報 · 30 分'}</span>`]
+    : [`<span class="nowrap">${fmtTemp(t0Int)}</span>`];
+  if (!localCloudyActive) {
+    if (t0Int - wc0Int >= 3) {
+      skyParts.push(`<span class="nowrap">${en ? `Feels ${fmtTemp(wc0Int)}` : `體感 ${fmtTemp(wc0Int)}`}</span>`);
+    } else if (!isBlowingSnow && precip0 >= 0.2) {
+      skyParts.push(`<span class="nowrap">${t0Int <= 1 ? (en ? 'Snow' : '降雪') : (en ? 'Rain' : '降雨')}</span>`);
+    }
+    if (metarCalibrated) {
+      skyParts.push(`<span class="nowrap">${en ? 'Station obs' : '附近實測'}</span>`);
+    } else if (nowcastObs?.source === 'radar-5m') {
+      skyParts.push(`<span class="nowrap">${en ? 'Live radar' : '雷達實測'}</span>`);
+    } else if (!sc.isTooBright && !sc.outOfZone && (skyRange || (sc.skyScore >= 25 && sc.skyScore <= 75))) {
+      skyParts.push(`<span class="nowrap">${en ? 'Model est.' : '無鄰近測站'}</span>`);
+    }
   }
 
   const geomNow = computeViewingGeometry({
     lat: pos.lat, lon: pos.lon,
-    kp: Math.max(kp ?? 0, sc.effKp ?? 0), mlt: mltNow, lang: getLang()
+    kp: Math.max(kp ?? 0, effSc.effKp ?? 0), mlt: mltNow, lang: getLang()
   });
   const urbanGlare = estimateUrbanSkyglow({
     lat: pos.lat, lon: pos.lon, geom: geomNow,
-    auroraScore: sc.auroraScore, effMoonPct: moon.effMoonPct, lang: getLang()
+    auroraScore: effSc.auroraScore, effMoonPct: moon.effMoonPct, lang: getLang()
   });
-  const posBucketKey = `${Math.round(pos.lat * 2) / 2},${Math.round(pos.lon * 2) / 2}`;
   const prevBestKey = (posBucketKey === state.lastBestDirPosKey) ? state.lastBestDirKey : null;
   const compassOpts = {
     originGlare: urbanGlare,
     geom: geomNow,
-    auroraWorthViewing: isAuroraWorthViewing({ sc, scNext, bal: safeBal, goesSub, fmiMag }),
-    glareEscapeWorth: !sc.isTooBright && !sc.outOfZone && ((sc.total ?? 0) >= 18 || (sc.auroraScore ?? 0) >= 20),
-    isTooBright: Boolean(sc.isTooBright),
-    outOfZone: Boolean(sc.outOfZone),
-    auroraScore: sc.auroraScore,
+    auroraWorthViewing: isAuroraWorthViewing({ sc: effSc, scNext, bal: safeBal, goesSub, fmiMag }),
+    glareEscapeWorth: !effSc.isTooBright && !effSc.outOfZone && ((effSc.total ?? 0) >= 18 || (effSc.auroraScore ?? 0) >= 20),
+    isTooBright: Boolean(effSc.isTooBright),
+    outOfZone: Boolean(effSc.outOfZone),
+    auroraScore: effSc.auroraScore,
     effMoonPct: moon.effMoonPct,
     prevBestKey,
-    travelMode: state.travelMode
+    travelMode: state.travelMode,
+    offlineAgeMin: Number.isFinite(st.offlineAgeMin) ? st.offlineAgeMin : null
   };
   st.compassOpts = compassOpts;
 
-  // Frameless monochrome 1.5px SVG footnote items (traveler-relevant alerts only; local station calibration lives cleanly in Trust Sheet & confidence link)
+  // Frameless monochrome 1.5px SVG footnote items (traveler-relevant alerts + 1-tap local cloudy override)
   const heroTags = [];
+  if (localCloudyActive) {
+    heroTags.push(`<button type="button" class="meta-item meta-btn t-amber" data-local-cloudy="reset"><span>${en ? 'Reset to forecast' : '恢復模型預報'}</span></button>`);
+  }
   if (isExtremeCold) {
     heroTags.push(`<span class="meta-item t-red">${SVG_ICO_WARN}<span>${en ? `Extreme cold (${fmtTemp(wc0Int)})` : `極寒 ${fmtTemp(wc0Int)}`}</span></span>`);
   }
   if (isBlowingSnow) {
     heroTags.push(`<span class="meta-item t-amber">${SVG_ICO_WARN}<span>${en ? 'Blowing snow' : '吹雪強風'}</span></span>`);
   }
-  if (state.bannerState.stormMinorTag && sc.outOfZone !== 'low-lat') {
+  if (state.bannerState.stormMinorTag && effSc.outOfZone !== 'low-lat') {
     heroTags.push(`<button type="button" class="meta-item meta-btn t-amber" data-open-trust="storm" aria-haspopup="dialog" aria-controls="trustSheet">${SVG_ICO_BOLT}<span>${escapeHtml(state.bannerState.stormMinorTag)}</span>${SVG_ICO_CHEV_R}</button>`);
   }
-  if (urbanGlare.level === 'strong' && !sc.isTooBright && !sc.outOfZone && !urbanGlare.stormPierces) {
+  if (urbanGlare.level === 'strong' && !effSc.isTooBright && !effSc.outOfZone && !urbanGlare.stormPierces) {
     heroTags.push(`<button type="button" class="meta-item meta-btn t-muted" data-open-trust="light" aria-haspopup="dialog" aria-controls="trustSheet">${SVG_ICO_WARN}<span>${escapeHtml(urbanGlare.tagText)}</span>${SVG_ICO_CHEV_R}</button>`);
   }
-  const noaaBlind = !noaaOk && !Number.isFinite(kp) && !Number.isFinite(bz) && !Number.isFinite(ovation) && !Number.isFinite(hpiGw);
-  if (!heroTags.length && scNext && !sc.outOfZone) {
+  if (!localCloudyActive && !effSc.isTooBright && !effSc.outOfZone && !noaaBlind && sc.skyScore >= 45 && heroTags.length < 2) {
+    heroTags.push(`<button type="button" class="meta-item meta-btn t-muted" data-local-cloudy="set"><span>${en ? 'Cloudy here?' : '現場其實陰天？'}</span></button>`);
+  }
+  if (!heroTags.length && scNext && !effSc.outOfZone) {
     if (noaaBlind) {
       heroTags.push(`<span class="meta-item t-muted"><span>${en ? 'Sky forecast only' : '僅晴空預報可用'}</span></span>`);
     } else {
-      const diff = scNext.total - sc.total;
+      const diff = scNext.total - effSc.total;
       const trendTxt = diff >= 6 ? (en ? 'Rising next hour' : '未來 1 小時趨勢上升') : (diff <= -6 ? (en ? 'Fading next hour' : '未來 1 小時趨勢轉弱') : (en ? 'Steady next hour' : '未來 1 小時變化不大'));
       heroTags.push(`<span class="meta-item t-muted"><span>${trendTxt}</span></span>`);
     }
@@ -2338,15 +2414,25 @@ function renderFromState(st) {
   const activeHrs = Array.isArray(st.scoredHours) && st.scoredHours.length ? st.scoredHours : state.scoredHours;
   if (Array.isArray(st.scoredHours) && st.scoredHours.length) state.scoredHours = st.scoredHours;
 
+  const compassSum = summarizeCompass(effDirResults, getLang(), compassOpts);
+  const bestDir = (compassSum?.good && compassSum.bestKey && compassSum.bestKey !== 'here' && Array.isArray(effDirResults))
+    ? effDirResults.find(d => d && d.key === compassSum.bestKey)
+    : null;
+  const escapeSummary = (localCloudyActive && bestDir)
+    ? { label: tDirLabel(bestDir.label), clear3h: Math.max(0, Math.min(100, Math.round(100 - bestDir.avg3h))) }
+    : null;
+
   const act = synthesizeTonightAction({
-    lat: pos.lat, lon: pos.lon, sc, scNext, bal: safeBal, goesSub, fmiMag, substormPhase,
-    bestDark, dirResults, nights3: localizedNights3, darkWin,
+    lat: pos.lat, lon: pos.lon, sc: effSc, scNext, bal: safeBal, goesSub, fmiMag, substormPhase,
+    bestDark, dirResults: effDirResults, nights3: localizedNights3, darkWin,
     kp, mlt: mltNow ?? null, effMoonPct: moon.effMoonPct, compassOpts,
     nowHour: Array.isArray(hereHrs) && hereHrs.length ? hereHrs[0] : null,
-    travelMode: state.travelMode
+    travelMode: state.travelMode, nowDate: refNow, timeZone: pos.tz
   });
   const heroVm = buildHeroViewModel({
-    pos, sc, kp, mltNow, darkWin, act, activeHrs, localizedNights3, refNowMs: refNow.getTime(), urbanGlare, noaaBlind, en
+    pos, sc: effSc, kp, mltNow, darkWin, act, activeHrs, localizedNights3,
+    refNowMs: refNow.getTime(), urbanGlare, noaaBlind,
+    skyRange, localCloudyOverride: localCloudyActive, escapeSummary, en
   });
   state.lastHeroVm = heroVm;
   const {
@@ -2356,13 +2442,15 @@ function renderFromState(st) {
   } = heroVm;
 
   document.body.classList.remove('is-loading');
-  renderGauge(sc, {
-    isTooBright: sc.isTooBright,
+  renderGauge(effSc, {
+    isTooBright: effSc.isTooBright,
     noaaBlind,
+    skyRange,
+    localCloudyOverride: localCloudyActive,
     moon,
     skySubHtml: skyParts.map(p => `<span class="meta-item nowrap">${p}</span>`).join(''),
     aurSubHtml,
-    darkSubHtml: formatDarkCountdownSub({ darkWin, moon, en, sunAltNow, sunAltNext30, darkScore: sc.darkScore })
+    darkSubHtml: formatDarkCountdownSub({ darkWin, moon, en, sunAltNow, sunAltNext30, darkScore: effSc.darkScore })
   });
 
   const ringBtn = $('ringBtn');
@@ -2389,14 +2477,11 @@ function renderFromState(st) {
   renderStandbyHud(true);
   const actBtn = $('vActionBtn');
   if (actBtn) {
-    const compassSum = summarizeCompass(dirResults, getLang(), compassOpts);
     state.lastBestDirPosKey = posBucketKey;
     state.lastBestDirKey = (compassSum?.good && compassSum.bestKey && compassSum.bestKey !== 'here') ? compassSum.bestKey : null;
-    const bestDir = (compassSum?.good && compassSum.bestKey && compassSum.bestKey !== 'here' && Array.isArray(dirResults))
-      ? dirResults.find(d => d && d.key === compassSum.bestKey)
-      : null;
-    const isCloudyNight = !sc.isTooBright && !sc.outOfZone && sc.skyScore < 45;
-    const worthDriveNow = Boolean(act.auroraWorthDriving || act.actionType === 'drive');
+    const isCloudyNight = !effSc.isTooBright && !effSc.outOfZone && effSc.skyScore < 45;
+    const worthDriveNow = Boolean(localCloudyActive || act.auroraWorthDriving || act.actionType === 'drive');
+    const hasCamRegion = Boolean(getActiveSkyCamRegion(pos.lat, pos.lon));
     if (bestDir && isCloudyNight && worthDriveNow) {
       const clear3h = Math.max(0, Math.min(100, Math.round(100 - bestDir.avg3h)));
       const kmVal = Number.isFinite(bestDir.roadKm) ? bestDir.roadKm : (Number.isFinite(bestDir.distKm) ? bestDir.distKm : Math.round(computeDistanceKm(pos.lat, pos.lon, bestDir.lat, bestDir.lon)));
@@ -2412,6 +2497,10 @@ function renderFromState(st) {
       actBtn.innerHTML = `<span class="cta-txt"><strong>${mainT}</strong><span class="cta-sub">${escapeHtml(subT)}</span></span>${SVG_ICO_ARR_R}`;
       actBtn.dataset.targetView = 'dir';
       actBtn.style.display = 'flex';
+    } else if (localCloudyActive && hasCamRegion) {
+      actBtn.innerHTML = `<span class="cta-txt"><strong>${en ? 'Check live sky cams' : '查看即時天空實拍'}</strong></span>${SVG_ICO_ARR_R}`;
+      actBtn.dataset.targetView = 'sat';
+      actBtn.style.display = 'flex';
     } else if (act.ctaView && act.ctaLabel) {
       actBtn.innerHTML = `<span class="cta-txt"><strong>${escapeHtml(act.ctaLabel)}</strong></span>${SVG_ICO_ARR_R}`;
       actBtn.dataset.targetView = act.ctaView;
@@ -2421,6 +2510,10 @@ function renderFromState(st) {
       actBtn.innerHTML = `<span class="cta-txt"><strong>${fallbackLbl}</strong></span>${SVG_ICO_ARR_R}`;
       actBtn.dataset.targetView = 'dir';
       actBtn.style.display = 'flex';
+    } else if (skyRange && skyRange.spread >= 35 && hasCamRegion && !effSc.isTooBright && !effSc.outOfZone) {
+      actBtn.innerHTML = `<span class="cta-txt"><strong>${en ? 'Verify with live sky cams' : '先看即時天空實拍確認'}</strong></span>${SVG_ICO_ARR_R}`;
+      actBtn.dataset.targetView = 'sat';
+      actBtn.style.display = 'flex';
     } else {
       actBtn.style.display = 'none';
     }
@@ -2428,7 +2521,7 @@ function renderFromState(st) {
 
   renderWaveCard(false);
   render3NightOutlook(localizedNights3);
-  renderCompassPanel(dirResults, pos, en, compassOpts);
+  renderCompassPanel(effDirResults, pos, en, compassOpts);
   renderTrustStatGrid($, pos, en);
 
   const pMet = $('pMet');
@@ -4046,6 +4139,20 @@ function bindEvents() {
   $('trustBtn')?.addEventListener('click', (e) => openTrustSheet(e.currentTarget));
   $('fcConfBtn')?.addEventListener('click', (e) => openTrustSheet(e.currentTarget));
   $('heroTags')?.addEventListener('click', (e) => {
+    const lcBtn = e.target.closest?.('[data-local-cloudy]');
+    if (lcBtn) {
+      const actMode = lcBtn.dataset.localCloudy;
+      if (actMode === 'reset') {
+        state.localCloudyOverride = null;
+      } else {
+        const p = state.renderState?.pos || state.pos;
+        const posKey = `${Math.round(p.lat * 2) / 2},${Math.round(p.lon * 2) / 2}`;
+        state.localCloudyOverride = { posKey, ts: Date.now() };
+      }
+      haptic(8);
+      if (state.renderState) renderFromState(state.renderState);
+      return;
+    }
     const btn = e.target.closest?.('[data-open-trust]');
     if (btn) openTrustSheet(btn);
   });
