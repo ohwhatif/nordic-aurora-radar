@@ -304,26 +304,26 @@ export function formatStormAlertDetail({
   if (sc?.outOfZone === 'low-lat') {
     const ml = Number.isFinite(sc?.magLat) ? sc.magLat : '--';
     localNote = en
-      ? `Magnetic latitude here (${ml}°) is too low; even a G${lvl} storm rarely reaches this far.`
-      : `此地磁緯度偏低（地磁 ${ml}°），即使出現 G${lvl} 地磁暴也通常看不到極光。`;
+      ? `Magnetic latitude (${ml}°) is too low; even a G${lvl} storm rarely reaches here.`
+      : `此地磁緯度偏低（地磁 ${ml}°），G${lvl} 地磁暴也通常看不到。`;
   } else if (needKp !== null) {
     if (stormKp >= needKp + 1.5) {
       localNote = en
-        ? `This latitude typically needs Kp ${needKp} at night; if Kp ${stormKp} hits under clear dark skies, aurora can reach overhead and the ${dirEn} sky.`
-        : `此地夜間通常需 Kp ${needKp}，若達標（Kp ${stormKp}）且天黑晴朗，極光有機會出現在頭頂至${dirZh}天空。`;
+        ? `Needs Kp ${needKp} here; under clear dark skies, aurora can reach overhead and the ${dirEn} sky.`
+        : `此地需 Kp ${needKp}，天黑晴朗時極光可達頭頂至${dirZh}天空。`;
     } else if (stormKp >= needKp) {
       localNote = en
-        ? `This latitude needs ~Kp ${needKp} at night; if Kp ${stormKp} hits under clear dark skies, look low toward the ${dirEn} horizon or try a camera.`
-        : `此地夜間需約 Kp ${needKp}，若達標（Kp ${stormKp}）且天黑晴朗，有機會於${dirZh}低空看見微弱極光或用手機夜拍拍到。`;
+        ? `Needs ~Kp ${needKp} here; under clear dark skies, look low toward the ${dirEn} horizon or try night mode.`
+        : `此地需約 Kp ${needKp}，天黑晴朗時可望向${dirZh}低空或用手機夜拍。`;
     } else {
       localNote = en
-        ? `This latitude needs ~Kp ${needKp} at night; a G${lvl} storm (Kp ${stormKp}) is usually still too weak here.`
-        : `此地夜間需約 Kp ${needKp}，單靠 G${lvl}（Kp ${stormKp}）通常仍不足，需更強磁暴才有機會。`;
+        ? `Needs ~Kp ${needKp} here; G${lvl} (Kp ${stormKp}) is usually still too weak.`
+        : `此地需約 Kp ${needKp}，G${lvl}（Kp ${stormKp}）通常仍偏弱。`;
     }
   } else {
     localNote = en
-      ? `Under clear dark skies, aurora can brighten significantly toward the ${dirEn} horizon.`
-      : `若達標且天黑晴朗，極光可能明顯增強並向${dirZh}低空擴展。`;
+      ? `Under clear dark skies, aurora can brighten toward the ${dirEn} horizon.`
+      : `天黑晴朗時，極光可能明顯增強並向${dirZh}擴展。`;
   }
 
   let title;
@@ -337,8 +337,8 @@ export function formatStormAlertDetail({
         ? (en ? 'NOAA Solar Storm (CME) Warning' : 'NOAA 太陽風暴（CME）即將抵達')
         : (en ? 'NOAA Solar Storm Shock Arrived' : 'NOAA 太陽風暴衝擊已抵達');
       body = en
-        ? `A coronal mass ejection shock can trigger sudden aurora bursts within 30–60 min. ${localNote}`
-        : `太陽風暴（CME）衝擊波可能在 30–60 分鐘內引發極光突然增強。${localNote}`;
+        ? `A CME shock can trigger sudden bursts within 30–60 min. ${localNote}`
+        : `太陽風暴衝擊可能在 30–60 分內引發爆發。${localNote}`;
     } else {
       const gEn = gNamesEn[lvl] || 'Geomagnetic';
       const gZh = gNamesZh[lvl] || '';
@@ -346,8 +346,8 @@ export function formatStormAlertDetail({
         ? (en ? `NOAA G${lvl} (${gEn}) Storm Watch` : `NOAA G${lvl} ${gZh}地磁暴預警`)
         : (en ? `NOAA G${lvl} (${gEn}) Storm Active` : `NOAA G${lvl} ${gZh}地磁暴進行中`);
       body = en
-        ? `Corresponds to Kp ${stormKp}. ${localNote} Actual visibility still depends on dark clear skies.`
-        : `對應 Kp ${stormKp} 級活動。${localNote} 實際仍取決於當下天黑與晴空條件。`;
+        ? `Up to Kp ${stormKp}. ${localNote}`
+        : `對應 Kp ${stormKp}。${localNote}`;
     }
   } else {
     const isNow = (scales?.currentScale || 0) >= 1;
@@ -359,8 +359,8 @@ export function formatStormAlertDetail({
       ? (en ? `NOAA G${lvl} (${gEn}) Storm Active` : `NOAA G${lvl} ${gZh}地磁暴進行中`)
       : (en ? `NOAA G${lvl} (${gEn}) Storm Watch${dStr ? ` · ${dStr}` : ''}` : `NOAA ${dStr ? `${dStr} ` : ''}G${lvl} ${gZh}地磁暴預警`);
     body = en
-      ? `NOAA forecasts up to G${lvl} (Kp ${stormKp}). ${localNote} Watches cover the whole day; check the 24h chart for dark clear hours.`
-      : `NOAA 預估最高可達 G${lvl}（對應 Kp ${stormKp}）。${localNote} 警報涵蓋整日可能時段，實際仍需搭配 24 小時預報確認天黑與晴空。`;
+      ? `Up to G${lvl} (Kp ${stormKp}). ${localNote} Check the 24h chart for dark clear hours.`
+      : `估最高 G${lvl}（Kp ${stormKp}）。${localNote} 請搭配 24 小時預報看時段。`;
   }
 
   return {
@@ -370,7 +370,7 @@ export function formatStormAlertDetail({
     stormKp,
     isActiveNow,
     linkUrl: 'https://www.spaceweather.gov/products/alerts-watches-and-warnings',
-    linkLabel: en ? 'Open official NOAA Storm Alerts ↗' : '前往 NOAA 官方風暴警報原文 ↗'
+    linkLabel: en ? 'NOAA Storm Alerts ↗' : 'NOAA 警報原文 ↗'
   };
 }
 
@@ -403,7 +403,8 @@ export function computeHeroSkyRange({ cloudConsensus = null, nowHour = null, met
 export function buildHeroViewModel({
   pos = { lat: 69.65, lon: 18.96 }, sc = {}, kp = null, mltNow = null, darkWin = null,
   act = {}, activeHrs = [], localizedNights3 = [], refNowMs = Date.now(), urbanGlare = null,
-  noaaBlind = false, skyRange = null, localCloudyOverride = false, escapeSummary = null, en = false
+  noaaBlind = false, skyRange = null, localCloudyOverride = false, escapeSummary = null,
+  sunAltNow = null, en = false
 } = {}) {
   const kpShort = kp !== null && Number.isFinite(Number(kp)) ? Number(kp).toFixed(1) : '--';
   const baseMag = (Number.isFinite(pos?.lat) && Number.isFinite(pos?.lon))
@@ -505,7 +506,10 @@ export function buildHeroViewModel({
     pillTone = 'muted';
     showDualTrack = false;
   } else if (sc.isTooBright) {
-    headline = en ? 'Daylight · Too Bright' : '白晝過亮';
+    const isTwilightBright = Number.isFinite(sunAltNow) && sunAltNow < 0;
+    headline = isTwilightBright
+      ? (en ? 'Twilight · Too Bright' : '暮光過亮')
+      : (en ? 'Daylight · Too Bright' : '白晝過亮');
     pillTone = 'blue';
     eyeText = en ? 'Too bright to see' : '天色過亮無法辨識';
     eyeTone = 'blue';
@@ -750,29 +754,29 @@ export function formatLightPollutionNote({
   const isManual = pos?.mode !== 'gps';
   if (urbanGlare.stormPierces) {
     const text = en
-      ? `Darkness excludes city glare (est. near ${city}). Strong storms can pierce urban skyglow; step away from direct streetlights for best contrast.`
-      : `「夜空暗度」未扣除市區光害（估計接近${city}光害區）。強磁暴仍可穿透市區天光，就近避開直射路燈即可提升反差。`;
+      ? `Darkness excludes city glare (near ${city}). Strong storms still pierce urban skyglow; step away from direct streetlights.`
+      : `「夜空暗度」未扣市區光害（接近 ${city} 光害區）；強磁暴仍可穿透，避開直射路燈即可。`;
     return { text, isUrban: true };
   }
   if (urbanGlare.domeImpact === 'blocking-horizon') {
     const text = en
       ? `Darkness excludes city glare: ${city}’s city glow lies directly toward the ${dir} auroral horizon here, washing out weak arcs. Move ${dir} of ${city} to put the glow behind you.`
-      : `「夜空暗度」未扣除市區光害：此處朝${dir}極光方向正對${city}市區光害，低空微弱極光易被淹沒；建議移至${city}${dirShort}側把光害留在身後。`;
+      : `「夜空暗度」未扣除市區光害：此處朝${dir}極光方向正對 ${city} 市區光害，低空微弱極光易被淹沒；建議移至 ${city} ${dirShort}側把光害留在身後。`;
     return { text, isUrban: true };
   }
   if (urbanGlare.domeImpact === 'behind') {
     const text = en
       ? `Darkness excludes local glare: ${city}’s glow sits behind you here, giving a clearer ${dir} horizon; stay away from nearby streetlamps.`
-      : `「夜空暗度」未扣除當地光害：此處位在${city}${dirShort}側、市區光害在身後，朝${dir}視野較佳，就近避開路燈即可。`;
+      : `「夜空暗度」未扣除當地光害：此處位在 ${city} ${dirShort}側、市區光害在身後，朝${dir}視野較佳，就近避開路燈即可。`;
     return { text, isUrban: false };
   }
   const text = isManual
     ? (en
         ? `Darkness excludes city glare: coordinates are near ${city} center. Weak-to-moderate aurora fades in city light; head toward the ${dir} edge away from city glow.`
-        : `「夜空暗度」僅計太陽與月光，未扣除市區光害；目前座標接近${city}市中心，弱至中度極光易被光害吃掉，出發建議往${dirShort}側郊區避開市區光害。`)
+        : `「夜空暗度」僅計太陽與月光，未扣除市區光害；目前座標接近 ${city} 市中心，弱至中度極光易被光害吃掉，建議往${dirShort}側郊區避開市區光害。`)
     : (en
         ? `Darkness excludes city glare: you appear near ${city}’s urban glow, so naked-eye visibility will be lower than the regional score. Move ${dir} away from streetlights.`
-        : `「夜空暗度」僅計太陽與月光，未扣除市區光害；目前接近${city}光害區，實際肉眼可見度會低於上方區域指數，建議往${dirShort}側避開路燈。`);
+        : `「夜空暗度」僅計太陽與月光，未扣除市區光害；目前接近 ${city} 光害區，實際肉眼可見度會低於上方指數，建議往${dirShort}側避開路燈。`);
   return { text, isUrban: urbanGlare.level === 'strong' };
 }
 

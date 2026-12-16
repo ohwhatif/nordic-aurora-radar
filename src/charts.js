@@ -639,6 +639,34 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
   const hTxt = hUnavail ? '--' : `${en ? '' : '晴空 '}${hClear}%`;
   const rMid = R_MIN + 0.5 * (R_MAX - R_MIN);
 
+  // Pick the clearest diagonal quadrant (NE, SW, SE, NW) for ring distance labels so they never collide with town pills
+  const diagQuads = [
+    { dx: 0.707, dy: -0.707, anchor: 'start', ox: 3, oy: 3 },
+    { dx: -0.707, dy: 0.707, anchor: 'end', ox: -3, oy: 9 },
+    { dx: 0.707, dy: 0.707, anchor: 'start', ox: 3, oy: 9 },
+    { dx: -0.707, dy: -0.707, anchor: 'end', ox: -3, oy: 3 }
+  ];
+  let bestQuad = diagQuads[0];
+  let bestClearance = -1;
+  for (const q of diagQuads) {
+    const px = CX + R_MAX * q.dx;
+    const py = CY + R_MAX * q.dy;
+    const mx = CX + rMid * q.dx;
+    const my = CY + rMid * q.dy;
+    let minD = Infinity;
+    for (const pl of nodes) {
+      const d1 = Math.hypot(pl.lx - px, pl.ly - py);
+      const d2 = Math.hypot(pl.lx - mx, pl.ly - my);
+      if (d1 < minD) minD = d1;
+      if (d2 < minD) minD = d2;
+    }
+    if (minD > bestClearance) { bestClearance = minD; bestQuad = q; }
+  }
+  const midLblX = (CX + rMid * bestQuad.dx + bestQuad.ox).toFixed(1);
+  const midLblY = (CY + rMid * bestQuad.dy + bestQuad.oy).toFixed(1);
+  const maxLblX = (CX + R_MAX * bestQuad.dx + bestQuad.ox).toFixed(1);
+  const maxLblY = (CY + R_MAX * bestQuad.dy + bestQuad.oy).toFixed(1);
+
   return `
     <circle cx="${CX}" cy="${CY}" r="${R_OUTER}" fill="var(--surface-recessed)" stroke="var(--chart-axis)" stroke-width="1.1"/>
     <circle cx="${CX}" cy="${CY}" r="${R_MAX}" fill="none" stroke="var(--chart-grid)" stroke-dasharray="2 4"/>
@@ -648,8 +676,8 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
     <text x="298" y="${CY + 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'E' : '東'}</text>
     <text x="${CX}" y="311" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'S' : '南'}</text>
     <text x="22" y="${CY + 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'W' : '西'}</text>
-    <text x="${(CX + rMid * 0.707 + 3).toFixed(1)}" y="${(CY - rMid * 0.707 + 3).toFixed(1)}" fill="var(--muted)" font-size="10" font-weight="500">${midRingKm}km</text>
-    <text x="${(CX + R_MAX * 0.707 + 2).toFixed(1)}" y="${(CY - R_MAX * 0.707 + 3).toFixed(1)}" fill="var(--muted)" font-size="10" font-weight="500">${scaleMaxKm}km</text>
+    <text x="${midLblX}" y="${midLblY}" text-anchor="${bestQuad.anchor}" fill="var(--muted)" font-size="10" font-weight="500">${midRingKm}km</text>
+    <text x="${maxLblX}" y="${maxLblY}" text-anchor="${bestQuad.anchor}" fill="var(--muted)" font-size="10" font-weight="500">${scaleMaxKm}km</text>
     ${closedMarks}
     ${beaconsSvg}
     <circle cx="${CX}" cy="${CY}" r="38" fill="var(--bg)" stroke="${hCol}" stroke-width="2"/>

@@ -919,33 +919,31 @@ function updateSkyCamDayNotice(key) {
       ? Math.round(computeDistanceKm(state.pos.lat, state.pos.lon, cam.lat, cam.lon))
       : 0;
     const distNote = camDistKm > 50
-      ? (en ? ` · ~${camDistKm} km away` : ` · 距目前位置約 ${camDistKm} km`)
+      ? (en ? ` · ~${camDistKm} km` : ` · 距 ${camDistKm} km`)
       : '';
     if (cam.isMag) {
       const magLbl = cam.region === 'iceland'
-        ? (en ? 'Iceland Leirvogur (LRV) 24h magnetometer' : '冰島 Leirvogur（LRV）即時地磁波形')
+        ? (en ? 'Iceland LRV 24h magnetometer' : '冰島 LRV 即時地磁')
         : (cam.region === 'na'
-            ? (en ? 'NOAA Geospace 3h geomagnetic plot' : 'NOAA Geospace 3 小時即時地磁圖')
-            : (en ? 'Nordic magnetometer network' : '北歐即時地磁監測圖'));
-      setText('subCam', en
-        ? `${magLbl} · Local ${localHM} (auto-updated)`
-        : `${magLbl} · 當地時間 ${localHM}（自動更新）`);
+            ? (en ? 'NOAA Geospace 3h plot' : 'NOAA 3 小時地磁圖')
+            : (en ? 'Nordic magnetometer map' : '北歐即時地磁圖'));
+      setText('subCam', en ? `${magLbl} · ${localHM}` : `${magLbl} · 當地 ${localHM}`);
     } else if (cam.isRoadCam) {
       const sunCam = computeSolarElevation(nowCam, cam.lat, cam.lon);
       const skyState = sunCam <= -6
         ? (en ? 'Night' : '夜間')
         : (sunCam <= 0 ? (en ? 'Twilight' : '暮光') : (en ? 'Daylight' : '白天'));
       setText('subCam', en
-        ? `Local ${localHM} · ${skyState} road & horizon camera${distNote} (~10m)`
-        : `當地時間 ${localHM} · ${skyState}公路與天際線實拍${distNote}（約每 10 分鐘更新）`);
+        ? `Local ${localHM} · ${skyState} road cam${distNote}`
+        : `當地 ${localHM} · ${skyState}公路實拍${distNote}`);
     } else {
       const sunCam = computeSolarElevation(nowCam, cam.lat, cam.lon);
       const skyState = sunCam <= -6
-        ? (en ? 'Dark sky' : '目前黑夜')
-        : (sunCam <= 0 ? (en ? 'Twilight' : '目前暮光') : (en ? 'Daylight' : '目前白天'));
+        ? (en ? 'Dark sky' : '黑夜')
+        : (sunCam <= 0 ? (en ? 'Twilight' : '暮光') : (en ? 'Daylight' : '白天'));
       setText('subCam', en
-        ? `Local ${localHM} · ${skyState}${distNote} (check stars or cloud gaps directly)`
-        : `當地時間 ${localHM} · ${skyState}${distNote}（畫面直接看星星或雲縫）`);
+        ? `Local ${localHM} · ${skyState}${distNote}`
+        : `當地 ${localHM} · ${skyState}${distNote}`);
     }
   }
   if (!notice) return;
@@ -963,15 +961,17 @@ function updateSkyCamDayNotice(key) {
   }
   const sunStr = `${sunAlt > 0 ? '+' : ''}${sunAlt.toFixed(0)}°`;
   const dw = computeDarkWindow(now, cam.lat, cam.lon, cam.tz || 'UTC');
+  const phaseZh = sunAlt < 0 ? '暮光過曝' : '白天過曝';
+  const phaseEn = sunAlt < 0 ? 'Twilight glare' : 'Daylight glare';
   const nextStr = dw.state === 'twilight-wait' && dw.nextDarkHM
-    ? (en ? ` Dark again around ${dw.nextDarkHM} local.` : ` 預計當地 ${dw.nextDarkHM} 後轉暗恢復正常夜拍。`)
+    ? (en ? `; clears around ${dw.nextDarkHM}` : `，約 ${dw.nextDarkHM} 恢復夜拍`)
     : (dw.state === 'midnight-sun'
-        ? (en ? ' Midnight sun; daylight around the clock.' : ' 目前為極晝期間，24 小時皆偏亮。')
+        ? (en ? '; midnight sun' : '（極晝期間）')
         : '');
   notice.style.display = 'block';
   notice.textContent = en
-    ? `Daylight/twilight at this observatory (sun ${sunStr}); high-sensitivity aurora cameras naturally appear white/overexposed until dark.${nextStr}`
-    : `此天文台目前為白天／暮光（太陽 ${sunStr}），高感光極光相機畫面偏白過曝屬正常現象。${nextStr}`;
+    ? `${phaseEn} (sun ${sunStr})${nextStr}`
+    : `目前${phaseZh}（太陽 ${sunStr}）${nextStr}`;
   syncSkyCamGlareUI(true);
 }
 
@@ -1057,6 +1057,7 @@ function selectSkyCam(key, btn, isUser = false) {
         setText('skyCamLoaderTxt', loadingTxt);
         wrap?.classList.add('is-loading');
         const targetSrc = img.src !== nextSrc ? nextSrc : `${cam.url}?t=${Date.now()}`;
+        let autoRetried = false;
         img.onload = (e) => {
           if (state.skyCamReqSeq !== reqSeq) return;
           if (e?.isTrusted && !img.naturalWidth) return;
@@ -1070,12 +1071,23 @@ function selectSkyCam(key, btn, isUser = false) {
         };
         img.onerror = () => {
           if (state.skyCamReqSeq !== reqSeq) return;
+          // Silent single retry after 1.2s absorbs transient 1-min in-place PNG overwrites (e.g. UiT Skibotn)
+          if (!autoRetried) {
+            autoRetried = true;
+            setTimeout(() => {
+              if (state.skyCamReqSeq !== reqSeq) return;
+              img.src = `${cam.url}?t=${Date.now()}`;
+            }, 1200);
+            return;
+          }
           state.skyCamFailedKeys.add(key);
           clearSkyCamLoading();
           img.style.display = 'none';
           wrap?.classList.add('is-unavailable');
           const brightBtn = $('camBrightBtn');
           if (brightBtn) brightBtn.style.display = 'none';
+          const noteEl = $('skyCamNote');
+          if (noteEl) noteEl.style.display = 'none';
           const curEn = isEn();
           const linkHtml = cam.page
             ? ` <a class="src-link" href="${escapeHtml(cam.page)}" target="_blank" rel="noopener noreferrer">${curEn ? 'Official site ↗' : '開啟官方頁面 ↗'}</a>`
@@ -1089,11 +1101,9 @@ function selectSkyCam(key, btn, isUser = false) {
           }
           if (offBox) {
             offBox.style.display = 'flex';
-            offBox.innerHTML = `<span>${curEn ? 'Live observatory image temporarily unavailable · try another camera above.' : '天文台實拍影像暫時無法載入，可切換上方其他鏡頭。'}</span>${linkHtml}`;
+            offBox.innerHTML = `<span>${curEn ? 'Camera feed unavailable right now; try another station above.' : '鏡頭暫時無畫面，可切換上方其他站點。'}</span>${linkHtml}`;
           }
-          setHtml('skyCamCap', (curEn
-            ? 'Live camera feed temporarily offline; try another observatory above.'
-            : '實拍影像暫時無法連線，可切換上方其他鏡頭。') + linkHtml);
+          setHtml('skyCamCap', '');
         };
         img.src = targetSrc;
         state.skyCamSlowTimer = setTimeout(() => {
@@ -1577,8 +1587,9 @@ function renderGauge(sc, details) {
     details.aurSubHtml ?? escapeHtml(details.aurSub || ''),
     noaaBlind ? 'var(--amber)' : null
   );
+  const isTwilightBright = Boolean(details.isTooBright && Number.isFinite(details.sunAltNow) && details.sunAltNow < 0);
   const darkValHtml = details.isTooBright
-    ? escapeHtml(term(TERMS.status.tooBright, en))
+    ? escapeHtml(isTwilightBright ? (en ? 'Twilight' : '暮光過亮') : term(TERMS.status.tooBright, en))
     : `${sc.darkScore}<span class="f-unit">%</span>`;
   setFactor('fDarkVal', 'fDarkSub', sc.darkScore, darkValHtml, details.darkSubHtml ?? escapeHtml(details.darkSub || ''), details.isTooBright ? 'var(--blue)' : null);
 
@@ -1780,21 +1791,22 @@ function render3NightOutlook(nights) {
   // ★ Best is an explicit label (never a mystery fill): only the top-scoring night that reaches the unified Good tier (>=40)
   let bestIdx = -1;
   nights.forEach((n, i) => {
-    if (!n || !n.scoreAvailable || (isNoaaBlind && (n.kpAvailable === false || !hasAnyForecastKp)) || (n.bestNightScore ?? 0) < 40) return;
+    if (!n || !n.scoreAvailable || n.kpAvailable === false || (isNoaaBlind && !hasAnyForecastKp) || (n.bestNightScore ?? 0) < 40) return;
     const cur = bestIdx >= 0 ? nights[bestIdx] : null;
     if (!cur || n.bestNightScore > cur.bestNightScore
       || (n.bestNightScore === cur.bestNightScore && (n.clearDarkHrs || 0) > (cur.clearDarkHrs || 0))) bestIdx = i;
   });
   grid.innerHTML = nights.map((n, i) => {
     const rowNoaaBlind = isNoaaBlind && (n.kpAvailable === false || !hasAnyForecastKp);
-    const bCol = rowNoaaBlind ? 'var(--amber)' : (n.badgeColor?.startsWith('#') ? scoreCssColor(n.badgeColor) : (n.badgeColor || 'var(--muted)'));
-    const hasScore = Boolean(n.scoreAvailable) && !rowNoaaBlind;
+    const rowKpPending = !rowNoaaBlind && n.kpAvailable === false;
+    const bCol = rowNoaaBlind ? 'var(--amber)' : (rowKpPending ? 'var(--muted)' : (n.badgeColor?.startsWith('#') ? scoreCssColor(n.badgeColor) : (n.badgeColor || 'var(--muted)')));
+    const hasScore = Boolean(n.scoreAvailable) && !rowNoaaBlind && !rowKpPending;
     const scoreVal = Math.round(n.bestNightScore || 0);
     const dayTxt = n.dayLabel || n.label || '';
     const dateTxt = fmtNightDate(n, en);
     const { clearTxt, kpTxt: rawKpTxt, winTxt, iconClearPct } = formatOutlookRowStats({ n, idx: i, en });
-    const kpTxt = rowNoaaBlind ? (en ? 'NOAA offline' : 'NOAA 離線') : rawKpTxt;
-    const badgeTxt = rowNoaaBlind ? (en ? 'Clouds only' : '僅供雲量參考') : n.badge;
+    const kpTxt = rowNoaaBlind ? (en ? 'NOAA offline' : 'NOAA 離線') : (rowKpPending ? (en ? 'Kp pending' : 'Kp 待發布') : rawKpTxt);
+    const badgeTxt = rowNoaaBlind ? (en ? 'Clouds only' : '僅供雲量參考') : (rowKpPending ? (en ? 'Pending' : '待更新') : n.badge);
     const gTag = n.kpAvailable !== false && n.gScale >= 1 ? ` <span class="od-g">G${n.gScale}</span>` : '';
     const isBest = i === bestIdx;
     const skyIco = buildOutlookSkyIcon({ score: scoreVal, clearPct: iconClearPct, scoreAvailable: hasScore });
@@ -1803,7 +1815,7 @@ function render3NightOutlook(nights) {
       ? 'linear-gradient(90deg, var(--good), var(--green))'
       : (hasScore ? bCol : 'var(--muted)');
     const rightParts = [
-      (!rowNoaaBlind && winTxt) ? `<span class="nowrap">${escapeHtml(winTxt)}</span>` : '',
+      (!rowNoaaBlind && !rowKpPending && winTxt) ? `<span class="nowrap">${escapeHtml(winTxt)}</span>` : '',
       `<span class="nowrap">${escapeHtml(clearTxt)}</span>`,
       `<span class="nowrap">${escapeHtml(kpTxt)}${gTag}</span>`
     ].filter(Boolean).join(' · ');
@@ -2110,9 +2122,9 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
     const kmVal = Number.isFinite(d.roadKm) ? d.roadKm : (Number.isFinite(d.distKm) ? d.distKm : Math.round(computeDistanceKm(pos.lat, pos.lon, d.lat, d.lon)));
     const driveEst = (!d.isOcean && !isGeneric && Number.isFinite(kmVal) && kmVal > 0) ? fmtWinterDrive(kmVal, en) : '';
     const distTag = isGeneric
-      ? (en ? ' · area reference' : ' · 區域參考')
+      ? (en ? 'Area reference' : '區域參考')
       : (Number.isFinite(kmVal) && kmVal > 0
-          ? (en ? ` · ~${kmVal} km${driveEst ? ` (${driveEst})` : ''}` : ` · ~${kmVal} km${driveEst ? `（${driveEst}）` : ''}`)
+          ? (en ? `~${kmVal} km${driveEst ? ` (${driveEst})` : ''}` : `~${kmVal} km${driveEst ? `（${driveEst}）` : ''}`)
           : '');
     const windMs = Number(d.maxWind3h) || 0;
     const precipMm = Number(d.maxPrecip3h) || 0;
@@ -2156,15 +2168,16 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
     const noteHtml = noteText ? `<div class="${isPositiveNote ? 'dir-tip' : 'dir-note'}">${escapeHtml(noteText)}</div>` : '';
     const areaHref = `https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lon}`;
     const driveHref = `https://www.google.com/maps/dir/?api=1&origin=${pos.lat},${pos.lon}&destination=${d.lat},${d.lon}&travelmode=driving`;
-    const worthDriving = !hereIsClear && !allCloudyNearby && (isBest || (clear3h !== null && clear3h >= 65 && (clear3h - hereClear) >= 15));
-    const demoteToMap = hereIsClear || allCloudyNearby || (clear3h !== null && clear3h < 25);
+    const isOnFoot = compassOpts?.travelMode === 'foot';
+    const worthDriving = !isOnFoot && !hereIsClear && !allCloudyNearby && (isBest || (clear3h !== null && clear3h >= 65 && (clear3h - hereClear) >= 15));
+    const demoteToMap = isOnFoot || hereIsClear || allCloudyNearby || (clear3h !== null && clear3h < 25);
     let nav;
     if (d.isOcean || unavail) {
       nav = d.isOcean
         ? `<span class="dir-ref c-blue">${en ? 'Open Sea' : '海域參考'}</span>`
         : `<span class="dir-ref c-muted">${en ? 'Unavailable' : '暫無資料'}</span>`;
     } else if (isGeneric) {
-      const cls = hazard ? 'btn-hazard' : (isBest && !hereIsClear ? 'btn-blue' : 'btn-area');
+      const cls = hazard ? 'btn-hazard' : (isBest && !hereIsClear && !isOnFoot ? 'btn-blue' : 'btn-area');
       const lbl = en ? (hazard ? 'View area ⚠' : 'View area') : (hazard ? '看區域 ⚠' : '看區域');
       nav = `<a class="btn ${cls}" target="_blank" rel="noopener noreferrer" href="${areaHref}">${lbl}</a>`;
     } else if (demoteToMap) {
@@ -2179,8 +2192,8 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
       ? ' ↗'
       : (isEtaShifted && d.arrivalTrend === 'closing' ? ' ↘' : '');
     const winLbl = isEtaShifted
-      ? (en ? 'On arrival' : '抵達後 3h')
-      : (en ? 'Next 3h' : '3 小時晴空率');
+      ? (en ? '3h clear on arrival' : '抵達後 3h 晴空')
+      : (en ? '3h clear' : '3h 晴空');
     const statLine = unavail
       ? (en ? 'Forecast temporarily unavailable' : '此方向氣象暫時無法取得')
       : `${winLbl} <strong class="${col}">${clear3h}%${trendArrow}</strong> · ${en ? 'now' : '目前'} ${clearNow}% · ${fmtTemp(d.temp)}${rainTag}`;
@@ -2188,7 +2201,7 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
       ? ` <span class="dir-best-tag">${en ? 'Best' : '最佳'}</span>`
       : (isGlareEscape ? ` <span class="dir-best-tag">${en ? 'Avoids glare' : '避光害參考'}</span>` : '');
     return `<div class="dir ${isBest ? 'best' : ''} ${hazard ? 'hazard' : ''} ${d.isOcean ? 'sea' : ''} ${demoteToMap ? 'ref-only' : ''}" data-dir-card="${escapeHtml(d.key)}">
-      <div class="dir-main"><div class="dir-title">${escapeHtml(tDirLabel(d.label))}${badgeHtml}<span class="dir-dist">${distTag}</span></div>
+      <div class="dir-main"><div class="dir-title">${escapeHtml(tDirLabel(d.label))}${badgeHtml}${distTag ? `<span class="dir-dist">${distTag}</span>` : ''}</div>
       <div class="dir-stat">${statLine}</div>${hazardHtml}${glareHtml}${horHtml}${noteHtml}</div>
       ${nav}
     </div>`;
@@ -2409,6 +2422,22 @@ function renderFromState(st) {
   };
   st.compassOpts = compassOpts;
 
+  const darkWin = computeDarkWindow(refNow, pos.lat, pos.lon, pos.tz);
+  st.darkWinState = darkWin?.state || null;
+  const sunAltNext30 = computeSolarElevation(new Date(refNow.getTime() + 30 * 60000), pos.lat, pos.lon);
+
+  if ((!Array.isArray(st.scoredHours) || !st.scoredHours.length) && Array.isArray(state.scoredHours) && state.scoredHours.length) {
+    st.scoredHours = state.scoredHours;
+  }
+  const baseHrs = Array.isArray(st.scoredHours) && st.scoredHours.length ? st.scoredHours : state.scoredHours;
+  const activeHrs = (localCloudyActive && Array.isArray(baseHrs) && baseHrs.length)
+    ? [{ ...baseHrs[0], clear: 8, block: 92, score: effSc.total, scoreLow: effSc.total, scoreHigh: effSc.total }, ...baseHrs.slice(1)]
+    : baseHrs;
+  if (Array.isArray(activeHrs) && activeHrs.length) {
+    state.scoredHours = activeHrs;
+    state.bestAurora = pickBestInSlice(activeHrs.slice(0, 24));
+  }
+
   // Frameless monochrome 1.5px SVG footnote items (traveler-relevant alerts + 1-tap local cloudy override)
   const heroTags = [];
   if (localCloudyActive) {
@@ -2432,6 +2461,12 @@ function renderFromState(st) {
   if (!heroTags.length && scNext && !effSc.outOfZone) {
     if (noaaBlind) {
       heroTags.push(`<span class="meta-item t-muted"><span>${en ? 'Sky forecast only' : '僅晴空預報可用'}</span></span>`);
+    } else if (effSc.isTooBright) {
+      const b = state.bestAurora;
+      if (b && b.time && Number.isFinite(b.score) && b.score >= 18) {
+        const bCol = b.score >= 40 ? 't-green' : 't-amber';
+        heroTags.push(`<span class="meta-item ${bCol}"><span>${en ? `Best tonight ${escapeHtml(b.time)} · est. ${Math.round(b.score)}` : `今晚 ${escapeHtml(b.time)} 最佳 · 預估 ${Math.round(b.score)}`}</span></span>`);
+      }
     } else {
       const diff = scNext.total - effSc.total;
       const trendTxt = diff >= 6 ? (en ? 'Rising next hour' : '未來 1 小時趨勢上升') : (diff <= -6 ? (en ? 'Fading next hour' : '未來 1 小時趨勢轉弱') : (en ? 'Steady next hour' : '未來 1 小時變化不大'));
@@ -2439,22 +2474,6 @@ function renderFromState(st) {
     }
   }
   setHtml('heroTags', heroTags.join('<span class="meta-sep" aria-hidden="true"></span>'));
-
-  const darkWin = computeDarkWindow(refNow, pos.lat, pos.lon, pos.tz);
-  st.darkWinState = darkWin?.state || null;
-  const sunAltNext30 = computeSolarElevation(new Date(refNow.getTime() + 30 * 60000), pos.lat, pos.lon);
-
-  if ((!Array.isArray(st.scoredHours) || !st.scoredHours.length) && Array.isArray(state.scoredHours) && state.scoredHours.length) {
-    st.scoredHours = state.scoredHours;
-  }
-  const baseHrs = Array.isArray(st.scoredHours) && st.scoredHours.length ? st.scoredHours : state.scoredHours;
-  const activeHrs = (localCloudyActive && Array.isArray(baseHrs) && baseHrs.length)
-    ? [{ ...baseHrs[0], clear: 8, block: 92, score: effSc.total, scoreLow: effSc.total, scoreHigh: effSc.total }, ...baseHrs.slice(1)]
-    : baseHrs;
-  if (Array.isArray(activeHrs) && activeHrs.length) {
-    state.scoredHours = activeHrs;
-    state.bestAurora = pickBestInSlice(activeHrs.slice(0, 24));
-  }
 
   const localizedNights3 = multiDayPts
     ? summarize3NightOutlook({
@@ -2484,7 +2503,7 @@ function renderFromState(st) {
   const heroVm = buildHeroViewModel({
     pos, sc: effSc, kp, mltNow, darkWin, act, activeHrs, localizedNights3,
     refNowMs: refNow.getTime(), urbanGlare, noaaBlind,
-    skyRange, localCloudyOverride: localCloudyActive, escapeSummary, en
+    skyRange, localCloudyOverride: localCloudyActive, escapeSummary, sunAltNow, en
   });
   state.lastHeroVm = heroVm;
   const {
@@ -2496,6 +2515,7 @@ function renderFromState(st) {
   document.body.classList.remove('is-loading');
   renderGauge(effSc, {
     isTooBright: effSc.isTooBright,
+    sunAltNow,
     noaaBlind,
     skyRange,
     localCloudyOverride: localCloudyActive,
@@ -3513,8 +3533,8 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
     const diagBase = exp.bottleneck.headline || '';
     const skyDeltaNote = (!isLocalCloudy && skyEffPct !== sc.skyScore && sc.skyScore > 0 && !diagBase.includes('晴空係數') && !diagBase.includes('sky factor'))
       ? (en
-          ? ` (Sky factor ${skyEffPct}% reflects thin-cloud & activity weighting on ${sc.skyScore}% clear sky.)`
-          : `（晴空係數 ${skyEffPct}% 為原始晴空 ${sc.skyScore}% 依雲層透光與活動強度加權。）`)
+          ? ` (Sky factor ${skyEffPct}% reflects thin-cloud transmittance.)`
+          : `（晴空係數 ${skyEffPct}% 已計入薄雲透光）`)
       : '';
     setText('tsDiagTxt', `${localNote}${diagBase}${skyDeltaNote}`);
   }

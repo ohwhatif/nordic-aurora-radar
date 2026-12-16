@@ -412,7 +412,7 @@
     <section id="v-sat" class="view">
       <div class="card" id="skyCamCard">
         <h2><span class="h2-grp"><svg class="h2-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/></svg><span id="h2Cam">即時天空實拍</span></span></h2>
-        <p id="subCam" class="card-sub">即時天空實拍（見星點＝晴空、均勻亮霧＝厚雲或光害），切換地點自動顯示最近鏡頭：</p>
+        <p id="subCam" class="card-sub">切換地點自動顯示最近天空實拍鏡頭</p>
         <div class="chips" id="camChips" style="margin-bottom:10px;">
           <button id="camBtnUit" class="chip on" type="button" data-cam="uit" data-region="nordic">Tromsø 近郊</button>
           <button id="camBtnIrf" class="chip" type="button" data-cam="irf" data-region="nordic">Kiruna</button>
@@ -438,14 +438,14 @@
           </div>
           <img id="skyCamImg" class="sat-img" alt="Observatory Live All-Sky Camera" />
           <button id="camBrightBtn" class="cam-bright-pill" type="button" style="display:none;">日間已調暗 · 點此看原亮度</button>
-          <div id="skyCamNote" class="sat-note">註：天文台鏡頭採數秒長曝光，微弱極光在畫面中常比肉眼明顯；距離數十公里外雲況亦可能不同。</div>
+          <div id="skyCamNote" class="sat-note">長曝光畫面較肉眼亮；距數十公里外雲況可能不同</div>
           <div id="skyCamCap" class="sat-cap"><a class="src-link" target="_blank" rel="noopener noreferrer" href="https://fox.phys.uit.no/ASC/">資料來源：挪威北極大學 UiT 全天空極光相機（Skibotn 天文台，約每分鐘實拍）↗</a></div>
         </div>
       </div>
 
       <div class="card" id="windyCard">
         <h2><span class="h2-grp"><svg class="h2-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.6 12.2H5.2a3.4 3.4 0 1 1 3.2-4.6h1a2.4 2.4 0 1 1 2.2 4.6Z"/></svg><span id="h2Windy">動態雲量預報（Windy）</span></span><a id="windyExtLink" class="tpill tpill-link windy-ext" target="_blank" rel="noopener noreferrer" href="https://www.windy.com/">Windy ↗</a></h2>
-        <p id="subWindy" class="card-sub">已對準目前位置（ECMWF 數值雲層預報），按左下角 ▶ 可播放未來幾小時移動趨勢：</p>
+        <p id="subWindy" class="card-sub">點左下角 ▶ 可看未來幾小時雲層移動</p>
         <div class="chips" id="windyLayerChips" style="margin-bottom:10px;">
           <button id="windyLayerClouds" class="chip on" type="button" data-overlay="clouds">綜合雲量</button>
           <button id="windyLayerLow" class="chip" type="button" data-overlay="lclouds">低層厚雲</button>
@@ -462,7 +462,7 @@
 
       <div class="card" id="ovationCard">
         <h2><span class="h2-grp"><svg class="h2-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><ellipse cx="8" cy="6.2" rx="4" ry="1.8"/></svg><span id="ovHeading">北半球極光範圍預報（NOAA）</span></span></h2>
-        <p id="subOv" class="card-sub">NOAA OVATION 30 分鐘極光預報模型（每 5 分鐘更新），查看綠／黃色極光帶覆蓋範圍：</p>
+        <p id="subOv" class="card-sub">未來 30 分鐘極光帶範圍（綠／黃色區）</p>
         <div id="ovationWrap" class="sat-img-wrap sat-cam-frame">
           <div id="ovLoader" class="sat-loader" role="status" aria-live="polite">
             <span class="sat-spinner" aria-hidden="true"></span>
@@ -509,7 +509,7 @@
           <span id="gpsBtnTxt">使用目前位置</span>
         </button>
         <form id="cityForm" class="search-row">
-          <input id="cityInput" type="text" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="輸入地名（例：冰島、特羅姆瑟、黃刀）" />
+          <input id="cityInput" type="text" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="搜尋地名（如冰島、特羅姆瑟）" />
           <button id="searchBtn" class="btn btn-blue" type="submit">搜尋</button>
         </form>
         <div id="searchResults" class="search-results" style="display:none;" role="listbox" aria-label="搜尋結果"></div>

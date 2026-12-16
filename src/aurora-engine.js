@@ -2730,12 +2730,13 @@ export function parseMetNorwayMultiDay(metJson, lat, lon, timeZone, nowDate) {
 
 function inferOpenMeteoFog(hourly, i) {
   const wc = toFinite(hourly?.weather_code?.[i]);
-  if (wc === 45 || wc === 48) return 85;
+  const isFogCode = wc === 45 || wc === 48;
   const vis = toFinite(hourly?.visibility?.[i]);
-  if (vis !== null && vis >= 0 && vis < 1200) {
-    return Math.max(0, Math.min(100, Math.round(100 * (1 - vis / 1500))));
+  if (vis !== null && vis >= 0 && (isFogCode || vis < 1200)) {
+    // Koschmieder-Beer-Lambert vertical optical attenuation for shallow Arctic radiation fog (H_eff = 80m, tau_z = 3.912*80/V ≈ 313/V)
+    return Math.max(0, Math.min(95, Math.round(100 * (1 - Math.exp(-313 / Math.max(80, vis))))));
   }
-  return 0;
+  return isFogCode ? 85 : 0;
 }
 
 /**

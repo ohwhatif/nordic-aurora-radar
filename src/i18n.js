@@ -214,8 +214,8 @@ export const STATIC_TEXT_MAP = {
   roadFi: ['芬蘭路況 ↗', 'Finland roads ↗'],
   h2Cam: ['即時天空實拍', 'Live sky cams'],
   subCam: [
-    '即時天空實拍（見星點＝晴空、均勻亮霧＝厚雲或光害），切換地點自動顯示最近鏡頭：',
-    'Live sky cameras (visible stars = clear, uniform bright haze = cloud/glare), matched to nearest station:'
+    '切換地點自動顯示最近天空實拍鏡頭',
+    'Matched to the nearest live sky camera'
   ],
   camBtnUit: ['Tromsø 近郊', 'Near Tromsø'],
   camBtnIrf: ['Kiruna', 'Kiruna'],
@@ -234,8 +234,8 @@ export const STATIC_TEXT_MAP = {
   camBtnNaMag: ['北美地磁圖', 'Geospace magnetic'],
   camBrightBtn: ['日間已調暗 · 點此看原亮度', 'Dimmed in daylight · tap for full'],
   h2Windy: ['動態雲量預報（Windy）', 'Cloud forecast (Windy)'],
-  subWindy: ['已對準目前位置（ECMWF 數值雲層預報），按左下角 ▶ 可播放未來幾小時移動趨勢：', 'Centered here (ECMWF cloud forecast); press ▶ bottom-left to animate cloud movement:'],
-  subOv: ['NOAA OVATION 30 分鐘極光預報模型（每 5 分鐘更新），查看綠／黃色極光帶覆蓋範圍：', 'NOAA OVATION 30-min aurora forecast model (updates every 5 min); check green/yellow coverage:'],
+  subWindy: ['點左下角 ▶ 可看未來幾小時雲層移動', 'Press ▶ bottom-left to animate cloud movement'],
+  subOv: ['未來 30 分鐘極光帶範圍（綠／黃色區）', '30-min aurora oval forecast (green/yellow zone)'],
   windyLayerClouds: ['綜合雲量', 'All clouds'],
   windyLayerLow: ['低層厚雲', 'Low clouds'],
   windyLayerSat: ['衛星雲圖', 'Satellite IR'],
@@ -342,13 +342,13 @@ export function renderSkyCamCaption($, key, en) {
     } else if (cam.isRoadCam) {
       note.style.display = '';
       note.textContent = en
-        ? 'Note: Road cameras may sit tens of kilometres away, so local cloud cover and visibility can differ.'
-        : '註：公路鏡頭與您所在位置可能相距數十公里，局部雲層與能見度僅供參考。';
+        ? 'Road camera sits miles away; local clouds may differ.'
+        : '公路鏡頭相距數十公里，局部雲況僅供參考';
     } else {
       note.style.display = '';
       note.textContent = en
-        ? 'Note: Observatory cameras use multi-second exposures, so faint aurora often looks brighter here than to the naked eye. Cloud cover can also differ tens of kilometres away.'
-        : '註：天文台鏡頭採數秒長曝光，微弱極光在畫面中常比肉眼明顯；距離數十公里外雲況亦可能不同。';
+        ? 'Note: multi-second exposures look brighter than naked eye; clouds miles away can differ.'
+        : '長曝光畫面較肉眼亮；距數十公里外雲況可能不同';
     }
   }
 }
@@ -422,13 +422,13 @@ export function applyStaticI18n({ $, en, currentPos, currentCamKey, hasLiveState
   }
 
   const ci = $('cityInput');
-  if (ci) ci.placeholder = en ? 'Search city (e.g. Akureyri, Fairbanks)' : '輸入地名（例：冰島、特羅姆瑟、黃刀）';
+  if (ci) ci.placeholder = en ? 'Search city (e.g. Reykjavik, Abisko)' : '搜尋地名（如冰島、特羅姆瑟）';
 
   const rl = $('radarLeg');
   if (rl) {
     rl.innerHTML = en
-      ? `<span>Next 3h clear:</span><span><span class="leg-dot" style="background:var(--green);"></span>✓ ≥65%</span><span><span class="leg-dot" style="background:var(--amber);"></span>~ 35–64%</span><span><span class="leg-dot" style="background:var(--muted);"></span>✕ &lt;35%</span><span><span class="leg-dot" style="background:var(--red);"></span>⚠ Hazard</span>`
-      : `<span>未來 3 小時晴空率：</span><span><span class="leg-dot" style="background:var(--green);"></span>✓ ≥65%</span><span><span class="leg-dot" style="background:var(--amber);"></span>~ 35–64%</span><span><span class="leg-dot" style="background:var(--muted);"></span>✕ 雲厚</span><span><span class="leg-dot" style="background:var(--red);"></span>⚠ 強風雪</span>`;
+      ? `<span>3h clear:</span><span><span class="leg-dot" style="background:var(--green);"></span>✓ ≥65%</span><span><span class="leg-dot" style="background:var(--amber);"></span>~ 35–64%</span><span><span class="leg-dot" style="background:var(--muted);"></span>✕ &lt;35%</span><span><span class="leg-dot" style="background:var(--red);"></span>⚠ Storm</span>`
+      : `<span>3h 晴空：</span><span><span class="leg-dot" style="background:var(--green);"></span>✓ ≥65%</span><span><span class="leg-dot" style="background:var(--amber);"></span>~ 35–64%</span><span><span class="leg-dot" style="background:var(--muted);"></span>✕ 雲厚</span><span><span class="leg-dot" style="background:var(--red);"></span>⚠ 風雪</span>`;
   }
 
   const ovCapEl = $('ovCap');

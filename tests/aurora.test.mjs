@@ -5337,5 +5337,64 @@ test('91. v88 Cross-Surface Parity: Honest NOAA-Blind & Local-Cloudy Sync Across
   assert.ok(appSrc.includes('if (state.renderState?.noaaBlind && !fmiMag?.active) return;'), 'maybeTriggerAlert must suppress alerts during total NOAA outage');
 });
 
+test('92. v89 Science & Beginner UX Polish: Koschmieder Vertical Fog Optics, Polar Night Twilight, Day-3 Pending Score, On-Foot Demotion & Sky-Cam Auto-Retry', () => {
+  const nowMs = Date.UTC(2026, 11, 16, 10, 50, 0);
+
+  // (a) Koschmieder-Beer-Lambert vertical fog attenuation: dense fog (vis=180m) stays opaque, shallow valley mist (vis=1000m) avoids false-overcast
+  const omFogVis = {
+    time: [Math.floor(nowMs / 1000), Math.floor(nowMs / 1000) + 3600, Math.floor(nowMs / 1000) + 7200],
+    cloud_cover: [20, 20, 20], cloud_cover_low: [20, 20, 20], cloud_cover_mid: [0, 0, 0], cloud_cover_high: [0, 0, 0],
+    weather_code: [45, 45, 45], visibility: [180, 1000, 6000],
+    precipitation: [0, 0, 0], temperature_2m: [-8, -6, 10], wind_speed_10m: [4, 4, 6]
+  };
+  const fogHrs = api.parseOpenMeteoHourly12(omFogVis, 69.65, 18.96, 'Europe/Oslo', new Date(nowMs));
+  assert.ok(fogHrs[0].block >= 80, `Dense fog (vis=180m) must remain >=80% occluded, got ${fogHrs[0].block}`);
+  assert.ok(fogHrs[1].block >= 35 && fogHrs[1].block <= 55, `Shallow valley mist (vis=1000m) must taper smoothly (35-55%), got ${fogHrs[1].block}`);
+  assert.ok(fogHrs[2].block <= 30, `Clear-visibility (6000m) WMO 45 false-fog artifact must stay <=30% occluded, got ${fogHrs[2].block}`);
+
+  // (b) Polar Night twilight (-4° <= sunAlt < 0°) renders '暮光過亮' / 'Twilight · Too Bright' instead of '白晝過亮'
+  const scBright = { total: 0, skyScore: 56, auroraScore: 10, darkScore: 0, isTooBright: true, outOfZone: null, neededKp: 1.0, magLat: 66.5 };
+  const twZh = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: scBright, kp: 0.7, sunAltNow: -2.8, en: false });
+  const twEn = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: scBright, kp: 0.7, sunAltNow: -2.8, en: true });
+  const dayZh = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: scBright, kp: 0.7, sunAltNow: 12.0, en: false });
+  assert.equal(twZh.headline, '暮光過亮');
+  assert.equal(twEn.headline, 'Twilight · Too Bright');
+  assert.equal(dayZh.headline, '白晝過亮');
+
+  // (c) Day 3 pending Kp (kpAvailable === false) masks score to '--' even when NOAA is online
+  const cardPending = shareCard.buildShareCardPayload({
+    pos: { name: 'Norway · Tromsø', nameEn: 'Norway · Tromsø' },
+    posName: 'Norway · Tromsø',
+    sc: { total: 81, skyScore: 81, auroraScore: 94, darkScore: 100, grade: 'prime', isTooBright: false, outOfZone: null },
+    nights3: [
+      { dayLabel: 'Tonight', bestNightScore: 81, bestClearPct: 81, kpAvailable: true, isBest: true },
+      { dayLabel: 'Tue', bestNightScore: 32, bestClearPct: 81, kpAvailable: true },
+      { dayLabel: 'Wed', bestNightScore: 2, bestClearPct: 81, kpAvailable: false }
+    ],
+    noaaBlind: false,
+    lang: 'en'
+  });
+  assert.equal(cardPending.outlook[2].score, '--', 'Day 3 with kpAvailable=false must show "--" instead of fake "2"');
+  assert.equal(cardPending.outlook[2].isBest, false);
+
+  // (d) Radar SVG dynamic ring-label placement stays well inside 320×320 viewBox with zero NaN
+  const rovDirs = [
+    { key: 'here', label: '📍 目前位置', avg3h: 100, nowC: 100 },
+    { key: 'N', label: '往北 Luosto', lat: 67.14, lon: 26.90, avg3h: 100, nowC: 100, roadKm: 112 },
+    { key: 'E', label: '往東 Kemijärvi', lat: 66.71, lon: 27.43, avg3h: 100, nowC: 100, roadKm: 86 },
+    { key: 'S', label: '往南 Ranua', lat: 65.93, lon: 26.52, avg3h: 100, nowC: 100, roadKm: 81 },
+    { key: 'W', label: '往西 Pello', lat: 66.77, lon: 23.96, avg3h: 100, nowC: 100, roadKm: 100 }
+  ];
+  const rovSvg = api.buildCompassRadarSVG(rovDirs, { lat: 66.5039, lon: 25.7294 }, 'zh');
+  assert.ok(!rovSvg.includes('NaN') && rovSvg.includes('120km'), 'Dynamic ring-label quadrant SVG must be valid');
+
+  // (e) app.js invariants: Day-3 pending guard, On-Foot button demotion, Sky-Cam single auto-retry, clean non-duplicate error state
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+  assert.ok(appSrc.includes('const rowKpPending = !rowNoaaBlind && n.kpAvailable === false;'), 'render3NightOutlook must mask pending Day-3 Kp');
+  assert.ok(appSrc.includes("const isOnFoot = compassOpts?.travelMode === 'foot';") && appSrc.includes('const demoteToMap = isOnFoot ||'), 'On-foot mode must demote remote driving buttons to Map');
+  assert.ok(appSrc.includes('let autoRetried = false;') && appSrc.includes("setHtml('skyCamCap', '');"), 'Sky cam must auto-retry once and avoid duplicate error captions');
+});
+
+
 
 

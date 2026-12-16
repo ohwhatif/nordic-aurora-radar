@@ -82,13 +82,13 @@ export function buildShareCardPayload({
     });
   }
   const outlook = rawNights.map((n, idx) => {
-    const rowBlind = isBlind && n?.kpAvailable === false;
+    const rowPending = n?.kpAvailable === false;
     return {
       day: String(n?.dayLabel || '--'),
-      score: (!rowBlind && Number.isFinite(n?.bestNightScore)) ? `${n.bestNightScore}` : '--',
+      score: (!rowPending && Number.isFinite(n?.bestNightScore)) ? `${n.bestNightScore}` : '--',
       clear: Number.isFinite(n?.bestClearPct) ? `${n.bestClearPct}%` : (Number.isFinite(n?.bestClear) ? `${n.bestClear}%` : '--'),
-      tone: rowBlind ? 'muted' : (n?.tone || 'muted'),
-      isBest: rowBlind ? false : (hasExplicitBest ? Boolean(n?.isBest) : (idx === bestNightIdx))
+      tone: rowPending ? 'muted' : (n?.tone || 'muted'),
+      isBest: rowPending ? false : (hasExplicitBest ? Boolean(n?.isBest) : (idx === bestNightIdx))
     };
   });
 
