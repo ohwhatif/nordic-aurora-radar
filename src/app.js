@@ -1707,7 +1707,7 @@ function fmtMonthDay(iso, en) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
   if (!m) return '';
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  if (!en) return `${mo}月${d}日`;
+  if (!en) return `${mo}/${d}`;
   const nav = (typeof navigator !== 'undefined' && navigator.language) || '';
   const loc = /^en/i.test(nav) ? nav : 'en-GB';
   try {

@@ -305,20 +305,24 @@ export function formatStormAlertDetail({
     const ml = Number.isFinite(sc?.magLat) ? sc.magLat : '--';
     localNote = en
       ? `Magnetic latitude (${ml}°) is too low; even a G${lvl} storm rarely reaches here.`
-      : `此地磁緯度偏低（地磁 ${ml}°），G${lvl} 地磁暴也通常看不到。`;
+      : `此地磁緯度偏低（地磁 ${ml}°），即使達 G${lvl} 地磁暴通常也看不到。`;
+  } else if (needKp !== null && needKp <= 1) {
+    localNote = en
+      ? `You are right under the auroral oval here; under clear dark skies, aurora can reach overhead and across the ${dirEn} sky.`
+      : `此地就在極光帶下方，天黑晴朗時極光常可直接出現在頭頂與${dirZh}天空。`;
   } else if (needKp !== null) {
     if (stormKp >= needKp + 1.5) {
       localNote = en
-        ? `Needs Kp ${needKp} here; under clear dark skies, aurora can reach overhead and the ${dirEn} sky.`
-        : `此地需 Kp ${needKp}，天黑晴朗時極光可達頭頂至${dirZh}天空。`;
+        ? `Typically needs Kp ${needKp}+ here; this storm is strong enough to bring aurora overhead and across the ${dirEn} sky under clear dark skies.`
+        : `此地通常需 Kp ${needKp} 以上，這波強度足夠，天黑晴朗時極光可達頭頂至${dirZh}天空。`;
     } else if (stormKp >= needKp) {
       localNote = en
-        ? `Needs ~Kp ${needKp} here; under clear dark skies, look low toward the ${dirEn} horizon or try night mode.`
-        : `此地需約 Kp ${needKp}，天黑晴朗時可望向${dirZh}低空或用手機夜拍。`;
+        ? `Typically needs ~Kp ${needKp} here, so this storm can reach you; look low toward the ${dirEn} horizon or try night mode under clear dark skies.`
+        : `此地通常需 Kp ${needKp} 左右，這波剛好達標，天黑晴朗時可望向${dirZh}低空或用手機夜拍。`;
     } else {
       localNote = en
-        ? `Needs ~Kp ${needKp} here; G${lvl} (Kp ${stormKp}) is usually still too weak.`
-        : `此地需約 Kp ${needKp}，G${lvl}（Kp ${stormKp}）通常仍偏弱。`;
+        ? `Typically needs Kp ${needKp}+ here, so G${lvl} (Kp ${stormKp}) is usually still too weak.`
+        : `此地通常需 Kp ${needKp} 以上，G${lvl}（Kp ${stormKp}）對當地來說仍偏弱。`;
     }
   } else {
     localNote = en
@@ -347,7 +351,7 @@ export function formatStormAlertDetail({
         : (en ? `NOAA G${lvl} (${gEn}) Storm Active` : `NOAA G${lvl} ${gZh}地磁暴進行中`);
       body = en
         ? `Up to Kp ${stormKp}. ${localNote}`
-        : `對應 Kp ${stormKp}。${localNote}`;
+        : `強度約達 Kp ${stormKp}。${localNote}`;
     }
   } else {
     const isNow = (scales?.currentScale || 0) >= 1;
@@ -358,9 +362,15 @@ export function formatStormAlertDetail({
     title = isNow
       ? (en ? `NOAA G${lvl} (${gEn}) Storm Active` : `NOAA G${lvl} ${gZh}地磁暴進行中`)
       : (en ? `NOAA G${lvl} (${gEn}) Storm Watch${dStr ? ` · ${dStr}` : ''}` : `NOAA ${dStr ? `${dStr} ` : ''}G${lvl} ${gZh}地磁暴預警`);
+    const watchTailEn = isNow
+      ? 'Check the 24h chart for clear dark hours.'
+      : 'Check the 3-night and hourly forecast for clear dark hours.';
+    const watchTailZh = isNow
+      ? '可搭配 24 小時預報看晴空時段。'
+      : '可搭配未來三晚與逐時預報看晴空時段。';
     body = en
-      ? `Up to G${lvl} (Kp ${stormKp}). ${localNote} Check the 24h chart for dark clear hours.`
-      : `估最高 G${lvl}（Kp ${stormKp}）。${localNote} 請搭配 24 小時預報看時段。`;
+      ? `${isNow ? 'Active' : 'Forecast'} up to G${lvl} (Kp ${stormKp}). ${localNote} ${watchTailEn}`
+      : `${isNow ? '目前' : '預估'}最高可達 G${lvl}（Kp ${stormKp}）。${localNote}${watchTailZh}`;
   }
 
   return {

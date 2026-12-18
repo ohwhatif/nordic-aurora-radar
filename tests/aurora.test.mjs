@@ -5437,6 +5437,28 @@ test('93. v90 Standby Polar-Twilight Honesty, Zero EN Em-Dashes in Core Engine &
   assert.equal(typeof api.resolveCityDisplayName({ lat: 10, lon: 10, name: {}, nameEn: null }, 'zh'), 'string');
 });
 
+test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clean Punctuation)', () => {
+  const g1Watch = { active: true, currentScale: 0, maxForecastScale: 1, peakDate: '2026-12-20' };
+  const tromsoSc = api.computeAuroraScore({ lat: 69.6492, lon: 18.9553, cloudNow: 70, sunAlt: -18, kp: 1.0, ovation: 2 });
+  const trZh = copyFmt.formatStormAlertDetail({ scales: g1Watch, sc: tromsoSc, lat: 69.6492, lon: 18.9553, en: false, fmtDateFn: () => '12/20' });
+  const trEn = copyFmt.formatStormAlertDetail({ scales: g1Watch, sc: tromsoSc, lat: 69.6492, lon: 18.9553, en: true, fmtDateFn: () => '20 Dec' });
+
+  assert.equal(trZh.title, 'NOAA 12/20 G1 輕度地磁暴預警');
+  assert.ok(!trZh.body.includes('Kp 0'), `Tromsø storm copy must never say "Kp 0": ${trZh.body}`);
+  assert.ok(!trZh.body.startsWith('估最高'), `Tromsø storm copy must not start with clipped "估最高": ${trZh.body}`);
+  assert.ok(!trZh.body.includes('。 '), `ZH storm copy must not have stray ASCII space after fullwidth period: ${trZh.body}`);
+  assert.ok(trZh.body.includes('極光帶下方') && trZh.body.includes('未來三晚'), `Expected natural oval + 3-night phrasing: ${trZh.body}`);
+
+  assert.ok(!trEn.body.includes('Kp 0'), `EN Tromsø storm copy must never say "Kp 0": ${trEn.body}`);
+  assert.ok(trEn.body.includes('under the auroral oval'), `Expected natural EN oval phrasing: ${trEn.body}`);
+
+  // Sub-auroral Oslo still explains its real Kp threshold cleanly
+  const osloSc = api.computeAuroraScore({ lat: 59.9139, lon: 10.7522, cloudNow: 10, sunAlt: -18, kp: 1.0, ovation: 2 });
+  const osZh = copyFmt.formatStormAlertDetail({ scales: g1Watch, sc: osloSc, lat: 59.9139, lon: 10.7522, en: false, fmtDateFn: () => '12/20' });
+  assert.ok(osZh.body.includes('通常需 Kp ') && !osZh.body.includes('Kp 0'), `Oslo storm copy must show real threshold: ${osZh.body}`);
+});
+
+
 
 
 
