@@ -5395,6 +5395,49 @@ test('92. v89 Science & Beginner UX Polish: Koschmieder Vertical Fog Optics, Pol
   assert.ok(appSrc.includes('let autoRetried = false;') && appSrc.includes("setHtml('skyCamCap', '');"), 'Sky cam must auto-retry once and avoid duplicate error captions');
 });
 
+test('93. v90 Standby Polar-Twilight Honesty, Zero EN Em-Dashes in Core Engine & Exported Fog Optics', () => {
+  // (a) buildStandbyHudViewModel respects sunAltNow < 0 even when heroVm is absent (polar night twilight)
+  const scBright = { total: 0, skyScore: 70, auroraScore: 25, darkScore: 0, isTooBright: true, outOfZone: null };
+  const sbTwZh = copyFmt.buildStandbyHudViewModel({ sc: scBright, heroVm: null, sunAltNow: -2.4, en: false });
+  const sbTwEn = copyFmt.buildStandbyHudViewModel({ sc: scBright, heroVm: null, sunAltNow: -2.4, en: true });
+  const sbDayZh = copyFmt.buildStandbyHudViewModel({ sc: scBright, heroVm: null, sunAltNow: 10.0, en: false });
+  assert.equal(sbTwZh.tiles.index.sub, '暮光過亮');
+  assert.equal(sbTwEn.tiles.index.sub, 'Twilight · too bright');
+  assert.equal(sbDayZh.tiles.index.sub, '白晝過亮');
+
+  // (b) inferOpenMeteoFog is exported for daily scorecard parity
+  assert.equal(typeof api.inferOpenMeteoFog, 'function');
+  assert.ok(api.inferOpenMeteoFog({ weather_code: [45], visibility: [150] }, 0) >= 85);
+  assert.ok(api.inferOpenMeteoFog({ weather_code: [45], visibility: [1500] }, 0) <= 25);
+
+  // (c) Zero EN em-dashes across evaluateVerdict, synthesizeTonightAction, summarizeCompass, and explainAuroraScore
+  const checkNoEmDash = (label, text) => {
+    assert.ok(!String(text || '').includes('—'), `${label} must not contain EN em-dash: "${text}"`);
+  };
+  const scOvercast = { total: 5, skyScore: 10, auroraScore: 20, darkScore: 100, isTooBright: false, outOfZone: null, grade: '☁️ 雲層過厚', neededKp: 1, magLat: 66.5, effKp: 1.5 };
+  const scStormCloud = { total: 10, skyScore: 15, auroraScore: 75, darkScore: 100, isTooBright: false, outOfZone: null, grade: '☁️ 雲厚遮蔽', neededKp: 1, magLat: 66.5, effKp: 5.0 };
+  const scPrime = { total: 82, skyScore: 90, auroraScore: 92, darkScore: 100, isTooBright: false, outOfZone: null, grade: '🌟 極佳', neededKp: 1, magLat: 66.5, effKp: 5.5 };
+  for (const sc of [scOvercast, scStormCloud, scPrime]) {
+    const v = api.evaluateVerdict({ lat: 69.65, lon: 18.96, kp: sc.effKp, scoreObj: sc, lang: 'en' });
+    checkNoEmDash('evaluateVerdict.title', v.title);
+    checkNoEmDash('evaluateVerdict.lead', v.lead);
+    const a = api.synthesizeTonightAction({ lat: 69.65, lon: 18.96, sc, kp: sc.effKp, lang: 'en' });
+    checkNoEmDash('synthesizeTonightAction.title', a.title);
+    checkNoEmDash('synthesizeTonightAction.lead', a.lead);
+  }
+  const compEn = api.summarizeCompass([
+    { key: 'here', label: '📍 目前位置', avg3h: 10, nowC: 10 },
+    { key: 'N', label: '往北 60 km', avg3h: 15, nowC: 15, isGeneric: true, distKm: 60 },
+    { key: 'S', label: '往南 60 km', avg3h: 20, nowC: 20, isGeneric: true, distKm: 60 }
+  ], 'en');
+  checkNoEmDash('summarizeCompass.text', compEn.text);
+
+  // (d) resolveCityDisplayName always returns a string even on corrupted non-string saved pos
+  assert.equal(typeof api.resolveCityDisplayName({ lat: 10, lon: 10, name: 12345, nameEn: {} }, 'en'), 'string');
+  assert.equal(typeof api.resolveCityDisplayName({ lat: 10, lon: 10, name: {}, nameEn: null }, 'zh'), 'string');
+});
+
+
 
 
 

@@ -399,4 +399,73 @@ test('data-client 6: v83 INTERMAGNET 2-day UTC-midnight fetch window & Nordic ME
   });
 });
 
+test('data-client 7: v90 Global Open-Meteo HTTP 429 resilience (single-point rescue + global MET Norway ECMWF fallback)', async () => {
+  _resetCachesForTest();
+  const nowMs = Date.parse('2026-12-17T22:00:00Z');
+  const reykjavik = { name: 'Reykjavik', lat: 64.1466, lon: -21.9426, tz: 'auto' };
+  const metTs = Array.from({ length: 48 }, (_, h) => ({
+    time: new Date(nowMs + h * 3600000).toISOString(),
+    data: {
+      instant: {
+        details: {
+          cloud_area_fraction: 30, cloud_area_fraction_low: 15,
+          cloud_area_fraction_medium: 10, cloud_area_fraction_high: 5,
+          air_temperature: -2, wind_speed: 5, relative_humidity: 75, fog_area_fraction: 0
+        }
+      },
+      next_1_hours: { details: { precipitation_amount: 0 } }
+    }
+  }));
+
+  // (a) When Open-Meteo returns HTTP 429 for ALL requests outside Nordics, global MET Norway rescues cleanly
+  let metCalls = 0;
+  await withMockFetch((url) => {
+    if (url.includes('open-meteo.com')) return jsonRes({ error: true, reason: 'Too many requests' }, 429);
+    if (url.includes('api.met.no/weatherapi/locationforecast')) {
+      metCalls++;
+      return jsonRes({ properties: { timeseries: metTs } }, 200);
+    }
+    return textRes('', 503);
+  }, async () => {
+    const wx = await fetchWeatherBundle({ pos: reykjavik, now: new Date(nowMs) });
+    assert.equal(wx.metOk, true, 'Global MET Norway fallback must keep Reykjavik online during Open-Meteo 429');
+    assert.ok(wx.hereHrs.length >= 12, `Expected >=12 forecast hours from global MET Norway, got ${wx.hereHrs.length}`);
+    assert.equal(wx.usedMet, false, 'Non-Nordic global fallback must NOT claim Nordic 2.5km MEPS');
+    assert.equal(wx.weatherSourceLabel, 'Yr.no 全球備援');
+    assert.equal(wx.resolvedTz, 'Atlantic/Reykjavik', 'Fallback IANA timezone for Iceland must resolve cleanly');
+    assert.ok(metCalls >= 1, 'Must call global MET Norway Locationforecast');
+  });
+
+  // (b) When Open-Meteo 429s multi-point batches but accepts 1-point center-only rescue, single-point rescue succeeds
+  _resetCachesForTest();
+  const fairbanks = { name: 'Fairbanks', lat: 64.8378, lon: -147.7164, tz: 'auto' };
+  const nowSec = Math.floor(nowMs / 1000 / 3600) * 3600;
+  let singleRescueHit = false;
+  await withMockFetch((url) => {
+    if (url.includes('open-meteo.com/v1/forecast')) {
+      const latParam = (url.match(/latitude=([^&]+)/)?.[1] || '');
+      if (latParam.includes(',')) return jsonRes({ error: true, reason: 'Batch 429' }, 429);
+      singleRescueHit = true;
+      return jsonRes({
+        timezone: 'America/Anchorage', utc_offset_seconds: -32400,
+        hourly: {
+          time: Array.from({ length: 48 }, (_, h) => nowSec + h * 3600),
+          cloud_cover: Array(48).fill(20), cloud_cover_low: Array(48).fill(10),
+          cloud_cover_mid: Array(48).fill(5), cloud_cover_high: Array(48).fill(5),
+          temperature_2m: Array(48).fill(-18), wind_speed_10m: Array(48).fill(3),
+          precipitation: Array(48).fill(0), weather_code: Array(48).fill(0), visibility: Array(48).fill(15000)
+        }
+      }, 200);
+    }
+    return textRes('', 503);
+  }, async () => {
+    const wx = await fetchWeatherBundle({ pos: fairbanks, now: new Date(nowMs) });
+    assert.equal(singleRescueHit, true, 'Must attempt 1-point center-only Open-Meteo rescue when multi-point batch 429s');
+    assert.equal(wx.metOk, true);
+    assert.ok(wx.hereHrs.length >= 12);
+    assert.equal(wx.resolvedTz, 'America/Anchorage');
+  });
+});
+
+
 

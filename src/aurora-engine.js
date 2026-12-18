@@ -433,13 +433,15 @@ export function resolveCityDisplayName(pos, lang = currentLang) {
   const en = isEn(lang);
   const matched = matchKnownCity(pos.lat, pos.lon);
   if (matched) return en ? matched.en : matched.zh;
+  const nameEn = typeof pos.nameEn === 'string' ? pos.nameEn : '';
+  const name = typeof pos.name === 'string' ? pos.name : '';
   if (en) {
-    if (pos.nameEn && !hasCjkChars(pos.nameEn)) return pos.nameEn;
-    if (pos.name && !hasCjkChars(pos.name)) return pos.name;
-    return pos.nameEn || pos.name || '';
+    if (nameEn && !hasCjkChars(nameEn)) return nameEn;
+    if (name && !hasCjkChars(name)) return name;
+    return nameEn || name || '';
   }
   // Legacy saved names used the Japanese middle dot (・); normalize to the app-wide " · " separator
-  return String(pos.name || pos.nameEn || '').replace(/\s*\u30fb\s*/g, ' · ');
+  return (name || nameEn || '').replace(/\s*\u30fb\s*/g, ' · ');
 }
 
 const SIMP_TO_TRAD_GEO = {
@@ -1715,7 +1717,7 @@ export function explainAuroraScore(params = {}) {
   const skyFactorPct = Math.round(bd.skyFactor * 100);
   const darkFactorPct = Math.round(bd.darkFactor * 100);
   const tierPrefixZh = sc.total >= 40 ? `目前指數 ${sc.total}/99（適合觀測），未達極佳的` : `目前指數 ${sc.total}/99，`;
-  const tierPrefixEn = sc.total >= 40 ? `Score is ${sc.total}/99 (good) — ` : `Score is ${sc.total}/99 — `;
+  const tierPrefixEn = sc.total >= 40 ? `Score is ${sc.total}/99 (good): ` : `Score is ${sc.total}/99: `;
 
   if (sc.outOfZone === 'low-lat') {
     statusTier = 'gated'; bKey = 'gate-low-lat'; limitingPillar = 'gate';
@@ -1730,7 +1732,7 @@ export function explainAuroraScore(params = {}) {
     statusTier = 'gated'; bKey = 'gate-need-storm'; limitingPillar = 'gate';
     bLabel = term(TERMS.status.needsStorm, en);
     bHeadline = en
-      ? `Score is 0/99: auroral oval is poleward — effective Kp ${bd.effKp} is below the Kp ≥ ${bd.neededKp} reach threshold.`
+      ? `Score is 0/99: auroral oval is poleward; effective Kp ${bd.effKp} is below the Kp ≥ ${bd.neededKp} reach threshold.`
       : `指數歸零（0/99）：極光帶仍在高緯度，目前有效 Kp ${bd.effKp} 未達此地門檻（需 Kp ≥ ${bd.neededKp}）。`;
     bDetail = en
       ? `At ${bd.magLat}° mag lat, even with the +1.8 Kp horizon margin the oval is too far away, and overhead OVATION is ${ovStr}% (< 5%).`
@@ -1907,7 +1909,7 @@ export function explainAuroraScore(params = {}) {
     }
     if (key === 'model-diverge') {
       return en
-        ? `${m1En} (${ccMet}% 3h avg cloud) and ${m2En} (${ccOm}%) diverge by ${ccDiff}% (≥ 35% threshold)${metarCalibrated ? ' — short-term clouds adjusted with nearby live weather-station observations.' : ' — check the sky or cloud map.'}`
+        ? `${m1En} (${ccMet}% 3h avg cloud) and ${m2En} (${ccOm}%) diverge by ${ccDiff}% (≥ 35% threshold)${metarCalibrated ? '; short-term clouds adjusted with nearby live weather-station observations.' : '; check the sky or cloud map.'}`
         : `${m1Zh}（3h 均雲 ${ccMet}%）與${m2Zh}（${ccOm}%）分歧達 ${ccDiff}%（≥ 35% 門檻）${metarCalibrated ? '，短時雲量已參照鄰近氣象站即時實測修正。' : '，請以實際抬頭或動態雲圖為準。'}`;
     }
     if (key === 'noaa-offline') {
@@ -1922,7 +1924,7 @@ export function explainAuroraScore(params = {}) {
     }
     if (key === 'fast-clouds') {
       return en
-        ? `3-hour cloud cover swings by ${spanStr}% (≥ 45% threshold) — fast-moving cloud decks can shift clear-window timing.`
+        ? `3-hour cloud cover swings by ${spanStr}% (≥ 45% threshold); fast-moving cloud decks can shift clear-window timing.`
         : `未來 3 小時雲量起伏達 ${spanStr}%（≥ 45% 門檻），雲團移動迅速，晴空空檔時間點可能提前或延後。`;
     }
     if (key === 'cloud-spread') {
@@ -2728,7 +2730,7 @@ export function parseMetNorwayMultiDay(metJson, lat, lon, timeZone, nowDate) {
   return out;
 }
 
-function inferOpenMeteoFog(hourly, i) {
+export function inferOpenMeteoFog(hourly, i) {
   const wc = toFinite(hourly?.weather_code?.[i]);
   const isFogCode = wc === 45 || wc === 48;
   const vis = toFinite(hourly?.visibility?.[i]);
@@ -5222,19 +5224,19 @@ export function evaluateVerdict({ lat = 69.97, lon = 23.27, bestDark, kp, mlt = 
   }
   if (scoreObj.total >= 65) {
     return en
-      ? { kicker: 'Excellent', title: 'Clear skies and active aurora — head out now', lead: `${lookCueEn}${visSuffixEn}` }
+      ? { kicker: 'Excellent', title: 'Clear skies and active aurora. Head out now', lead: `${lookCueEn}${visSuffixEn}` }
       : { kicker: '極佳', title: '晴空且極光活躍，現在最適合出門', lead: `${lookCueZh}${visSuffixZh}` };
   }
   if (scoreObj.total >= 40) {
     return en
-      ? { kicker: 'Good', title: 'Favorable viewing conditions — worth heading out', lead: `${lookCueEn}${visSuffixEn}` }
+      ? { kicker: 'Good', title: 'Favorable viewing conditions, worth heading out', lead: `${lookCueEn}${visSuffixEn}` }
       : { kicker: '適合觀測', title: '條件不錯，建議穿暖前往暗處觀測', lead: `${lookCueZh}${visSuffixZh}` };
   }
   if (scoreObj.total >= 18) {
     return en
       ? {
           kicker: 'Fair',
-          title: scoreObj.skyScore >= 55 ? 'Clear skies — worth keeping watch' : 'Cloud gaps opening — watch the sky',
+          title: scoreObj.skyScore >= 55 ? 'Clear skies, worth keeping watch' : 'Cloud gaps opening, watch the sky',
           lead: `${lookCueEn}${visSuffixEn}`
         }
       : {
@@ -5245,17 +5247,17 @@ export function evaluateVerdict({ lat = 69.97, lon = 23.27, bestDark, kp, mlt = 
   }
   if (scoreObj.grade === '🌅 暮光漸暗') {
     return en
-      ? { kicker: 'Twilight · active', title: 'Strong aurora active — visibility rising as sky darkens', lead: `Geomagnetic activity is strong now; watch ${geom.direction} as twilight deepens.${visSuffixEn}` }
+      ? { kicker: 'Twilight · active', title: 'Strong aurora active; visibility rising as sky darkens', lead: `Geomagnetic activity is strong now; watch ${geom.direction} as twilight deepens.${visSuffixEn}` }
       : { kicker: '暮光漸暗 · 極光活躍', title: '極光能量強勁，天色全暗後有望立即現身', lead: `目前處於暮光過渡期，建議提前朝 ${geom.direction} 就位等候。${visSuffixZh}` };
   }
   if (scoreObj.grade === '⚡ 雲縫極光') {
     return en
-      ? { kicker: 'Cloud gaps', title: 'Strong aurora — watch cloud gaps or drive to clear skies', lead: `Bright aurora can show through cloud gaps toward ${geom.direction}. Try Find clear skies for clearer roads.` }
+      ? { kicker: 'Cloud gaps', title: 'Strong aurora; watch cloud gaps or drive to clear skies', lead: `Bright aurora can show through cloud gaps toward ${geom.direction}. Try Find clear skies for clearer roads.` }
       : { kicker: '雲縫極光', title: '極光能量強勁，雲縫間有機會閃現綠光', lead: `可留意 ${geom.direction} 雲隙或開啟「找晴空」尋找附近晴朗路段。` };
   }
   if (scoreObj.auroraScore >= 55 && scoreObj.skyScore < 35) {
     return en
-      ? { kicker: 'Active · cloudy', title: 'Strong aurora above, blocked by clouds', lead: 'Solar wind is active — try Find clear skies or Sky & maps for nearby clear skies.' }
+      ? { kicker: 'Active · cloudy', title: 'Strong aurora above, blocked by clouds', lead: 'Solar wind is active; try Find clear skies or Sky & maps for nearby clear skies.' }
       : { kicker: '極光活躍 · 雲厚', title: '極光能量充足，但目前受厚雲遮蔽', lead: '太陽風活躍中，可點下方「找晴空」或「觀測地圖」尋找周邊晴朗區域。' };
   }
   if (scoreObj.skyScore >= 55) {
@@ -5266,10 +5268,10 @@ export function evaluateVerdict({ lat = 69.97, lon = 23.27, bestDark, kp, mlt = 
   return en
     ? {
         kicker: 'Cloudy',
-        title: 'Heavy cloud cover — low chance right now',
+        title: 'Heavy cloud cover, low chance right now',
         lead: bestDark && bestDark.block <= 45
           ? `Clouds are expected to thin around ${bestDark.time} (${bestDark.clear}% clear). Check back later.`
-          : 'Dense clouds right now — try Find clear skies or check back later.'
+          : 'Dense clouds right now; try Find clear skies or check back later.'
       }
     : {
         kicker: '雲層過厚',
@@ -5603,14 +5605,14 @@ export function synthesizeTonightAction({
     const bestFuture = futureNights[0];
     const lead = bestFuture
       ? (en
-          ? `Overcast with weak activity right now — save your energy for ${bestFuture.label} (${bestFuture.badge}).`
+          ? `Overcast with weak activity right now; save your energy for ${bestFuture.label} (${bestFuture.badge}).`
           : `目前多雲且極光偏弱，建議先休息養足體力，${bestFuture.label}（${bestFuture.badge}）機會較佳。`)
       : (en
-          ? 'Overcast with weak solar wind right now — good time to rest and check back later.'
+          ? 'Overcast with weak solar wind right now; good time to rest and check back later.'
           : '目前多雲且太陽風偏弱，建議先休息，稍後或明晚再看。');
     return {
       ...base,
-      title: en ? 'Low chance right now — save your energy' : '目前機率偏低，建議先休息',
+      title: en ? 'Low chance right now, save your energy' : '目前機率偏低，建議先休息',
       lead, actionType: 'sleep', auroraWorthDriving, ctaView: null, ctaLabel: ''
     };
   }
@@ -5712,7 +5714,7 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       const kmEn = Number.isFinite(escKm) ? ` (~${escKm} km, ${escClr}% clear)` : ` (${escClr}% clear)`;
       const cleanTargetZh = glareEscapeDir.label.replace(/^往[東西南北]+\s*/, '');
       clearZh = `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需為找雲縫遠行；${originGlare.cityName}市區光害偏強，原地避開路燈仍有機會，想更清楚可考慮前往「${cleanTargetZh}」${kmZh}把市區光害留在身後。`;
-      clearEn = `Already clear right here (${hereClear}% clear over the next 3h) — no need to drive for cloud breaks. ${originGlare.cityName} city glare is strong; step away from streetlamps locally, or consider "${tDirLabel(glareEscapeDir.label, 'en')}"${kmEn} to put the city glow behind you.`;
+      clearEn = `Already clear right here (${hereClear}% clear over the next 3h), no need to drive for cloud breaks. ${originGlare.cityName} city glare is strong; step away from streetlamps locally, or consider "${tDirLabel(glareEscapeDir.label, 'en')}"${kmEn} to put the city glow behind you.`;
     } else if (glareEscapeActive) {
       const hasPolewardLand = landOthers.some(d => {
         const g = glareByKey[d.key];
@@ -5722,18 +5724,18 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       const dirEn = originGlare.escapeDir || 'north';
       if (hasPolewardLand) {
         clearZh = `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需為找雲縫遠行；${originGlare.cityName}市區光害偏強，建議移往${dirShortZh}側避開市區光害。`;
-        clearEn = `Already clear right here (${hereClear}% clear over the next 3h) — no need to drive for cloud breaks, though ${originGlare.cityName} glare is strong; move ${dirEn} to put the city glow behind you.`;
+        clearEn = `Already clear right here (${hereClear}% clear over the next 3h), no need to drive for cloud breaks, though ${originGlare.cityName} glare is strong; move ${dirEn} to put the city glow behind you.`;
       } else {
         clearZh = `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需為找雲縫遠行；${originGlare.cityName}市區光害偏強，建議就近前往暗處並避開直射路燈。`;
-        clearEn = `Already clear right here (${hereClear}% clear over the next 3h) — no need to drive for cloud breaks, though ${originGlare.cityName} glare is strong; find a locally dark spot away from direct streetlights.`;
+        clearEn = `Already clear right here (${hereClear}% clear over the next 3h), no need to drive for cloud breaks, though ${originGlare.cityName} glare is strong; find a locally dark spot away from direct streetlights.`;
       }
     } else {
       clearZh = hereClear >= 85
         ? `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需驅車遠行；若市區光害明顯，就近避開路燈即可。`
         : `原地未來 3 小時偏晴（晴空率 ${hereClear}%），無需遠行；若在市區建議就近避開路燈並朝開闊處觀察。`;
       clearEn = hereClear >= 85
-        ? `Already clear right here (${hereClear}% clear over the next 3h) — no need to drive. Step away from city lights if needed.`
-        : `Mostly clear right here for the next 3h (${hereClear}% clear) — no need to drive; step away from city lights if needed.`;
+        ? `Already clear right here (${hereClear}% clear over the next 3h), no need to drive. Step away from city lights if needed.`
+        : `Mostly clear right here for the next 3h (${hereClear}% clear), no need to drive; step away from city lights if needed.`;
     }
     return {
       bestKey: 'here', bestClear: hereClear, hereClear, diff: 0, good: true,
@@ -5747,7 +5749,7 @@ export function summarizeCompass(dirResults, lang, opts = null) {
         bestKey: null, bestClear: null, hereClear, diff: 0, good: false, daylightArrivalOnly: true,
         glareEscapeKey: null, glareEscapeActive: false, glareByKey,
         text: en
-          ? 'Dawn arrives before driving ETA on nearby routes — stay local and use the remaining dark window.'
+          ? 'Dawn arrives before driving ETA on nearby routes; stay local and use the remaining dark window.'
           : '周邊路線抵達時天色已亮，建議留在當地把握剩餘暗空時段觀察。'
       };
     }
@@ -5835,7 +5837,7 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       : '';
     const bestTxt = best.isGeneric
       ? (en
-          ? `Clearer skies around ${tDirLabel(best.label, 'en')} (${bestClear}% clear, +${diff}% clearer than here) — tap View area to pick a safe road or town.${glareWarn}`
+          ? `Clearer skies around ${tDirLabel(best.label, 'en')} (${bestClear}% clear, +${diff}% clearer than here); tap View area to pick a safe road or town.${glareWarn}`
           : `${best.label} 方向有明顯晴空區（未來 3 小時晴空率 ${bestClear}%，比原地高 ${diff}%），點「看區域」挑選主幹道城鎮或停靠處。${glareWarn}`)
       : (en
           ? `Clearer skies toward "${tDirLabel(best.label, 'en')}" (${bestClear}% clear, +${diff}% clearer than here).${glareWarn}`
@@ -5855,10 +5857,10 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       glareEscapeKey: null, glareEscapeActive: false, glareByKey,
       text: clearingSoon
         ? (en
-            ? `Local sky is forecast to clear (~${hEtaClr}% clear) within ~${etaH}h — better to wait here than drive.`
+            ? `Local sky is forecast to clear (~${hEtaClr}% clear) within ~${etaH}h; better to wait here than drive.`
             : `原地約 ${etaH} 小時後可望轉晴（晴空率約 ${hEtaClr}%），先在原地等候放晴比長途驅車更划算。`)
         : (en
-            ? `Local sky is forecast to improve to ~${hEtaClr}% clear by driving ETA (~${etaH}h), narrowing the margin over "${tDirLabel(best.label, 'en')}" (${bestClear}%) — watch locally first.`
+            ? `Local sky is forecast to improve to ~${hEtaClr}% clear by driving ETA (~${etaH}h), narrowing the margin over "${tDirLabel(best.label, 'en')}" (${bestClear}%); watch locally first.`
             : `抵達「${best.label}」（${bestClear}%）時，原地也預估改善至晴空率約 ${hEtaClr}%（約 ${etaH} 小時後），差距有限，建議先原地觀察。`)
     };
   }
@@ -5871,7 +5873,7 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       bestKey: null, bestClear: hClear, hereClear, diff: hClear - hereClear, good: false, hazardOnly: true,
       glareEscapeKey: null, glareEscapeActive: false, glareByKey,
       text: en
-        ? `Clearer sky toward "${tDirLabel(hazardousBest.label, 'en')}" (${hClear}%), but high wind/blowing snow (${wMs} m/s) makes driving hazardous — check road closures before leaving.`
+        ? `Clearer sky toward "${tDirLabel(hazardousBest.label, 'en')}" (${hClear}%), but high wind/blowing snow (${wMs} m/s) makes driving hazardous; check road closures before leaving.`
         : `「${hazardousBest.label}」雖有晴空（${hClear}%），但強風／吹雪達 ${wMs} m/s，冬季行車風險高，請先查封路或留在原地。`
     };
   }
@@ -5879,7 +5881,7 @@ export function summarizeCompass(dirResults, lang, opts = null) {
     return {
       bestKey: null, bestClear, hereClear, diff, good: false,
       glareEscapeKey: null, glareEscapeActive: false, glareByKey,
-      text: en ? `Nearby routes have similar partly-cloudy skies (~${bestClear}% clear) — watch locally first.` : `周邊與原地皆為局部雲隙（最晴方向晴空率約 ${bestClear}%），差距不大，建議先原地觀察。`
+      text: en ? `Nearby routes have similar partly-cloudy skies (~${bestClear}% clear); watch locally first.` : `周邊與原地皆為局部雲隙（最晴方向晴空率約 ${bestClear}%），差距不大，建議先原地觀察。`
     };
   }
   return {

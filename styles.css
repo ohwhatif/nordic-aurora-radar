@@ -293,10 +293,10 @@ body.is-syncing .sync-bar::after { animation: syncSlide 1.15s ease-in-out infini
 
 /* Compact Share Card & Link Strip below Overview cards */
 .home-share-row {
-  display: grid; grid-template-columns: 1.45fr 1fr; gap: 8px; margin: 2px 0 6px;
+  display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 8px; margin: 2px 0 6px;
 }
 .home-share-btn {
-  min-height: 44px; padding: 8px 12px; border-radius: 12px;
+  min-width: 0; min-height: 44px; padding: 8px 12px; border-radius: 12px;
   border: 0.5px solid var(--border); background: var(--surface); color: var(--text-soft);
   font-family: inherit; font-size: 0.82rem; font-weight: 650; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
@@ -1430,6 +1430,8 @@ body.a11y-large .meta-item { white-space: normal; text-align: left; }
 body.a11y-large .hr-legend { font-size: 0.78rem; gap: 4px 8px; }
 body.a11y-large .dir { flex-wrap: wrap; }
 body.a11y-large .outlook-grid .od-row-top { grid-template-columns: minmax(4.2em, auto) 20px 1fr auto; }
+body.a11y-large .home-share-row { grid-template-columns: 1fr; }
+body.a11y-large .home-share-btn { white-space: normal; text-align: center; }
 
 body.a11y-xlarge .od-row-top { grid-template-columns: 1fr auto auto; }
 body.a11y-xlarge .od-bar { grid-column: 1 / -1; grid-row: 2; height: 6px; margin: 4px 0 2px; }

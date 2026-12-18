@@ -47,13 +47,19 @@ const AIRPORTS = [
 
 async function fetchWithRetry(url, { timeoutMs = 15000, retries = 2, retryDelayMs = 1000 } = {}) {
   let lastErr = null;
+  let retryAfterMs = 0;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    retryAfterMs = 0;
     try {
       const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA } });
       if (r.ok) return r;
       lastErr = new Error(`HTTP ${r.status}`);
+      if (r.status === 429) {
+        const ra = Number(r.headers?.get?.('retry-after'));
+        retryAfterMs = Number.isFinite(ra) && ra > 0 ? Math.min(10000, Math.round(ra * 1000)) : 2500 * (attempt + 1);
+      }
       if (r.status < 500 && r.status !== 429) throw lastErr;
     } catch (e) {
       lastErr = e;
@@ -61,7 +67,8 @@ async function fetchWithRetry(url, { timeoutMs = 15000, retries = 2, retryDelayM
       clearTimeout(t);
     }
     if (attempt < retries) {
-      await new Promise(resolve => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+      const waitMs = retryAfterMs > 0 ? retryAfterMs : retryDelayMs * (attempt + 1);
+      await new Promise(resolve => setTimeout(resolve, waitMs));
     }
   }
   throw lastErr || new Error('Fetch failed');
@@ -172,11 +179,12 @@ function computeHourlyCloudPair(hObj, idx) {
   const mid = Number(hObj.cloud_cover_mid?.[idx]);
   const high = Number(hObj.cloud_cover_high?.[idx]);
   const precip = Math.max(0, Number(hObj.precipitation?.[idx]) || 0);
+  const fog = typeof api.inferOpenMeteoFog === 'function' ? api.inferOpenMeteoFog(hObj, idx) : 0;
   const eff = api.computeEffectiveCloud(
     Number.isFinite(low) ? low : total,
     Number.isFinite(mid) ? mid : total * 0.5,
     Number.isFinite(high) ? high : 0,
-    0,
+    fog,
     total,
     precip
   );
@@ -263,7 +271,7 @@ async function fetchRawNwpForecasts(airports, nowMs) {
   // Same-model discipline (v83): MET Norway locationforecast/2.0 does not expose past 6h forecast history,
   // so we intentionally do NOT fetch Open-Meteo past_hours=6 to apply cross-model runningBias6h onto MEPS.
 
-  // 2. Non-Nordic stations batched by production dual-model group (Iceland ICON vs Global ECMWF) with past_hours=6
+  // 2. Non-Nordic stations batched by production multi-model group with past_hours=6 + single-model 429 rescue
   const omGroups = new Map();
   for (const ap of airports) {
     if (byIcao.has(ap.icao)) continue;
@@ -272,26 +280,43 @@ async function fetchRawNwpForecasts(airports, nowMs) {
     if (!omGroups.has(gKey)) omGroups.set(gKey, { dualModels, list: [] });
     omGroups.get(gKey).list.push(ap);
   }
+  const omFields = 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility';
+  const applyOmBatch = (raw, list, modelsUsed) => {
+    const arr = Array.isArray(raw) ? raw : [raw];
+    for (let i = 0; i < list.length && i < arr.length; i++) {
+      const rows = parseOpenMeteoDualForecast(arr[i], modelsUsed);
+      if (rows.length) {
+        byIcao.set(list[i].icao, rows);
+        const pRows = toPastNwp(rows);
+        if (pRows.length) pastByIcao.set(list[i].icao, pRows);
+      }
+    }
+  };
   for (const { dualModels, list } of omGroups.values()) {
     const lats = list.map(a => a.lat.toFixed(4)).join(',');
     const lons = list.map(a => a.lon.toFixed(4)).join(',');
     const modelParam = dualModels ? `&models=${dualModels.join(',')}` : '';
     try {
       const raw = await fetchJson(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation${modelParam}&past_hours=6&forecast_days=2&timezone=GMT`,
+        `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=${omFields}${modelParam}&past_hours=6&forecast_days=2&timezone=GMT`,
         14000
       );
-      const arr = Array.isArray(raw) ? raw : [raw];
-      for (let i = 0; i < list.length && i < arr.length; i++) {
-        const rows = parseOpenMeteoDualForecast(arr[i], dualModels);
-        if (rows.length) {
-          byIcao.set(list[i].icao, rows);
-          const pRows = toPastNwp(rows);
-          if (pRows.length) pastByIcao.set(list[i].icao, pRows);
-        }
-      }
+      applyOmBatch(raw, list, dualModels);
     } catch (e) {
       console.warn(`[warn] Open-Meteo batch (${list.map(a => a.icao).join(',')}) failed:`, e.message);
+      if (dualModels) {
+        // Lightweight single-model best_match rescue (4x lighter quota when GitHub runner IP hits HTTP 429)
+        await new Promise(resolve => setTimeout(resolve, 2500));
+        try {
+          const rescueRaw = await fetchJson(
+            `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=${omFields}&past_hours=6&forecast_days=2&timezone=GMT`,
+            14000
+          );
+          applyOmBatch(rescueRaw, list, null);
+        } catch (e2) {
+          console.warn(`[warn] Open-Meteo single-model rescue (${list.map(a => a.icao).join(',')}) failed:`, e2.message);
+        }
+      }
     }
   }
   return { byIcao, pastByIcao };
@@ -663,7 +688,7 @@ async function run() {
         stillPending.push({
           icao: ap.icao, leadH, issuedMs: nowMs, validMs: hit.dtMs,
           effCloud: hit.effCloud, rawTotal: hit.rawTotal, persistCloud: obs.cloud,
-          engineVersion: 'v85',
+          engineVersion: 'v90',
           ...(Number.isFinite(oiCloud) ? { oiCloud } : {}),
           ...(Number.isFinite(runningBias6h) ? { runningBias6h } : {}),
           ...(hit.model ? { model: hit.model } : {})
@@ -875,7 +900,7 @@ async function run() {
 
   const latest = {
     version: 3,
-    engineVersion: 'v85',
+    engineVersion: 'v90',
     generatedAt: nowIso,
     windowDays: 30,
     cloudAudit: {

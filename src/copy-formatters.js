@@ -790,7 +790,8 @@ export function buildStandbyHudViewModel({
   sc = null, bal = null, bz = null, speed = null, kp = null,
   fmiMag = null, goesSub = null, metarObs = null, metarFusion = null,
   tempStr = '', heroVm = null, sensitivity = 'standard',
-  activeAlert = null, wakeLockFailed = false, noaaBlind = false, localCloudyOverride = false, en = false
+  activeAlert = null, wakeLockFailed = false, noaaBlind = false, localCloudyOverride = false,
+  sunAltNow = null, en = false
 } = {}) {
   const sens = (sensitivity === 'sensitive' || sensitivity === 'strong') ? sensitivity : 'standard';
   const score = (sc?.total != null && Number.isFinite(Number(sc.total))) ? Math.round(Number(sc.total)) : null;
@@ -798,6 +799,7 @@ export function buildStandbyHudViewModel({
   const darkPct = (sc?.darkScore != null && Number.isFinite(Number(sc.darkScore))) ? Math.round(Number(sc.darkScore)) : null;
   const isBlind = Boolean(noaaBlind) && !sc?.isTooBright && !sc?.outOfZone;
   const isLocalCloudy = Boolean(localCloudyOverride) && !sc?.isTooBright && !sc?.outOfZone;
+  const isTwilightBright = Boolean(sc?.isTooBright && Number.isFinite(sunAltNow) && sunAltNow < 0);
 
   // Tile 1: Index + concise dual-track summary
   const idxVal = isBlind ? '--' : (score !== null ? String(score) : '--');
@@ -808,7 +810,11 @@ export function buildStandbyHudViewModel({
   const idxSub = isBlind
     ? (en ? 'NOAA offline · sky only' : 'NOAA 離線 · 僅供雲量')
     : (heroVm?.headline
-        || (sc?.isTooBright ? (en ? 'Daylight · too bright' : '白晝過亮') : (en ? 'Syncing…' : '同步中…')));
+        || (sc?.isTooBright
+          ? (isTwilightBright
+              ? (en ? 'Twilight · too bright' : '暮光過亮')
+              : (en ? 'Daylight · too bright' : '白晝過亮'))
+          : (en ? 'Syncing…' : '同步中…')));
 
   // Tile 2: Clear Sky % + local obs / temperature / darkness
   const skyVal = isLocalCloudy ? (en ? 'Cloudy' : '現場陰天') : (skyPct !== null ? `${skyPct}%` : '--');

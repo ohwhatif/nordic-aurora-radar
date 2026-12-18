@@ -581,16 +581,19 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       return null;
     };
 
-    // v81 3-Layer Open-Meteo Field Resilience:
+    // v90 4-Layer Global Weather Resilience:
     //   1) Primary: 4-Center Independent Super-Ensemble (best_match + ECMWF + UKMO + ICON; 3 centers inside Nordics)
-    //   2) Rescue:  Fast lightweight single-model best_match (forecast_days=2, 4.5s) if primary fails on 1-bar cellular or upstream 500
+    //   2) Rescue:  Fast lightweight single-model best_match (all pts, forecast_days=2, 4.5s), then 1-point center-only rescue if multi-point hits HTTP 429
     //   3) Cache:   90-min stale-on-error in-memory omCache so fjord dead zones never blank the forecast
+    //   4) Global MET Norway Fallback: outside Nordics, if Open-Meteo primary + rescue + cache ALL fail (e.g. HTTP 429), fall back to global api.met.no ECMWF
     const omModels = dualModels || (inNordic ? selectNordicSecondaryModels() : null);
     const modelParam = omModels ? `&models=${omModels.join(',')}` : '';
     const omCoordParams = `latitude=${pts.map(p => p.lat).join(',')}&longitude=${pts.map(p => p.lon).join(',')}`;
+    const omCenterCoordParams = `latitude=${pts[0].lat}&longitude=${pts[0].lon}`;
     const omHourlyFields = 'temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility';
     const omUrl = `https://api.open-meteo.com/v1/forecast?${omCoordParams}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=${omHourlyFields}&timezone=auto&timeformat=unixtime&past_hours=6&forecast_days=4${modelParam}`;
     const omRescueUrl = `https://api.open-meteo.com/v1/forecast?${omCoordParams}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=${omHourlyFields}&timezone=auto&timeformat=unixtime&past_hours=6&forecast_days=2`;
+    const omSingleRescueUrl = `https://api.open-meteo.com/v1/forecast?${omCenterCoordParams}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=${omHourlyFields}&timezone=auto&timeformat=unixtime&past_hours=6&forecast_days=2`;
     const omKey = `${pos.lat.toFixed(2)},${pos.lon.toFixed(2)}`;
     const nowMs = now.getTime();
     const fetchOpenMeteoResilient = async () => {
@@ -607,6 +610,16 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
         if (omCache.size >= OM_CACHE_MAX) omCache.delete(omCache.keys().next().value);
         omCache.set(omKey, { ts: nowMs, data: rescue, rescue: true });
         return { data: rescue, rescue: true };
+      }
+      if (signal?.aborted) return { data: null, rescue: false };
+      // Single-point center-only rescue if multi-point batch was rate-limited (HTTP 429)
+      if (pts.length > 1) {
+        const singleRescue = await fetchWithTimeout(omSingleRescueUrl, { timeoutMs: 4000, signal }).then(safeJson).catch(() => null);
+        if (singleRescue && (Array.isArray(singleRescue) ? singleRescue[0]?.hourly : singleRescue.hourly)) {
+          if (omCache.size >= OM_CACHE_MAX) omCache.delete(omCache.keys().next().value);
+          omCache.set(omKey, { ts: nowMs, data: singleRescue, rescue: true });
+          return { data: singleRescue, rescue: true };
+        }
       }
       const stale = omCache.get(omKey);
       if (stale && (nowMs - stale.ts) <= OM_STALE_MAX_MS) {
@@ -627,12 +640,23 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       : Promise.resolve(null);
     const ensPromise = fetchEcmwfEnsemble(pos.lat, pos.lon, now, signal).catch(() => null);
 
-    const [elJson, omRes, metList, stationRes, radarNowcast, ensHrs] = await Promise.all([
+    let [elJson, omRes, metList, stationRes, radarNowcast, ensHrs] = await Promise.all([
       elevPromise, omPromise, metPromise, stationPromise, nowcastPromise, ensPromise
     ]);
     if (!isCurrent()) return out;
     const omData = omRes?.data || null;
     const omRescueUsed = Boolean(omRes?.rescue);
+
+    // Layer 4: Global MET Norway Locationforecast 2.0 (ECMWF) rescue when Open-Meteo fails completely outside Nordics (e.g. HTTP 429)
+    let usedGlobalMetFallback = false;
+    if (!inNordic && !omData && !signal?.aborted) {
+      const globalMet = await Promise.all(pts.map(p => fetchMetNorwayPoint(p.lat, p.lon, signal)));
+      if (!isCurrent()) return out;
+      if (globalMet?.[0]) {
+        metList = globalMet;
+        usedGlobalMetFallback = true;
+      }
+    }
 
     const metarRaw = stationRes?.obs || null;
     const activeStation = stationRes?.station || null;
@@ -646,11 +670,27 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
     const omList = omData ? (Array.isArray(omData) ? omData : [omData]) : [];
     if (omList[0]?.timezone) {
       out.resolvedTz = omList[0].timezone;
-    } else if (out.resolvedTz === 'auto' && inNordic) {
-      // Fallback IANA timezone inside Nordic MET box when Open-Meteo fails (Svalbard / Finland EET / Norway-Sweden CET)
-      out.resolvedTz = pos.lat >= 74.0
-        ? 'Arctic/Longyearbyen'
-        : ((pos.lon >= 20.6 && pos.lat < 69.15 && pos.lat >= 59.5) ? 'Europe/Helsinki' : 'Europe/Oslo');
+    } else if (!out.resolvedTz || out.resolvedTz === 'auto') {
+      // Fallback IANA timezone when Open-Meteo is unavailable so local clock stays valid globally
+      if (inNordic) {
+        out.resolvedTz = pos.lat >= 74.0
+          ? 'Arctic/Longyearbyen'
+          : ((pos.lon >= 20.6 && pos.lat < 69.15 && pos.lat >= 59.5) ? 'Europe/Helsinki' : 'Europe/Oslo');
+      } else if (pos.lat >= 62.5 && pos.lat <= 67.5 && pos.lon >= -26 && pos.lon <= -12) {
+        out.resolvedTz = 'Atlantic/Reykjavik';
+      } else if (pos.lat >= 49 && pos.lat <= 62 && pos.lon >= -11 && pos.lon <= 3) {
+        out.resolvedTz = 'Europe/London';
+      } else if (pos.lat >= 54 && pos.lon <= -130 && pos.lon >= -170) {
+        out.resolvedTz = 'America/Anchorage';
+      } else if (pos.lat >= 48 && pos.lon < -105 && pos.lon > -130) {
+        out.resolvedTz = 'America/Yellowknife';
+      } else if (pos.lat <= -34 && pos.lon >= 164 && pos.lon <= 180) {
+        out.resolvedTz = 'Pacific/Auckland';
+      } else if (pos.lat <= -39 && pos.lon >= 140 && pos.lon <= 152) {
+        out.resolvedTz = 'Australia/Hobart';
+      } else {
+        out.resolvedTz = 'UTC';
+      }
     }
 
     const activeOmModels = omRescueUsed ? null : omModels;
@@ -760,7 +800,8 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
     const dirHrsList = [];
     const metHereHrs = metList?.[0] ? parseMetNorwayHourly12(metList[0], pos.lat, pos.lon, out.resolvedTz, now, 24) : [];
     if (metHereHrs.length) {
-      out.usedMet = true; out.metOk = true; out.weatherSourceLabel = 'Yr.no 官方';
+      out.usedMet = !usedGlobalMetFallback; out.metOk = true;
+      out.weatherSourceLabel = usedGlobalMetFallback ? 'Yr.no 全球備援' : 'Yr.no 官方';
       out.hereHrs = metHereHrs;
       let metMulti = parseMetNorwayMultiDay(metList[0], pos.lat, pos.lon, out.resolvedTz, now);
       const omHere = omList[0]?.hourly ? parseOmPoint(omList[0], pos.lat, pos.lon, out.resolvedTz, 24) : { hrs: [], multiDay: [] };

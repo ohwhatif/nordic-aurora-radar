@@ -492,6 +492,7 @@ function renderStandbyHud(shiftPixel = false) {
     wakeLockFailed: state.wakeLockFailed,
     noaaBlind: Boolean(st?.noaaBlind),
     localCloudyOverride: Boolean(st?.localCloudyActive),
+    sunAltNow: st?.sunAltNow ?? st?.hereHrs?.[0]?.sunAlt ?? null,
     en
   });
 
@@ -2598,12 +2599,12 @@ function renderFromState(st) {
 
   const pMet = $('pMet');
   if (pMet) {
-    const isYr = weatherSourceLabel === 'Yr.no 官方' || weatherSourceLabel === 'Yr.no官方';
+    const isYr = weatherSourceLabel === 'Yr.no 官方' || weatherSourceLabel === 'Yr.no官方' || weatherSourceLabel === 'Yr.no 全球備援';
     const srcLbl = isYr
       ? (en ? 'Yr.no Weather' : 'Yr.no 天氣')
       : (en ? 'Windy Clouds' : 'Windy 雲圖');
     pMet.textContent = `${srcLbl} ↗`;
-    pMet.href = usedMet
+    pMet.href = (usedMet || isYr)
       ? `https://www.yr.no/en/forecast/daily-table/${pos.lat.toFixed(3)},${pos.lon.toFixed(3)}`
       : `https://www.windy.com/${pos.lat.toFixed(3)}/${pos.lon.toFixed(3)}?clouds,${pos.lat.toFixed(3)},${pos.lon.toFixed(3)},8`;
   }
