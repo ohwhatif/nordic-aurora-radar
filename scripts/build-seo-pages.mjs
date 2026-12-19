@@ -35,7 +35,7 @@ const SPOTS = [
     weatherModelEn: 'MET Norway (Yr.no) 2.5 km MEPS layered clouds + Open-Meteo cross-check',
     weatherModelZh: '挪威官方 Yr.no 2.5 km 分層雲量＋Open-Meteo 雙模型比對',
     roadNameEn: 'Norway Vegvesen Traffic', roadNameZh: '挪威 Vegvesen 即時路況', roadUrl: 'https://www.vegvesen.no/trafikk',
-    tipEn: 'Coastal marine clouds often cover Tromsø island while inland valleys (Skibotn, Lyngen Alps rain shadow) stay crystal clear — check the 360° clear-sky polar radar before booking or driving.',
+    tipEn: 'Coastal marine clouds often cover Tromsø island while inland valleys (Skibotn, Lyngen Alps rain shadow) stay crystal clear; check the 360° clear-sky polar radar before booking or driving.',
     tipZh: '特羅姆瑟靠海常受海洋低雲籠罩，但往東南內陸的 Skibotn（林根阿爾卑斯山雨影區）經常晴朗，出發前建議先看 360° 周邊晴空雷達。',
     keywords: 'Tromsø aurora forecast, Tromso northern lights tonight, Tromsø cloud cover, Skibotn clear sky, 特羅姆瑟極光預報, 挪威極光雲層'
   },
@@ -71,7 +71,7 @@ const SPOTS = [
     weatherModelEn: 'MET Norway (Yr.no) 2.5 km MEPS layered clouds + Open-Meteo cross-check',
     weatherModelZh: '挪威官方 Yr.no 2.5 km 分層雲量＋Open-Meteo 雙模型比對',
     roadNameEn: 'Norway Vegvesen Traffic', roadNameZh: '挪威 Vegvesen 即時路況', roadUrl: 'https://www.vegvesen.no/trafikk',
-    tipEn: 'Known as the "City of the Northern Lights," Alta sits in a dry fjord microclimate protected by Finnmark plateau mountains — inland Kautokeino and Karasjok are prime cold-air clear-sky backups.',
+    tipEn: 'Known as the "City of the Northern Lights," Alta sits in a dry fjord microclimate protected by Finnmark plateau mountains; inland Kautokeino and Karasjok are prime cold-air clear-sky backups.',
     tipZh: '阿爾塔有「極光之城」之稱，因峽灣與高原地形阻擋海雲，晴空率高於多數北挪威沿岸城市；往南 Kautokeino 內陸更乾冷。',
     keywords: 'Alta Norway aurora forecast, Alta northern lights tonight, Finnmark aurora, 阿爾塔極光預報'
   },
@@ -161,7 +161,7 @@ const SPOTS = [
     weatherModelEn: 'Dual-Model Open-Meteo (best_match + ECMWF IFS) + live PAFA airport METAR',
     weatherModelZh: '北美雙氣象模型（Open-Meteo + ECMWF）＋費爾班克斯機場實測校正',
     roadNameEn: 'Alaska 511 Road Conditions', roadNameZh: '阿拉斯加 511 路況', roadUrl: 'https://511.alaska.gov/',
-    tipEn: 'Fairbanks sits directly beneath the auroral oval in an interior continental climate with frequent clear sub-zero nights. Murphy Dome, Cleary Summit, and Chena Hot Springs offer dark horizons — prepare for extreme cold (°F supported).',
+    tipEn: 'Fairbanks sits directly beneath the auroral oval in an interior continental climate with frequent clear sub-zero nights. Murphy Dome, Cleary Summit, and Chena Hot Springs offer dark horizons; prepare for extreme cold (°F supported).',
     tipZh: '費爾班克斯位處極光帶正下方且屬大陸性乾冷氣候，晴夜比例極高；Cleary Summit 與 Chena 方向視野開闊，務必做好極寒保暖。',
     keywords: 'Fairbanks aurora forecast, Alaska northern lights tonight, Fairbanks clear sky, 費爾班克斯極光預報, 阿拉斯加極光'
   },
@@ -197,7 +197,7 @@ const SPOTS = [
     weatherModelEn: 'Dual-Model Open-Meteo (best_match + ECMWF IFS) + live NZQN airport METAR',
     weatherModelZh: '南半球雙氣象模型（Open-Meteo + ECMWF）＋皇后鎮機場實測校正',
     roadNameEn: 'NZTA Journeys Road Status', roadNameZh: '紐西蘭 NZTA 路況', roadUrl: 'https://www.journeys.nzta.govt.nz/',
-    tipEn: 'Queenstown watches the Southern Lights (Aurora Australis) toward the southern horizon. Because geomagnetic latitude is 52°S, strong geomagnetic activity (G1–G2+ / Kp ≥ 5–6 or strong southward Bz) is needed — monitor NOAA solar wind and face south with an open lake view.',
+    tipEn: 'Queenstown watches the Southern Lights (Aurora Australis) toward the southern horizon. Because geomagnetic latitude is 52°S, strong geomagnetic activity (G1–G2+ / Kp ≥ 5–6 or strong southward Bz) is needed; monitor NOAA solar wind and face south with an open lake view.',
     tipZh: '皇后鎮觀測的是南極光（Aurora Australis），地磁緯度約 52°S，通常需要 G1–G2 以上地磁暴（Kp ≥ 5–6 或強烈南向 Bz）才容易在南方低空出現，建議找南方無山遮蔽的湖岸。',
     keywords: 'Queenstown aurora australis forecast, New Zealand southern lights tonight, Lake Tekapo aurora, 皇后鎮南極光預報, 紐西蘭南極光'
   },
@@ -251,7 +251,7 @@ const SPOTS = [
     weatherModelEn: 'MET Norway (Yr.no) 2.5 km MEPS + FMI Ivalo/Sodankylä ground sensors',
     weatherModelZh: '挪威 Yr.no 2.5 km 分層雲量＋芬蘭 FMI Ivalo 機場與地面磁力儀',
     roadNameEn: 'Finland Fintraffic Roads', roadNameZh: '芬蘭 Fintraffic 路況', roadUrl: 'https://liikennetilanne.fintraffic.fi/',
-    tipEn: 'Home to Finland’s famous glass igloos, Saariselkä enjoys dark Arctic wilderness skies under the core auroral oval — check Kaunispää fell or north toward Inari when valley mist forms.',
+    tipEn: 'Home to Finland’s famous glass igloos, Saariselkä enjoys dark Arctic wilderness skies under the core auroral oval; check Kaunispää fell or north toward Inari when valley mist forms.',
     tipZh: '芬蘭經典玻璃屋所在地，位於極光帶核心且光害極低；若谷地起霧可上 Kaunispää 山頂或沿 E75 往北 Inari 方向找晴空。',
     keywords: 'Saariselka aurora forecast, Kakslauttanen glass igloo northern lights, Inari aurora tonight, 薩利色爾卡極光預報, 芬蘭玻璃屋極光'
   },
@@ -269,7 +269,7 @@ const SPOTS = [
     weatherModelEn: 'Open-Meteo ECMWF + GFS layered clouds · METAR PANC airport obs',
     weatherModelZh: 'Open-Meteo ECMWF + GFS 分層雲量 · PANC 機場實測校正',
     roadNameEn: 'Alaska 511 Road Status', roadNameZh: '阿拉斯加 511 路況', roadUrl: 'https://511.alaska.gov/',
-    tipEn: 'Anchorage requires moderate geomagnetic activity (Kp 3–4+) for bright northern arcs — drive 35–60 minutes north along Glenn Hwy toward Eklutna or Palmer to escape Cook Inlet city glow.',
+    tipEn: 'Anchorage requires moderate geomagnetic activity (Kp 3–4+) for bright northern arcs; drive 35–60 minutes north along Glenn Hwy toward Eklutna or Palmer to escape Cook Inlet city glow.',
     tipZh: '安克拉治需中等地磁活動（Kp 3–4+）時北向低空清晰可見，建議沿 Glenn Hwy 往北開 35–60 分鐘至 Eklutna 或 Palmer 避開市區光害。',
     keywords: 'Anchorage aurora forecast, Alaska northern lights tonight, Palmer aurora clouds, 安克拉治極光預報, 阿拉斯加極光'
   },
@@ -370,7 +370,7 @@ for (const s of spotRecords) {
             name: `How do I check live clouds and aurora in ${s.cityEn} tonight?`,
             acceptedAnswer: {
               '@type': 'Answer',
-              text: `Nordic Aurora Radar combines ${s.weatherModelEn}${s.metar ? ` and live ${s.metar.icao} weather station ceilometer readings` : ''} with 14 NOAA SWPC live solar wind feeds into a single 0–99 hourly viewing score and an ETA arrival-time 360° clear-sky driving radar.`
+              text: `Nordic Aurora Radar combines ${s.weatherModelEn}${s.metar ? ` and live ${s.metar.icao} weather station ceilometer readings` : ''} with 15 NOAA SWPC live solar wind feeds into a single 0–99 hourly viewing score and an ETA arrival-time 360° clear-sky driving radar.`
             }
           },
           {
@@ -391,19 +391,19 @@ for (const s of spotRecords) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>${esc(s.cityEn)} Aurora Forecast Tonight｜${esc(s.cityZh)}${auroraTypeZh}即時預報 — Nordic Aurora Radar</title>
-  <meta name="description" content="Live ${esc(s.cityEn)}, ${esc(s.countryEn)} ${auroraTypeEn} forecast: 24-hour viewing score, layered cloud cover, 360° clear-sky driving radar &amp; 14 NOAA solar wind feeds. ${esc(s.cityZh)}${auroraTypeZh}即時晴空與太陽風預報。" />
+  <title>${esc(s.cityEn)} Aurora Forecast Tonight｜${esc(s.cityZh)}${auroraTypeZh}即時預報 · Nordic Aurora Radar</title>
+  <meta name="description" content="Live ${esc(s.cityEn)}, ${esc(s.countryEn)} ${auroraTypeEn} forecast: 24-hour viewing score, layered cloud cover, 360° clear-sky driving radar &amp; 15 NOAA solar wind feeds. ${esc(s.cityZh)}${auroraTypeZh}即時晴空與太陽風預報。" />
   <meta name="keywords" content="${esc(s.keywords)}" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://ohwhatif.goatcounter.com; connect-src 'self' https://api.open-meteo.com https://services.swpc.noaa.gov; object-src 'none'; base-uri 'self'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://ohwhatif.goatcounter.com; connect-src 'self' https://api.open-meteo.com https://api.met.no https://services.swpc.noaa.gov; object-src 'none'; base-uri 'self'; form-action 'none';" />
   <meta name="theme-color" content="#08090c" />
   <link rel="canonical" href="${canonical}" />
   <link rel="icon" type="image/svg+xml" href="../../icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="../../apple-touch-icon.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="${canonical}" />
-  <meta property="og:title" content="${esc(s.cityEn)} Aurora Forecast Tonight — Live Clouds &amp; Solar Wind" />
+  <meta property="og:title" content="${esc(s.cityEn)} Aurora Forecast Tonight · Live Clouds &amp; Solar Wind" />
   <meta property="og:description" content="Free, no-ad live ${esc(s.cityEn)} aurora viewing score (0–99), 24h cloud strip, 3-night peak window &amp; 360° clear-sky radar." />
   <meta property="og:image" content="${BASE_URL}/og-cover.png?v=2" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -575,7 +575,7 @@ Sitemap: ${BASE_URL}/sitemap.xml
 fs.writeFileSync(path.join(ROOT, 'robots.txt'), robotsTxt, 'utf8');
 
 // 4. Write llms-full.txt (comprehensive structured context for AI search & RAG pipelines)
-const llmsFull = `# Nordic Aurora Radar (極光即時雷達) — Full Technical & Destination Reference
+const llmsFull = `# Nordic Aurora Radar (極光即時雷達) · Full Technical & Destination Reference
 
 > Free, open-source (MIT), cookieless real-time aurora forecast PWA for Northern Norway, Iceland, Lapland, Alaska, Canada, New Zealand, Tasmania, and global GPS locations.
 
@@ -598,7 +598,7 @@ const llmsFull = `# Nordic Aurora Radar (極光即時雷達) — Full Technical 
 2. **True 360° Continuous Polar Clear-Sky Radar**:
    - Plots winter-road-verified backup destinations at their exact spherical compass bearing and proportional road distance.
    - Flags gale wind (\`>=12 m/s\`), blowing snow, and ice hazards in red while keeping ordinary cloudy directions muted grey.
-3. **14 Live NOAA SWPC Space-Weather Feeds + 4-Center Super-Ensemble NWP + METAR/INTERMAGNET**:
+3. **15 Live NOAA SWPC Space-Weather Feeds + 4-Center Super-Ensemble NWP + METAR/INTERMAGNET**:
    - L1 solar wind (\`Bz\`, \`By\`, \`Bt\`, speed, density) with ballistic Earth-arrival ETA, Newell coupling, 120m–12h preconditioning, Borovsky turbulence, Geospace 1h MHD Kp, 1m Kp, 72h Kp forecast, G1–G5 scales, SWPC warnings/CME shocks, OVATION grid, HPI (GW), dual GOES-East/West magnetometers, Kyoto Dst, Propagated Solar Wind, WSA-ENLIL 96h, and global ground magnetometers (FMI, USGS, AuroraWatch UK, INTERMAGNET BGS GIN).
    - Official MET Norway (Yr.no) 2.5 km MEPS layered clouds in the Nordics + 4-Center Open-Meteo Super-Ensemble (\`best_match + ECMWF IFS + UKMO + ICON\`) + live airport METAR / SMHI / FMI 6h bias-corrected Optimal Interpolation (\`+0..6h\`, \`<=55 km\`).
 4. **Field-Ready Design**:

@@ -1,4 +1,4 @@
-# Nordic Aurora Radar (極光即時雷達) — Full Technical & Destination Reference
+# Nordic Aurora Radar (極光即時雷達) · Full Technical & Destination Reference
 
 > Free, open-source (MIT), cookieless real-time aurora forecast PWA for Northern Norway, Iceland, Lapland, Alaska, Canada, New Zealand, Tasmania, and global GPS locations.
 
@@ -10,7 +10,7 @@
 - Studio Hub: https://ohwhatif.com/
 - Source Repository & Field Reports: https://github.com/ohwhatif/nordic-aurora-radar
 - Validation & Known Limitations: https://github.com/ohwhatif/nordic-aurora-radar/blob/main/VALIDATION.md
-- Last Updated: 2026-12-10
+- Last Updated: 2026-12-19
 
 ## Core Architecture & User Experience
 
@@ -21,7 +21,7 @@
 2. **True 360° Continuous Polar Clear-Sky Radar**:
    - Plots winter-road-verified backup destinations at their exact spherical compass bearing and proportional road distance.
    - Flags gale wind (`>=12 m/s`), blowing snow, and ice hazards in red while keeping ordinary cloudy directions muted grey.
-3. **14 Live NOAA SWPC Space-Weather Feeds + 4-Center Super-Ensemble NWP + METAR/INTERMAGNET**:
+3. **15 Live NOAA SWPC Space-Weather Feeds + 4-Center Super-Ensemble NWP + METAR/INTERMAGNET**:
    - L1 solar wind (`Bz`, `By`, `Bt`, speed, density) with ballistic Earth-arrival ETA, Newell coupling, 120m–12h preconditioning, Borovsky turbulence, Geospace 1h MHD Kp, 1m Kp, 72h Kp forecast, G1–G5 scales, SWPC warnings/CME shocks, OVATION grid, HPI (GW), dual GOES-East/West magnetometers, Kyoto Dst, Propagated Solar Wind, WSA-ENLIL 96h, and global ground magnetometers (FMI, USGS, AuroraWatch UK, INTERMAGNET BGS GIN).
    - Official MET Norway (Yr.no) 2.5 km MEPS layered clouds in the Nordics + 4-Center Open-Meteo Super-Ensemble (`best_match + ECMWF IFS + UKMO + ICON`) + live airport METAR / SMHI / FMI 6h bias-corrected Optimal Interpolation (`+0..6h`, `<=55 km`).
 4. **Field-Ready Design**:
@@ -36,7 +36,7 @@
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Sep – early Apr (darkest Nov – Feb)
 - Weather & Airport METAR: MET Norway (Yr.no) 2.5 km MEPS layered clouds + Open-Meteo cross-check + ENTC (4 km)
-- Field Note: Coastal marine clouds often cover Tromsø island while inland valleys (Skibotn, Lyngen Alps rain shadow) stay crystal clear — check the 360° clear-sky polar radar before booking or driving.
+- Field Note: Coastal marine clouds often cover Tromsø island while inland valleys (Skibotn, Lyngen Alps rain shadow) stay crystal clear; check the 360° clear-sky polar radar before booking or driving.
 - Road-Verified Corridors: NW · Grøtfjord (~42 km); SE · Skibotn (~118 km); South Balsfjord (~70 km); West Sommarøy (~58 km)
 - Official Road Authority: Norway Vegvesen Traffic (https://www.vegvesen.no/trafikk)
 
@@ -58,7 +58,7 @@
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Sep – early Apr
 - Weather & Airport METAR: MET Norway (Yr.no) 2.5 km MEPS layered clouds + Open-Meteo cross-check + ENAT (4 km)
-- Field Note: Known as the "City of the Northern Lights," Alta sits in a dry fjord microclimate protected by Finnmark plateau mountains — inland Kautokeino and Karasjok are prime cold-air clear-sky backups.
+- Field Note: Known as the "City of the Northern Lights," Alta sits in a dry fjord microclimate protected by Finnmark plateau mountains; inland Kautokeino and Karasjok are prime cold-air clear-sky backups.
 - Road-Verified Corridors: NE · Skaidi (~85 km); East Lakselv (~165 km); South Kautokeino (~130 km); West Burfjord (~95 km)
 - Official Road Authority: Norway Vegvesen Traffic (https://www.vegvesen.no/trafikk)
 
@@ -113,7 +113,7 @@
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Late Aug – mid Apr
 - Weather & Airport METAR: Dual-Model Open-Meteo (best_match + ECMWF IFS) + live PAFA airport METAR + PAFB (5 km)
-- Field Note: Fairbanks sits directly beneath the auroral oval in an interior continental climate with frequent clear sub-zero nights. Murphy Dome, Cleary Summit, and Chena Hot Springs offer dark horizons — prepare for extreme cold (°F supported).
+- Field Note: Fairbanks sits directly beneath the auroral oval in an interior continental climate with frequent clear sub-zero nights. Murphy Dome, Cleary Summit, and Chena Hot Springs offer dark horizons; prepare for extreme cold (°F supported).
 - Road-Verified Corridors: North Cleary Summit (~34 km); East Chena Springs (~96 km); South Salcha (~55 km); West Murphy Dome (~34 km)
 - Official Road Authority: Alaska 511 Road Conditions (https://511.alaska.gov/)
 
@@ -135,7 +135,7 @@
 - Typical Activity Threshold: Kp ≥ 6.2
 - Best Season: Mar – Oct (southern autumn/winter storms)
 - Weather & Airport METAR: Dual-Model Open-Meteo (best_match + ECMWF IFS) + live NZQN airport METAR + NZQN (6 km)
-- Field Note: Queenstown watches the Southern Lights (Aurora Australis) toward the southern horizon. Because geomagnetic latitude is 52°S, strong geomagnetic activity (G1–G2+ / Kp ≥ 5–6 or strong southward Bz) is needed — monitor NOAA solar wind and face south with an open lake view.
+- Field Note: Queenstown watches the Southern Lights (Aurora Australis) toward the southern horizon. Because geomagnetic latitude is 52°S, strong geomagnetic activity (G1–G2+ / Kp ≥ 5–6 or strong southward Bz) is needed; monitor NOAA solar wind and face south with an open lake view.
 - Road-Verified Corridors: North Wanaka (~68 km); East Cromwell (~60 km); South Kingston (~47 km); West Glenorchy (~46 km)
 - Official Road Authority: NZTA Journeys Road Status (https://www.journeys.nzta.govt.nz/)
 
@@ -168,7 +168,7 @@
 - Typical Activity Threshold: Kp 0–1 (directly under the auroral oval)
 - Best Season: Sep – early Apr
 - Weather & Airport METAR: MET Norway (Yr.no) 2.5 km MEPS + FMI Ivalo/Sodankylä ground sensors + EFIV (21 km)
-- Field Note: Home to Finland’s famous glass igloos, Saariselkä enjoys dark Arctic wilderness skies under the core auroral oval — check Kaunispää fell or north toward Inari when valley mist forms.
+- Field Note: Home to Finland’s famous glass igloos, Saariselkä enjoys dark Arctic wilderness skies under the core auroral oval; check Kaunispää fell or north toward Inari when valley mist forms.
 - Road-Verified Corridors: North Ivalo (~31 km); South Vuotso (~43 km)
 - Official Road Authority: Finland Fintraffic Roads (https://liikennetilanne.fintraffic.fi/)
 
@@ -179,7 +179,7 @@
 - Typical Activity Threshold: Kp ≥ 2.4
 - Best Season: Sep – early Apr
 - Weather & Airport METAR: Open-Meteo ECMWF + GFS layered clouds · METAR PANC airport obs + PANC (7 km)
-- Field Note: Anchorage requires moderate geomagnetic activity (Kp 3–4+) for bright northern arcs — drive 35–60 minutes north along Glenn Hwy toward Eklutna or Palmer to escape Cook Inlet city glow.
+- Field Note: Anchorage requires moderate geomagnetic activity (Kp 3–4+) for bright northern arcs; drive 35–60 minutes north along Glenn Hwy toward Eklutna or Palmer to escape Cook Inlet city glow.
 - Road-Verified Corridors: NE · Palmer (~68 km); NE · Eagle River (~23 km); SE · Girdwood (~62 km)
 - Official Road Authority: Alaska 511 Road Status (https://511.alaska.gov/)
 

@@ -5,7 +5,7 @@
  * dark-OLED forecast card with zero external assets or font dependencies.
  */
 
-import { tGrade } from './aurora-engine.js';
+import { tGrade, isInNordicMetBox } from './aurora-engine.js';
 
 const CARD_W = 1080;
 const CARD_H = 1350;
@@ -51,10 +51,12 @@ export function buildShareCardPayload({
   const slugBase = String(pos.nameEn || pos.name || 'aurora')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28) || 'aurora';
   const dateTag = new Date().toISOString().slice(0, 10);
+  const hasCoords = Number.isFinite(Number(pos?.lat)) && Number.isFinite(Number(pos?.lon));
+  const inNordic = hasCoords ? isInNordicMetBox(Number(pos.lat), Number(pos.lon)) : true;
 
   const pillars = [
     { label: en ? 'Clear Sky' : '晴空率', val: String(skyVal || '--'), sub: String(skySub || '') },
-    { label: en ? 'Aurora' : '極光強度', val: String(aurVal || '--'), sub: String(aurSub || '') },
+    { label: en ? 'Aurora' : '極光活動', val: String(aurVal || '--'), sub: String(aurSub || '') },
     { label: en ? 'Darkness' : '夜空暗度', val: String(darkVal || '--'), sub: String(darkSub || '') }
   ];
 
@@ -92,6 +94,10 @@ export function buildShareCardPayload({
     };
   });
 
+  const footerMeta = inNordic
+    ? (en ? 'NOAA SWPC · Yr.no · FMI · Free & No-Ads' : 'NOAA SWPC · Yr.no · FMI · 免費無廣告')
+    : (en ? 'NOAA SWPC · Open-Meteo · Free & No-Ads' : 'NOAA SWPC · Open-Meteo · 免費無廣告');
+
   return {
     en,
     tier,
@@ -107,7 +113,7 @@ export function buildShareCardPayload({
     outlook,
     fileName: `aurora-${slugBase}-${dateTag}.png`,
     footerUrl: 'OhWhatIf.com/nordic-aurora-radar',
-    footerMeta: en ? 'NOAA SWPC · Yr.no · FMI · Free & No-Ads' : 'NOAA SWPC · Yr.no · FMI · 免費無廣告'
+    footerMeta
   };
 }
 
@@ -122,20 +128,70 @@ function drawRoundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+const CJK_CHAR_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
+const CLOSE_PUNCT_RE = /^[，。、：；！？）】」』》〉.,:;!?)\]]+$/;
+const OPEN_PUNCT_RE = /^[（(【「『《〈\[]+$/;
+
+/** Tokenize mixed CJK + Latin strings so CJK wraps per character while Latin words & numbers stay intact */
+function tokenizeWrapText(s) {
+  const raw = [];
+  const runs = s.split(/\s+/).filter(Boolean);
+  for (let r = 0; r < runs.length; r++) {
+    const run = runs[r];
+    if (!CJK_CHAR_RE.test(run)) {
+      raw.push({ text: run, spaceBefore: r > 0 });
+      continue;
+    }
+    let buf = '';
+    let firstInRun = true;
+    const flushBuf = () => {
+      if (!buf) return;
+      raw.push({ text: buf, spaceBefore: r > 0 && firstInRun });
+      buf = '';
+      firstInRun = false;
+    };
+    for (const ch of run) {
+      if (CJK_CHAR_RE.test(ch)) {
+        flushBuf();
+        raw.push({ text: ch, spaceBefore: r > 0 && firstInRun });
+        firstInRun = false;
+      } else {
+        buf += ch;
+      }
+    }
+    flushBuf();
+  }
+  // Basic kinsoku: keep closing punctuation attached to preceding token and opening punctuation to following token
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    const tok = raw[i];
+    if (CLOSE_PUNCT_RE.test(tok.text) && out.length > 0 && !tok.spaceBefore) {
+      out[out.length - 1].text += tok.text;
+    } else if (OPEN_PUNCT_RE.test(tok.text) && i + 1 < raw.length && !raw[i + 1].spaceBefore) {
+      out.push({ text: tok.text + raw[i + 1].text, spaceBefore: tok.spaceBefore });
+      i++;
+    } else {
+      out.push({ ...tok });
+    }
+  }
+  return out;
+}
+
 export function wrapLines(ctx, text, maxWidth, maxLines = 2) {
   const s = String(text || '').trim();
   const limit = Math.max(1, Math.floor(maxLines));
   if (!s) return [];
-  const hasSpaces = /\s/.test(s);
-  const tokens = hasSpaces ? s.split(/\s+/) : [...s];
-  const sep = hasSpaces ? ' ' : '';
+  if (ctx.measureText(s).width <= maxWidth) return [s];
+
+  const tokens = tokenizeWrapText(s);
   const lines = [];
   let cur = '';
   let truncated = false;
 
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
-    const next = cur ? `${cur}${sep}${tok}` : tok;
+    const sep = (cur && tok.spaceBefore) ? ' ' : '';
+    const next = cur ? `${cur}${sep}${tok.text}` : tok.text;
     if (ctx.measureText(next).width <= maxWidth) {
       cur = next;
       continue;
@@ -143,14 +199,14 @@ export function wrapLines(ctx, text, maxWidth, maxLines = 2) {
     if (lines.length < limit - 1) {
       if (cur) {
         lines.push(cur);
-        cur = tok;
+        cur = tok.text;
       } else {
         // Single token wider than maxWidth on a non-final line: keep it as its own line
-        lines.push(tok);
+        lines.push(tok.text);
         cur = '';
       }
     } else {
-      // On the final allowed line: pack as much as fits and mark overflow for clean ellipsis
+      // On the final allowed line: append remaining context so we trim right at maxWidth
       cur = next;
       truncated = true;
       break;
@@ -163,14 +219,16 @@ export function wrapLines(ctx, text, maxWidth, maxLines = 2) {
     let line = lines[idx];
     const isFinalOverflow = (idx === limit - 1) && truncated;
     if (ctx.measureText(line).width > maxWidth || isFinalOverflow) {
-      let base = line.replace(/…+$/, '').trimEnd();
-      if (isFinalOverflow && ctx.measureText(`${base}…`).width <= maxWidth) {
+      let base = line.replace(/[，。、：；·\s…]+$/u, '').trimEnd();
+      if (isFinalOverflow && base && ctx.measureText(`${base}…`).width <= maxWidth) {
         lines[idx] = `${base}…`;
         continue;
       }
+      base = line.replace(/…+$/, '').trimEnd();
       while (base.length > 1 && ctx.measureText(`${base}…`).width > maxWidth) {
         base = base.slice(0, -1).trimEnd();
       }
+      base = base.replace(/[，。、：；·\s]+$/u, '') || base;
       lines[idx] = `${base}…`;
     }
   }
@@ -277,6 +335,16 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
     ctx.fillText(line, cx, 636 + i * 48);
   });
 
+  const fitFont = (weight, startPx, minPx, text, maxW) => {
+    let px = startPx;
+    ctx.font = `${weight} ${px}px ${fontStack}`;
+    while (px > minPx && ctx.measureText(text).width > maxW) {
+      px -= 2;
+      ctx.font = `${weight} ${px}px ${fontStack}`;
+    }
+    return px;
+  };
+
   // 5. Three-Pillar Metric Cards
   const cardTop = 742;
   const cardGap = 24;
@@ -297,8 +365,9 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
     ctx.fillText(p.label, x + cardW / 2, cardTop + 48);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = `800 48px ${fontStack}`;
-    ctx.fillText(p.val, x + cardW / 2, cardTop + 114);
+    const valPx = fitFont(800, 48, 28, p.val, cardW - 32);
+    const valY = cardTop + 114 - Math.round((48 - valPx) * 0.18);
+    ctx.fillText(p.val, x + cardW / 2, valY);
 
     ctx.fillStyle = '#cbd5e1';
     ctx.font = `600 22px ${fontStack}`;
@@ -317,7 +386,7 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f8fafc';
-    ctx.font = `700 27px ${fontStack}`;
+    fitFont(700, 27, 20, payload.peakLine, CARD_W - 144 - 36);
     ctx.fillText(payload.peakLine, cx, nextY + 44);
     nextY += 92;
   }
@@ -349,23 +418,22 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
     });
   }
 
-  // 7. Footer Watermark & Sources
+  // 7. Stacked Centered 2-Row Footer (zero horizontal collision across all fonts & locales)
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(72, CARD_H - 122);
-  ctx.lineTo(CARD_W - 72, CARD_H - 122);
+  ctx.moveTo(72, CARD_H - 118);
+  ctx.lineTo(CARD_W - 72, CARD_H - 118);
   ctx.stroke();
 
-  ctx.textAlign = 'left';
+  ctx.textAlign = 'center';
   ctx.fillStyle = '#34d399';
-  ctx.font = `800 26px ${fontStack}`;
-  ctx.fillText(payload.footerUrl, 72, CARD_H - 72);
+  fitFont(800, 26, 20, payload.footerUrl, CARD_W - 144);
+  ctx.fillText(payload.footerUrl, cx, CARD_H - 76);
 
-  ctx.textAlign = 'right';
   ctx.fillStyle = '#94a3b8';
-  ctx.font = `600 22px ${fontStack}`;
-  ctx.fillText(payload.footerMeta, CARD_W - 72, CARD_H - 72);
+  fitFont(600, 21, 17, payload.footerMeta, CARD_W - 144);
+  ctx.fillText(payload.footerMeta, cx, CARD_H - 40);
 
   return canvas;
 }
@@ -384,7 +452,7 @@ export async function exportShareCardPng(payload, shareUrl = '') {
         await navigator.share({
           files: [file],
           title: `${payload.posName} · ${payload.total}/99`,
-          text: `${payload.posName} — ${payload.heroCue}${shareUrl ? `\n${shareUrl}` : ''}`
+          text: `${payload.posName} · ${payload.heroCue}${shareUrl ? `\n${shareUrl}` : ''}`
         });
         return { ok: true, method: 'native-share' };
       }

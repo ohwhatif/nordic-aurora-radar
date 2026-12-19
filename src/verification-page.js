@@ -29,7 +29,7 @@ export async function hydrateVerificationPage() {
         pill.textContent = `Updated ${Math.round(ageDays)}d ago`;
         pill.className = 'v-pill warn';
       } else {
-        pill.textContent = 'Stale (>7d) — check GitHub Actions';
+        pill.textContent = 'Stale (>7d); check GitHub Actions';
         pill.className = 'v-pill warn';
       }
     }
@@ -141,7 +141,7 @@ export async function hydrateVerificationPage() {
       stWrap.style.display = '';
     }
   } catch {
-    set('vStatusPill', 'Could not load latest.json — view raw file above');
+    set('vStatusPill', 'Could not load latest.json; view raw file above');
   }
 }
 

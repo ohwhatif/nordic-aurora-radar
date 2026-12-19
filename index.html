@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Nordic Aurora Radar｜極光即時雷達 — Live Clear-Sky &amp; Solar Wind Forecast</title>
-  <meta name="description" content="Free, no-ad real-time aurora forecast for Tromsø, Lofoten, Iceland, Abisko, Fairbanks &amp; Yellowknife: 24h viewing score, layered Yr.no clouds, 14 NOAA solar wind feeds &amp; 360° polar clear-sky radar. 直連挪威官方 Yr.no 分層雲量與美國 NOAA 太陽風，提供 24 小時觀測指數與 360° 周邊晴空雷達。" />
+  <title>Nordic Aurora Radar｜極光即時雷達 · Live Clear-Sky &amp; Solar Wind Forecast</title>
+  <meta name="description" content="Free, no-ad real-time aurora forecast for Tromsø, Lofoten, Iceland, Abisko, Fairbanks &amp; Yellowknife: 24h viewing score, layered Yr.no clouds, 15 NOAA solar wind feeds &amp; 360° polar clear-sky radar. 直連挪威官方 Yr.no 分層雲量與美國 NOAA 太陽風，提供 24 小時觀測指數與 360° 周邊晴空雷達。" />
   <meta name="keywords" content="aurora forecast, northern lights tonight, nordic aurora radar, Tromso aurora, Lofoten aurora, Alta aurora, Abisko aurora, Iceland aurora, Fairbanks aurora, Yellowknife aurora, NOAA SWPC, Yr.no clouds, 極光預報, 極光雷達, 北歐極光, 冰島極光" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <meta name="google-site-verification" content="9uDTXgYt6cLyIyEW8tmFensPSWjd_Yc3Xj_U_BoEsS0" />
@@ -19,7 +19,7 @@
   <link rel="canonical" href="https://ohwhatif.com/nordic-aurora-radar/" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ohwhatif.com/nordic-aurora-radar/" />
-  <meta property="og:title" content="Aurora Radar — Live Clear-Sky & Solar Wind Forecast" />
+  <meta property="og:title" content="Nordic Aurora Radar · Live Clear-Sky &amp; Solar Wind Forecast" />
   <meta property="og:description" content="Aurora forecast for travelers: clear sky, aurora activity and darkness in one score. Free, no ads, live Yr.no clouds and NOAA solar wind." />
   <meta property="og:image" content="https://ohwhatif.com/nordic-aurora-radar/og-cover.png?v=2" />
   <meta property="og:image:width" content="1200" />
@@ -40,7 +40,7 @@
         "operatingSystem": "Web, iOS, Android (PWA)",
         "isAccessibleForFree": true,
         "inLanguage": ["zh-Hant", "en"],
-        "description": "Free, open-source real-time Nordic and global aurora forecast radar combining MET Norway (Yr.no) 2.5km layered clouds, 14 NOAA SWPC space-weather feeds (L1 solar wind Bz, Newell coupling, Geospace 1h MHD Kp, dual GOES magnetometers, OVATION, HPI, Kyoto Dst, WSA-ENLIL, SWPC alerts), NASA JPL DE441-verified twilight/moonlight physics, and a 360° clear-sky driving radar.",
+        "description": "Free, open-source real-time Nordic and global aurora forecast radar combining MET Norway (Yr.no) 2.5 km layered clouds, 15 NOAA SWPC space-weather feeds (L1 solar wind Bz, Newell coupling, Geospace 1h MHD Kp, dual GOES magnetometers, OVATION, HPI, Kyoto Dst, WSA-ENLIL, SWPC alerts), NASA JPL DE441-verified twilight/moonlight physics, and a 360° clear-sky driving radar.",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "codeRepository": "https://github.com/ohwhatif/nordic-aurora-radar",
         "license": "https://opensource.org/licenses/MIT"
@@ -53,7 +53,7 @@
             "name": "Why is Nordic Aurora Radar more accurate than Kp-only aurora apps?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Kp is a 3-hour global average that misses sudden Arctic substorms and local clouds. Nordic Aurora Radar fuses 1-minute NOAA L1 solar wind (Bz, speed, Newell coupling, 60-min magnetotail preconditioning), NOAA Geospace 1-hour predicted Kp, dual-sector GOES magnetometers, official MET Norway 2.5km low/mid/high layered clouds with dual-model divergence detection, and live Arctic observatory all-sky cameras."
+              "text": "Kp is a 3-hour global average that misses sudden Arctic substorms and local clouds. Nordic Aurora Radar fuses 1-minute NOAA L1 solar wind (Bz, speed, Newell coupling, 60-min magnetotail preconditioning), NOAA Geospace 1-hour predicted Kp, dual-sector GOES magnetometers, official MET Norway 2.5 km low/mid/high layered clouds with dual-model divergence detection, and live Arctic observatory all-sky cameras."
             }
           },
           {
@@ -334,7 +334,7 @@
         <div id="swCurvePanel" class="sw-curve-panel" aria-hidden="true">
           <div id="bzHtmlHead" class="bz-html-head"></div>
           <div class="chart-box" style="margin-top:4px;">
-            <svg id="bzChart" class="chart-svg" viewBox="0 0 420 156"></svg>
+            <svg id="bzChart" class="chart-svg" viewBox="0 0 420 156" tabindex="0" role="img" aria-label="2 小時太陽風能量趨勢圖"></svg>
           </div>
           <div class="scrub-bar">
             <div id="bzDetail" class="hr-detail"><span>滑動或點選曲線查看各時段精確數值</span></div>
@@ -352,7 +352,7 @@
       <div class="home-share-row" aria-label="分享預報">
         <button id="homeShareCardBtn" class="home-share-btn primary" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-          <span id="homeShareCardTxt">存成預報圖卡 (PNG)</span>
+          <span id="homeShareCardTxt">存成預報圖卡（PNG）</span>
         </button>
         <button id="homeShareLinkBtn" class="home-share-btn" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
@@ -383,7 +383,7 @@
       <noscript>
         <section class="card">
           <h2>Nordic Aurora Radar｜極光即時雷達</h2>
-          <p>Free, open-source real-time aurora forecast combining MET Norway (Yr.no) 2.5 km layered clouds, 14 NOAA SWPC live space-weather feeds, live airport METAR ceilometers, NASA JPL DE441-verified twilight/moonlight physics, and a 360° polar clear-sky driving radar for Tromsø, Lofoten, Alta, Abisko, Rovaniemi, Reykjavik, Akureyri, Fairbanks, Yellowknife, and Queenstown.</p>
+          <p>Free, open-source real-time aurora forecast combining MET Norway (Yr.no) 2.5 km layered clouds, 15 NOAA SWPC live space-weather feeds, live airport METAR ceilometers, NASA JPL DE441-verified twilight/moonlight physics, and a 360° polar clear-sky driving radar for Tromsø, Lofoten, Alta, Abisko, Rovaniemi, Reykjavik, Akureyri, Fairbanks, Yellowknife, and Queenstown.</p>
         </section>
       </noscript>
     </main>
@@ -399,11 +399,11 @@
         </div>
         <div id="compassBox" style="margin-top:12px;"></div>
         <div class="road-links" id="roadLinks">
-          <span id="roadLbl" class="road-lbl">即時路況與封路：</span>
+          <span id="roadLbl" class="road-lbl">冬季即時路況／封路查詢：</span>
           <a id="roadNo" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://www.vegvesen.no/trafikk">挪威 Vegvesen ↗</a>
           <a id="roadSe" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://www.trafikverket.se/trafikinformation/vag/">瑞典 Trafikverket ↗</a>
           <a id="roadIs" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://umferdin.is/en">冰島 Umferðin ↗</a>
-          <a id="roadFi" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://liikennetilanne.fintraffic.fi/">芬蘭路況 ↗</a>
+          <a id="roadFi" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://liikennetilanne.fintraffic.fi/">芬蘭 Fintraffic ↗</a>
         </div>
       </div>
     </section>
@@ -580,13 +580,13 @@
             <svg class="qa-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8.5-2.5 8.5h17S18 15 18 8.5"/><path d="M13.7 20.5a2 2 0 0 1-3.4 0"/></svg>
             <span id="standbyOpenBtnTxt">車上／民宿待機模式</span>
           </button>
-          <button id="shareCardBtn" class="qa-btn qa-btn-card" type="button" title="存成預報圖卡 (PNG)" aria-label="存成預報圖卡 (PNG)">
+          <button id="shareCardBtn" class="qa-btn qa-btn-card" type="button" title="存成預報圖卡（PNG）" aria-label="存成預報圖卡（PNG）">
             <svg class="qa-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-            <span id="shareCardBtnTxt">存成預報圖卡 (PNG)</span>
+            <span id="shareCardBtnTxt">存成預報圖卡（PNG）</span>
           </button>
           <button id="refBtn" class="qa-btn" type="button" title="立即更新" aria-label="立即更新">
             <svg class="qa-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-            <span id="refBtnTxt">立即同步</span>
+            <span id="refBtnTxt">立即更新</span>
           </button>
           <button id="shareBtn" class="qa-btn" type="button" title="分享預報連結" aria-label="分享預報連結">
             <svg class="qa-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
@@ -639,18 +639,18 @@
         <section class="ts-sec">
           <h3 id="tsSciTitle" class="ts-h3">官方資料來源與驗證</h3>
           <div class="ts-stat-grid" id="tsStatGrid">
-            <div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°） · IGRF-14</span></div>
+            <div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°）· IGRF-14</span></div>
             <div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · MHD Dst</span></div>
             <div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內實測融合（METAR · SMHI）</span></div>
-            <div class="ts-stat"><strong>分層雲量與系集區間</strong><span>北歐 Yr.no 2.5km · ECMWF 51 成員</span></div>
+            <div class="ts-stat"><strong>分層雲量與系集區間</strong><span>北歐 Yr.no 2.5 km · ECMWF 51 成員</span></div>
           </div>
           <div id="tsVerifCard" class="ts-verif-card" style="display:none;"></div>
-          <p id="tsNoaaSyncNote" class="ts-noaa-note">直連 NOAA 每 3 小時滾動更新 — 核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。</p>
+          <p id="tsNoaaSyncNote" class="ts-noaa-note">直連 NOAA 每 3 小時滾動更新；核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。</p>
           <div class="ts-src-links">
             <a id="pNoaa" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://www.spaceweather.gov/communities/aurora-dashboard-experimental">NOAA 極光總覽 ↗</a>
             <a id="linkNoaaAlerts" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://www.spaceweather.gov/products/alerts-watches-and-warnings">NOAA 風暴警報 ↗</a>
             <a id="linkSolarWind" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://www.spaceweather.gov/products/solar-wind">NOAA 太陽風 ↗</a>
-            <a id="linkGfz" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://kp.gfz.de/en/hp30-hp60">GFZ 30分地磁 ↗</a>
+            <a id="linkGfz" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://kp.gfz.de/en/hp30-hp60">GFZ 30 分地磁 ↗</a>
             <a id="pMet" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://www.yr.no/en/forecast/daily-table/69.969,23.272">Yr.no 天氣 ↗</a>
           </div>
           <div class="ts-src-links" style="margin-top:8px;">

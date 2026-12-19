@@ -142,15 +142,15 @@ export const STATIC_TEXT_MAP = {
     'If GPS is blocked in an in-app browser, open in Safari/Chrome or tap the city name above.'
   ],
   gpsSuggestBtn: ['切換到此處', 'Switch here'],
-  homeShareCardTxt: ['存成預報圖卡 (PNG)', 'Save Forecast Card'],
+  homeShareCardTxt: ['存成預報圖卡（PNG）', 'Save Forecast Card'],
   homeShareLinkTxt: ['分享連結', 'Share link'],
-  shareCardBtnTxt: ['存成預報圖卡 (PNG)', 'Save Forecast Card (PNG)'],
+  shareCardBtnTxt: ['存成預報圖卡（PNG）', 'Save Forecast Card (PNG)'],
   tripLbl: ['我的行程（最多 5 城）', 'My Trip (up to 5 cities)'],
   tripCompareBtn: ['比較今晚晴空', 'Compare tonight'],
   offlineRetryBtn: ['重試', 'Retry'],
   pickerSheetTitle: ['切換觀測地點', 'Choose location'],
   gpsBtnTxt: pair(TERMS.location.useMyLoc),
-  refBtnTxt: ['立即同步', 'Sync now'],
+  refBtnTxt: ['立即更新', 'Sync now'],
   shareBtnTxt: ['分享預報', 'Share'],
   pickerGrpNordic: ['北歐極光帶', 'Nordic aurora belt'],
   pickerGrpNa: ['北美與冰島', 'North America & Iceland'],
@@ -208,10 +208,10 @@ export const STATIC_TEXT_MAP = {
   seoFootLbl: ['熱門極光地點攻略', 'Aurora destination guides'],
   h2Radar: pair(TERMS.nav.nearbyClear),
   roadLbl: ['冬季即時路況／封路查詢：', 'Winter road & closure status:'],
-  roadNo: ['挪威 Vegvesen ↗', 'Norway · Vegvesen ↗'],
+  roadNo: ['挪威 Vegvesen ↗', 'Norway Vegvesen ↗'],
   roadSe: ['瑞典 Trafikverket ↗', 'Sweden Trafikverket ↗'],
   roadIs: ['冰島 Umferðin ↗', 'Iceland Umferðin ↗'],
-  roadFi: ['芬蘭路況 ↗', 'Finland roads ↗'],
+  roadFi: ['芬蘭 Fintraffic ↗', 'Finland Fintraffic ↗'],
   h2Cam: ['即時天空實拍', 'Live sky cams'],
   subCam: [
     '切換地點自動顯示最近天空實拍鏡頭',
@@ -260,9 +260,9 @@ export const STATIC_TEXT_MAP = {
   pNoaa: ['NOAA 極光總覽 ↗', 'NOAA Aurora Map ↗'],
   linkNoaaAlerts: ['NOAA 風暴警報 ↗', 'NOAA Storm Alerts ↗'],
   linkSolarWind: ['NOAA 太陽風 ↗', 'NOAA Solar Wind ↗'],
-  linkGfz: ['GFZ 30分地磁 ↗', 'GFZ 30m Geomag ↗'],
+  linkGfz: ['GFZ 30 分地磁 ↗', 'GFZ 30m Geomag ↗'],
   tsNoaaSyncNote: [
-    '直連 NOAA 每 3 小時滾動更新 — 核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。',
+    '直連 NOAA 每 3 小時滾動更新；核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。',
     'Live 3h NOAA feed; verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".'
   ],
   tsSealLink: ['GitHub 開源（MIT · 無 Cookie）↗', 'Open source (MIT · cookieless) ↗'],
@@ -309,7 +309,7 @@ const ARIA_LABELS = {
   refBtn: ['立即更新', 'Sync now', true],
   gpsBtn: ['使用目前位置', 'Use my location', true],
   shareBtn: ['分享預報連結', 'Share forecast link', true],
-  shareCardBtn: ['存成預報圖卡 (PNG)', 'Save forecast card (PNG)', false],
+  shareCardBtn: ['存成預報圖卡（PNG）', 'Save forecast card (PNG)', false],
   standbyOpenBtn: ['開啟車上／民宿待機模式', 'Open Car / Cabin Standby HUD', false],
   sbRedBtn: ['切換紅光夜視', 'Toggle red-light night vision', true],
   sbDimBtn: ['切換極暗畫面', 'Toggle dim screen', true],
@@ -322,6 +322,7 @@ const ARIA_LABELS = {
   outlookInfoBtn: ['指數說明', 'About this index', false],
   railUnitBtn: ['切換溫度單位', 'Switch temperature unit', true],
   skyWaveChart: ['24 小時觀測指數趨勢圖', '24-hour aurora viewing index trend chart', false],
+  bzChart: ['2 小時太陽風能量趨勢圖', '2-hour solar wind energy trend chart', false],
   hrPrevBtn: ['上一小時', 'Previous hour', false],
   hrNextBtn: ['下一小時', 'Next hour', false],
   bzPrevBtn: ['前 5 分鐘', 'Previous 5 minutes', false],
@@ -378,11 +379,11 @@ export function renderTrustStatGrid($, pos, en) {
         ? `<div class="ts-stat"><strong>Tri-Nation Sky Sensors</strong><span>METAR · SMHI · FMI ≤55 km (+0–6h)</span></div>`
         : `<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live METAR 6h bias ≤55 km (+0–6h)</span></div>`) +
       (inNordic
-        ? `<div class="ts-stat"><strong>4-Center NWP + 51m ENS</strong><span>Yr.no 2.5km · ECMWF · UKMO · ICON</span></div>`
+        ? `<div class="ts-stat"><strong>4-Center NWP + 51m ENS</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>`
         : `<div class="ts-stat"><strong>4-Center NWP + 51m ENS</strong><span>ECMWF · UKMO · ICON · 51m adaptive</span></div>`);
   } else {
     tsG.innerHTML =
-      `<div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°） · IGRF-14</span></div>` +
+      `<div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°）· IGRF-14</span></div>` +
       (inFmiMag
         ? `<div class="ts-stat"><strong>NOAA + 北歐 FMI 地磁網</strong><span>1m 太陽風 · GOES · MHD Dst · 當地磁力儀</span></div>`
         : (usgsMag
@@ -396,7 +397,7 @@ export function renderTrustStatGrid($, pos, en) {
         ? `<div class="ts-stat"><strong>北歐三國地面雲量實測</strong><span>METAR · SMHI · FMI 6h 校正（+0–6h）</span></div>`
         : `<div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內 METAR 6h 偏差融合（+0–6h）</span></div>`) +
       (inNordic
-        ? `<div class="ts-stat"><strong>4 氣象中心 · 51 成員系集</strong><span>Yr.no 2.5km · ECMWF · UKMO · ICON</span></div>`
+        ? `<div class="ts-stat"><strong>4 氣象中心 · 51 成員系集</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>`
         : `<div class="ts-stat"><strong>4 氣象中心 · 51 成員系集</strong><span>ECMWF · UKMO · ICON · 51 成員動態加權</span></div>`);
   }
 }

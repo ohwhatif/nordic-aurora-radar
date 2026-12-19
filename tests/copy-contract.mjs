@@ -31,17 +31,24 @@ function check(cond, invId, msg) {
 
 const stripTags = (s) => String(s || '').replace(/<[^>]+>/g, '');
 
-const ZH_BANNED_RE = /數據|信息|屏幕|貼士|分佈|(?<!維)持平|天頂|後晚|分鐘 後|小時 後|。。|··|光穹|北方側|南方側|往「往/;
+const ZH_BANNED_RE = /數據|信息|屏幕|貼士|分佈|(?<!維)持平|天頂|後晚|分鐘 後|小時 後|。。|··|光穹|北方側|南方側|往「往|亞暴|電射流|主要瓶頸|指數歸零|視野寬容|太陽風增益|非線性指數|霍巴特|。 |， |； |： |）。（|。 ·/;
 const TOKEN_LEAK_RE = /\bNaN\b|\bundefined\b|\[object /;
 const CJK_RE = /[\u4e00-\u9fff]/;
 
-function checkHygiene(text, lang, ctx) {
-  const plain = stripTags(text);
-  check(!TOKEN_LEAK_RE.test(plain), 'INV-10', `Invalid token in ${ctx}: "${plain}"`);
-  if (lang === 'zh') {
-    check(!ZH_BANNED_RE.test(plain), 'INV-10', `zh-TW lint/spacing leak in ${ctx}: "${plain}"`);
-  } else {
-    check(!CJK_RE.test(plain), 'INV-10', `CJK leak in EN ${ctx}: "${plain}"`);
+function checkHygiene(textOrList, lang, ctx) {
+  const list = Array.isArray(textOrList) ? textOrList : [textOrList];
+  for (const item of list) {
+    const plain = stripTags(item);
+    if (!plain) continue;
+    check(!TOKEN_LEAK_RE.test(plain), 'INV-10', `Invalid token in ${ctx}: "${plain}"`);
+    if (lang === 'zh') {
+      check(!ZH_BANNED_RE.test(plain), 'INV-10', `zh-TW lint/spacing leak in ${ctx}: "${plain}"`);
+      check(!/  +/.test(plain), 'INV-10', `Double space leak in ${ctx}: "${plain}"`);
+    } else {
+      check(!CJK_RE.test(plain), 'INV-10', `CJK leak in EN ${ctx}: "${plain}"`);
+      check(!plain.includes('—'), 'INV-10', `EN em-dash leak in ${ctx}: "${plain}"`);
+      check(!/  +/.test(plain), 'INV-10', `Double space leak in ${ctx}: "${plain}"`);
+    }
   }
 }
 
@@ -100,7 +107,7 @@ for (const c of CITIES) {
 
           // evaluateVerdict
           const v = Engine.evaluateVerdict({ lat: c.lat, lon: c.lon, kp, mlt: 22, effMoonPct: 20, scoreObj: sc, lang });
-          checkHygiene(v.title + ' ' + v.lead, lang, `verdict(${ctx})`);
+          checkHygiene([v.title, v.lead], lang, `verdict(${ctx})`);
 
           // synthesizeTonightAction (test both clear night & cloudy night ahead)
           for (const nightClear of [15, 83]) {
@@ -116,7 +123,7 @@ for (const c of CITIES) {
               bestDark, dirResults: [], nights3: [], darkWin, kp, mlt: 22, effMoonPct: 20, lang
             });
             const actTxt = `${act.title} ${act.lead}`;
-            checkHygiene(actTxt, lang, `action(${ctx} nightClr=${nightClear})`);
+            checkHygiene([act.title, act.lead], lang, `action(${ctx} nightClr=${nightClear})`);
 
             // INV-1: Already clear (>=70%) must NEVER say 有望見晴 / 有望放晴 / clearer skies / clears around
             if (skyNow >= 70) {
@@ -289,7 +296,7 @@ check(
     check(tonight.peakKp === 3.7, 'INV-13', `Tonight peakKp must be 3.7 (peak hour 19:00), got ${tonight.peakKp}`);
     check(tonight.maxKp === 5.0, 'INV-13', `Tonight maxKp must remain 5.0, got ${tonight.maxKp}`);
     const row = formatOutlookRowStats({ n: tonight, idx: 0, en });
-    checkHygiene(`${row.winTxt} ${row.clearTxt} ${row.kpTxt}`, lang, `INV-13(${lang})`);
+    checkHygiene([row.winTxt, row.clearTxt, row.kpTxt], lang, `INV-13(${lang})`);
     check(row.clearTxt.includes('83%') && !row.clearTxt.includes('98%'), 'INV-13',
       `Tonight 3-Night row must show peak-hour 83% clear (not 16:00's 98%): "${row.clearTxt}"`);
     check(row.kpTxt.includes('3.7') && row.kpTxt.includes('5.0') && /高至|max/.test(row.kpTxt), 'INV-13',
@@ -331,7 +338,7 @@ check(
         check(info?.linkUrl === 'https://www.spaceweather.gov/products/alerts-watches-and-warnings', 'INV-14',
           `${ctx} must link to official NOAA alerts page`);
         check(info?.level === stCase.expectLevel, 'INV-14', `${ctx} level mismatch: got ${info?.level}`);
-        checkHygiene(`${info?.title} ${info?.body} ${info?.linkLabel}`, lang, ctx);
+        checkHygiene([info?.title, info?.body, info?.linkLabel], lang, ctx);
         const isPolarCap = Number.isFinite(sc.magLat) && sc.magLat >= 74;
         if (!isPolarCap && city.lat < 0 && sc.outOfZone !== 'low-lat' && info.stormKp >= sc.neededKp) {
           check(!/北方|northern/i.test(info.body), 'INV-14', `${ctx} Southern Hemisphere must not say north: "${info.body}"`);
@@ -355,7 +362,7 @@ check(
       act: { actionType: 'daylight', title: 't', lead: en ? 'Clear tonight, faint aurora' : '今晚維持晴朗，極光偏弱' },
       en
     });
-    checkHygiene(`${askVm.aurSubHtml} ${askVm.heroCue} ${askVm.heroSub}`, lang, `INV-14(Hero Ask ${lang})`);
+    checkHygiene([askVm.aurSubHtml, askVm.heroCue, askVm.heroSub], lang, `INV-14(Hero Ask ${lang})`);
     check(/需|need/.test(askVm.aurSubHtml), 'INV-14', `Ask daytime Hero aurSubHtml must show needed Kp: "${askVm.aurSubHtml}"`);
 
     const qSc = Engine.computeAuroraScore({ lat: -45.0312, lon: 168.6626, cloudNow: 5, sunAlt: -25, kp: 7.5, bz: -16, speed: 620, ovation: 82, hpiGw: 140 });
@@ -363,7 +370,7 @@ check(
       pos: { lat: -45.0312, lon: 168.6626 }, sc: qSc, kp: 7.5, mltNow: 0,
       act: { actionType: 'go', title: 'go' }, en
     });
-    checkHygiene(`${qVm.aurSubHtml} ${qVm.heroCue}`, lang, `INV-14(Hero Queenstown ${lang})`);
+    checkHygiene([qVm.aurSubHtml, qVm.heroCue], lang, `INV-14(Hero Queenstown ${lang})`);
     check(en ? /south/i.test(qVm.heroCue) && !/north/i.test(qVm.heroCue) : qVm.heroCue.includes('南方') && !qVm.heroCue.includes('北方'),
       'INV-14', `Queenstown Hero go cue must point south: "${qVm.heroCue}"`);
 
@@ -372,7 +379,7 @@ check(
       pos: { lat: 78.2232, lon: 15.6267 }, sc: svSc, kp: 5.5, mltNow: 0,
       act: { actionType: 'go', title: 'go' }, en
     });
-    checkHygiene(`${svVm.aurSubHtml} ${svVm.heroCue}`, lang, `INV-14(Hero Svalbard ${lang})`);
+    checkHygiene([svVm.aurSubHtml, svVm.heroCue], lang, `INV-14(Hero Svalbard ${lang})`);
     check(en ? /south/i.test(svVm.heroCue) : svVm.heroCue.includes('南方'),
       'INV-14', `Svalbard (poleward of oval) Hero go cue must point south: "${svVm.heroCue}"`);
 
@@ -381,7 +388,7 @@ check(
       pos: { lat: 25.033, lon: 121.5654 }, sc: tpSc, kp: 2.0,
       act: { actionType: 'sleep', title: 'sleep' }, en
     });
-    checkHygiene(`${tpVm.aurSubHtml} ${tpVm.heroCue}`, lang, `INV-14(Hero Taipei ${lang})`);
+    checkHygiene([tpVm.aurSubHtml, tpVm.heroCue], lang, `INV-14(Hero Taipei ${lang})`);
     check(/地磁|Mag/.test(tpVm.aurSubHtml), 'INV-14', `Taipei Hero aurSubHtml must show magnetic latitude: "${tpVm.aurSubHtml}"`);
   }
 }
@@ -490,7 +497,7 @@ check(
           check(glare.knownDark === false, 'INV-16', `${ctx} must never fabricate knownDark=true without global VIIRS`);
           check(!/Bortle|SQM|mag\/arcsec/i.test(`${glare.tagText} ${note.text}`), 'INV-16',
             `${ctx} must NEVER output fabricated Bortle/SQM numbers: "${note.text}"`);
-          checkHygiene(`${glare.tagText} ${note.text}`, lang, ctx);
+          checkHygiene([glare.tagText, note.text], lang, ctx);
         }
       }
     }
@@ -595,8 +602,9 @@ check(
       check(Boolean(vm.headline), 'INV-18', `${ctx} missing headline`);
       check(vm.showDualTrack === hc.expectDual, 'INV-18', `${ctx} expected showDualTrack=${hc.expectDual}, got ${vm.showDualTrack}`);
       check(vm.pillTone === hc.expectTone, 'INV-18', `${ctx} expected pillTone=${hc.expectTone}, got ${vm.pillTone}`);
-      const allText = `${vm.headline} ${vm.heroCue} ${vm.heroSub} ${vm.eyeText} ${vm.camText}`;
-      checkHygiene(allText, lang, ctx);
+      const allParts = [vm.headline, vm.heroCue, vm.heroSub, vm.eyeText, vm.camText];
+      const allText = allParts.join(' ');
+      checkHygiene(allParts, lang, ctx);
       check(!HYPE_FORBIDDEN_RE.test(allText), 'INV-18', `${ctx} contains forbidden hype/guarantee wording: "${allText}"`);
       if (en) {
         check(!allText.includes('—'), 'INV-18', `${ctx} English Hero copy must NEVER contain em-dash (—): "${allText}"`);
@@ -637,12 +645,36 @@ check(
         const ctx = `INV-19(${mc.name} ${sens} ${lang})`;
         check(vm.tiles.mag.val === mc.expectVal, 'INV-19', `${ctx} expected mag val ${mc.expectVal}, got "${vm.tiles.mag.val}"`);
         check(vm.tiles.bz.val === '-6.2 nT' && vm.tiles.bz.tone === 'prime', 'INV-19', `${ctx} southward Bz tone mismatch`);
-        const allTxt = `${vm.statusLine} ${vm.tiles.index.val} ${vm.tiles.index.sub} ${vm.tiles.sky.val} ${vm.tiles.sky.sub} ${vm.tiles.bz.val} ${vm.tiles.bz.sub} ${vm.tiles.mag.lbl} ${vm.tiles.mag.val} ${vm.tiles.mag.sub}`;
-        checkHygiene(allTxt, lang, ctx);
-        if (en) check(!allTxt.includes('—'), 'INV-19', `${ctx} EN Standby HUD must contain zero em-dashes: "${allTxt}"`);
+        const allParts = [vm.statusLine, vm.tiles.index.val, vm.tiles.index.sub, vm.tiles.sky.val, vm.tiles.sky.sub, vm.tiles.bz.val, vm.tiles.bz.sub, vm.tiles.mag.lbl, vm.tiles.mag.val, vm.tiles.mag.sub];
+        checkHygiene(allParts, lang, ctx);
+        if (en) check(!allParts.join(' ').includes('—'), 'INV-19', `${ctx} EN Standby HUD must contain zero em-dashes: "${allParts.join(' ')}"`);
       }
     }
   }
+}
+
+// =========================================================================
+// 12. Degraded-Feed & CJK/Latin Typography Contract (INV-20)
+// =========================================================================
+{
+  for (const lang of ['zh', 'en']) {
+    const en = lang === 'en';
+    const blindSc = Engine.computeAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 15, sunAlt: -18, kp: null });
+    const blindVm = buildHeroViewModel({
+      pos: { lat: 69.65, lon: 18.96 }, sc: blindSc, kp: null, noaaBlind: true,
+      act: { actionType: 'wait', title: 'wait' }, en
+    });
+    checkHygiene([blindVm.headline, blindVm.heroCue, blindVm.heroSub, blindVm.aurSubHtml], lang, `INV-20(noaaBlind ${lang})`);
+
+    const nullKpDet = formatHourScrubDetail({
+      h: { time: '01:00', isDay: false, clear: 80, score: 22, darkScore: 95, kpFc: null, temp: -5, windMs: 8 },
+      idx: 1, tStr: '01:00', lastScore: { neededKp: 1.0, magLat: 66.8 }, tierWord: en ? 'Fair' : '普通', en
+    });
+    checkHygiene(nullKpDet.plainText, lang, `INV-20(kpFc=null ${lang})`);
+    check(nullKpDet.plainText.includes('Kp --'), 'INV-20', `kpFc=null must render "Kp --", got "${nullKpDet.plainText}"`);
+  }
+  check(Engine.padLatinInZh('接近', 'Tromsø', '市中心') === '接近 Tromsø 市中心', 'INV-20', 'padLatinInZh Latin spacing failed');
+  check(Engine.padLatinInZh('接近', '奧斯陸', '市中心') === '接近奧斯陸市中心', 'INV-20', 'padLatinInZh CJK tightness failed');
 }
 
 console.log(`=== COPY & SEMANTIC CONTRACT AUDIT ===`);
@@ -652,5 +684,5 @@ if (violations.length) {
   for (const v of violations.slice(0, 25)) console.error('  ✗', v);
   process.exit(1);
 }
-console.log('ALL 19 SEMANTIC & NUMBER-TO-COPY INVARIANTS PASSED (0 VIOLATIONS).');
+console.log('ALL 20 SEMANTIC & NUMBER-TO-COPY INVARIANTS PASSED (0 VIOLATIONS).');
 

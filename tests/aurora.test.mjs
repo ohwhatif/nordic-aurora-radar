@@ -1343,7 +1343,7 @@ test('39. WSA-ENLIL CME/HSS parser handles reverse-chronological feed & tags mat
     lat: 69.97, lon: 23.27, timeZone: 'UTC', nowDate, lang: 'en', enlilForecast: enlil
   });
   assert.equal(nights[0].enlilTag, '');
-  assert.ok(nights[1].enlilTag.includes('CME ~680km/s'), `Expected Tomorrow night CME tag, got "${nights[1].enlilTag}"`);
+  assert.ok(nights[1].enlilTag.includes('CME ~680 km/s'), `Expected Tomorrow night CME tag, got "${nights[1].enlilTag}"`);
 
   // GPS reverse-geocoding anti-Simplified-Chinese guard (BigDataCloud returns 北雷萨 even for zh-Hant)
   const zhGeo = { countryCode: 'NO', countryName: '挪威', city: '北雷萨', locality: '北雷萨' };
@@ -5386,7 +5386,7 @@ test('92. v89 Science & Beginner UX Polish: Koschmieder Vertical Fog Optics, Pol
     { key: 'W', label: '往西 Pello', lat: 66.77, lon: 23.96, avg3h: 100, nowC: 100, roadKm: 100 }
   ];
   const rovSvg = api.buildCompassRadarSVG(rovDirs, { lat: 66.5039, lon: 25.7294 }, 'zh');
-  assert.ok(!rovSvg.includes('NaN') && rovSvg.includes('120km'), 'Dynamic ring-label quadrant SVG must be valid');
+  assert.ok(!rovSvg.includes('NaN') && rovSvg.includes('120 km'), 'Dynamic ring-label quadrant SVG must be valid');
 
   // (e) app.js invariants: Day-3 pending guard, On-Foot button demotion, Sky-Cam single auto-retry, clean non-duplicate error state
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
@@ -5457,6 +5457,54 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
   const osZh = copyFmt.formatStormAlertDetail({ scales: g1Watch, sc: osloSc, lat: 59.9139, lon: 10.7522, en: false, fmtDateFn: () => '12/20' });
   assert.ok(osZh.body.includes('通常需 Kp ') && !osZh.body.includes('Kp 0'), `Oslo storm copy must show real threshold: ${osZh.body}`);
 });
+
+test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
+  // (a) ENGINE_VERSION exported cleanly
+  assert.equal(api.ENGINE_VERSION, 'v92');
+
+  // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
+  assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
+  assert.equal(api.padLatinInZh('接近', '奧斯陸', '市中心'), '接近奧斯陸市中心');
+  assert.equal(api.padLatinInZh('讀取', '北歐地磁圖', '中…'), '讀取北歐地磁圖中…');
+  assert.equal(api.padLatinInZh('讀取', 'Kiruna', '實拍中…'), '讀取 Kiruna 實拍中…');
+
+  // (c) Expanded Taiwanese travel city aliases + toTraditionalPlace export
+  assert.equal(api.normalizeChineseCityQuery('維克'), 'Vik');
+  assert.equal(api.normalizeChineseCityQuery('米湖'), 'Myvatn');
+  assert.equal(api.normalizeChineseCityQuery('玻璃屋'), 'Saariselka');
+  assert.equal(api.normalizeChineseCityQuery('安克拉治'), 'Anchorage');
+  assert.equal(api.normalizeChineseCityQuery('班夫'), 'Banff');
+  assert.equal(api.toTraditionalPlace('雷克雅未克'), '雷克雅維克');
+
+  // (d) explainAuroraScore outputs natural ZH & EN with zero engineering jargon, zero double colons, zero em-dashes
+  const expZh = api.explainAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 88, sunAlt: -18, kp: 2.5, bz: -3, speed: 420, lang: 'zh' });
+  const expEn = api.explainAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 88, sunAlt: -18, kp: 2.5, bz: -3, speed: 420, lang: 'en' });
+  assert.ok(!/主要瓶頸|指數歸零|視野寬容|太陽風增益|非線性指數/.test(expZh.bottleneck.headline + expZh.bottleneck.detail));
+  assert.ok(!expEn.bottleneck.headline.includes('—'), `EN explain headline must have zero em-dashes: ${expEn.bottleneck.headline}`);
+  assert.ok((expEn.bottleneck.headline.match(/:/g) || []).length <= 1, `EN explain headline must not have double colons: ${expEn.bottleneck.headline}`);
+
+  // (e) formatHourScrubDetail gracefully handles kpFc=null without "Kp null" or double spaces, and uses SI "m/s"
+  const nullKpDetZh = copyFmt.formatHourScrubDetail({
+    h: { time: '02:00', isDay: false, clear: 72, score: 30, darkScore: 95, kpFc: null, temp: -6, windMs: 13 },
+    idx: 2, tStr: '02:00', lastScore: { neededKp: 1, magLat: 66.8 }, tierWord: '普通', en: false
+  });
+  const nullKpDetEn = copyFmt.formatHourScrubDetail({
+    h: { time: '02:00', isDay: false, clear: 72, score: 30, darkScore: 95, kpFc: null, temp: -6, windMs: 13 },
+    idx: 2, tStr: '02:00', lastScore: { neededKp: 1, magLat: 66.8 }, tierWord: 'Fair', en: true
+  });
+  assert.ok(nullKpDetZh.plainText.includes('Kp --') && !nullKpDetZh.plainText.includes('  '), `Null-Kp ZH scrub must say Kp -- cleanly: "${nullKpDetZh.plainText}"`);
+  assert.ok(nullKpDetZh.plainText.includes('13 m/s'), `ZH scrub wind must use SI space: "${nullKpDetZh.plainText}"`);
+  assert.ok(nullKpDetEn.plainText.includes('Kp --') && nullKpDetEn.plainText.includes('13 m/s'), `EN scrub must say Kp -- and 13 m/s: "${nullKpDetEn.plainText}"`);
+
+  // (f) buildStandbyHudViewModel emits atomic statusParts for clean zero-orphan-middot wrapping
+  const sbVm = copyFmt.buildStandbyHudViewModel({
+    sc: { total: 55, skyScore: 80, darkScore: 98, isTooBright: false },
+    bal: { cleanLatestBz: -5.4, etaMin: 40 }, bz: -5.4, speed: 490, kp: 3.4,
+    sensitivity: 'standard', activeAlert: null, wakeLockFailed: false, en: false
+  });
+  assert.ok(Array.isArray(sbVm.statusParts) && sbVm.statusParts.length === 3, `Standby statusParts must expose 3 atomic segments: ${JSON.stringify(sbVm.statusParts)}`);
+});
+
 
 
 

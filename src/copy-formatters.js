@@ -6,7 +6,7 @@
  * number-to-copy invariant across thousands of weather/latitude/lunar states.
  */
 
-import { escapeHtml, computeViewingGeometry, computeGeomagneticLat, requiredKpForMagLat } from './aurora-engine.js';
+import { escapeHtml, padLatinInZh, computeViewingGeometry, computeGeomagneticLat, requiredKpForMagLat } from './aurora-engine.js';
 import { TERMS, term } from './glossary.js';
 
 function fmtNextHr(h) {
@@ -160,7 +160,7 @@ export function formatHourScrubDetail({
 
   const kpVal = Number.isFinite(h?.kpFc) ? h.kpFc : null;
   const baseKpBadge = kpVal === null
-    ? `Kp ${escapeHtml(h?.kpFc)}`
+    ? 'Kp --'
     : (isTrend
         ? (en ? `~Kp ${kpVal.toFixed(1)}` : `約 Kp ${kpVal.toFixed(1)}`)
         : `Kp ${kpVal.toFixed(1)}`);
@@ -210,7 +210,7 @@ export function formatHourScrubDetail({
   const tempPart = hasTemp
     ? ((tInt - wcInt >= 3) ? (en ? `Feels ${fmtTempFn(wcInt)}` : `體感 ${fmtTempFn(wcInt)}`) : fmtTempFn(tInt))
     : '';
-  const windPart = windMs >= 10 ? (en ? `Wind ${windMs}m/s` : `風速 ${windMs}m/s`) : '';
+  const windPart = windMs >= 10 ? (en ? `Wind ${windMs} m/s` : `風速 ${windMs} m/s`) : '';
   const metaParts = [clearPart, darkPart, moonPart, tempPart, windPart, kpBadge].filter(Boolean);
   const rightMeta = metaParts.map(p => `<span class="meta-item nowrap">${p}</span>`).join('');
   const effCol = (noaaBlind && !isGated) ? 'var(--amber)' : scCol;
@@ -241,7 +241,7 @@ export function formatOutlookRowStats({ n, idx = 0, en = false } = {}) {
   const kpSplit = Boolean((hasPeakWindow || idx === 0) && peakKp !== null && (maxKp - peakKp) >= 0.8);
   let kpTxt;
   if (n?.kpAvailable === false) {
-    kpTxt = en ? 'Kp --' : 'Kp 更新中';
+    kpTxt = en ? 'Kp pending' : 'Kp 待發布';
   } else if (idx > 0) {
     kpTxt = kpSplit
       ? (en ? `~Kp ${Math.round(peakKp)} (max ${Math.round(maxKp)})` : `約 Kp ${Math.round(peakKp)}（高至 ${Math.round(maxKp)}）`)
@@ -342,7 +342,7 @@ export function formatStormAlertDetail({
         : (en ? 'NOAA Solar Storm Shock Arrived' : 'NOAA 太陽風暴衝擊已抵達');
       body = en
         ? `A CME shock can trigger sudden bursts within 30–60 min. ${localNote}`
-        : `太陽風暴衝擊可能在 30–60 分內引發爆發。${localNote}`;
+        : `太陽風暴衝擊可能在 30–60 分鐘內引發爆發。${localNote}`;
     } else {
       const gEn = gNamesEn[lvl] || 'Geomagnetic';
       const gZh = gNamesZh[lvl] || '';
@@ -493,7 +493,7 @@ export function buildHeroViewModel({
       camTone: skyClearNow ? 'good' : 'muted',
       heroCue: skyClearNow
         ? (en ? `Sky is ${skyScore}% clear · step outside or check live sky cams` : `目前晴空 ${skyScore}%，請直接抬頭觀察或看實拍鏡頭`)
-        : (en ? 'Space weather unavailable · check clear-sky radar & retry shortly' : '暫無法取得地磁數據，可先查看雲量並稍後重試'),
+        : (en ? 'Space weather unavailable · check clear-sky radar & retry shortly' : '暫無法取得地磁資料，可先查看雲量並稍後重試'),
       heroSub: ''
     };
   }
@@ -765,28 +765,28 @@ export function formatLightPollutionNote({
   if (urbanGlare.stormPierces) {
     const text = en
       ? `Darkness excludes city glare (near ${city}). Strong storms still pierce urban skyglow; step away from direct streetlights.`
-      : `「夜空暗度」未扣市區光害（接近 ${city} 光害區）；強磁暴仍可穿透，避開直射路燈即可。`;
+      : `「夜空暗度」未扣市區光害（${padLatinInZh('接近', city, '光害區')}）；強磁暴仍可穿透，避開直射路燈即可。`;
     return { text, isUrban: true };
   }
   if (urbanGlare.domeImpact === 'blocking-horizon') {
     const text = en
       ? `Darkness excludes city glare: ${city}’s city glow lies directly toward the ${dir} auroral horizon here, washing out weak arcs. Move ${dir} of ${city} to put the glow behind you.`
-      : `「夜空暗度」未扣除市區光害：此處朝${dir}極光方向正對 ${city} 市區光害，低空微弱極光易被淹沒；建議移至 ${city} ${dirShort}側把光害留在身後。`;
+      : `「夜空暗度」未扣除市區光害：此處朝${dir}極光方向${padLatinInZh('正對', city, '市區光害')}，低空微弱極光易被淹沒；建議${padLatinInZh('移至', city, `${dirShort}側`)}把光害留在身後。`;
     return { text, isUrban: true };
   }
   if (urbanGlare.domeImpact === 'behind') {
     const text = en
       ? `Darkness excludes local glare: ${city}’s glow sits behind you here, giving a clearer ${dir} horizon; stay away from nearby streetlamps.`
-      : `「夜空暗度」未扣除當地光害：此處位在 ${city} ${dirShort}側、市區光害在身後，朝${dir}視野較佳，就近避開路燈即可。`;
+      : `「夜空暗度」未扣除當地光害：此處${padLatinInZh('位在', city, `${dirShort}側`)}、市區光害在身後，朝${dir}視野較佳，就近避開路燈即可。`;
     return { text, isUrban: false };
   }
   const text = isManual
     ? (en
         ? `Darkness excludes city glare: coordinates are near ${city} center. Weak-to-moderate aurora fades in city light; head toward the ${dir} edge away from city glow.`
-        : `「夜空暗度」僅計太陽與月光，未扣除市區光害；目前座標接近 ${city} 市中心，弱至中度極光易被光害吃掉，建議往${dirShort}側郊區避開市區光害。`)
+        : `「夜空暗度」僅計太陽與月光，未扣除市區光害；目前座標${padLatinInZh('接近', city, '市中心')}，弱至中度極光易被光害吃掉，建議往${dirShort}側郊區避開市區光害。`)
     : (en
         ? `Darkness excludes city glare: you appear near ${city}’s urban glow, so naked-eye visibility will be lower than the regional score. Move ${dir} away from streetlights.`
-        : `「夜空暗度」僅計太陽與月光，未扣除市區光害；目前接近 ${city} 光害區，實際肉眼可見度會低於上方指數，建議往${dirShort}側避開路燈。`);
+        : `「夜空暗度」僅計太陽與月光，未扣除市區光害；目前${padLatinInZh('接近', city, '光害區')}，實際肉眼可見度會低於上方指數，建議往${dirShort}側避開路燈。`);
   return { text, isUrban: urbanGlare.level === 'strong' };
 }
 
@@ -893,7 +893,7 @@ export function buildStandbyHudViewModel({
           : (en ? 'GOES magnetic field quiet' : 'GOES 衛星磁場平靜'));
   }
 
-  // Status banner text
+  // Status banner text + atomic parts (prevents orphan leading "·" when wrapping on 390px screens)
   const threshMap = {
     sensitive: en ? 'index ≥20 or surge' : '指數 ≥20 或爆發',
     standard:  en ? 'index ≥40 or surge' : '指數 ≥40 或爆發',
@@ -902,15 +902,17 @@ export function buildStandbyHudViewModel({
   const wakeTag = wakeLockFailed
     ? (en ? 'Keep screen awake' : '請保持螢幕常亮')
     : (en ? 'Screen awake' : '螢幕常亮中');
-  const statusLine = activeAlert
-    ? `${activeAlert.time} · ${activeAlert.msg}`
+  const statusParts = activeAlert
+    ? [activeAlert.time, activeAlert.msg].filter(Boolean)
     : (en
-        ? `Standby active · chimes at ${threshMap[sens]} · ${wakeTag}`
-        : `待機監測中 · 達${threshMap[sens]}響鈴 · ${wakeTag}`);
+        ? ['Standby active', `chimes at ${threshMap[sens]}`, wakeTag]
+        : ['待機監測中', `達${threshMap[sens]}響鈴`, wakeTag]);
+  const statusLine = statusParts.join(' · ');
 
   return {
     triggered: Boolean(activeAlert),
     statusLine,
+    statusParts,
     tiles: {
       index: { val: idxVal, sub: idxSub, tone: idxTone },
       sky:   { val: skyVal, sub: skySub, tone: skyTone },

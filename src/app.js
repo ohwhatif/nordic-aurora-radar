@@ -26,11 +26,12 @@ import {
 } from './copy-formatters.js';
 import { SKY_CAMS, renderSkyCamCaption, renderTrustStatGrid, applyStaticI18n as applyStaticI18nDom } from './i18n.js';
 import {
-  fetchEnlilBackground, fetchNoaaBundle, fetchWeatherBundle,
+  fetchEnlilBackground, fetchNoaaBundle, fetchWeatherBundle, fetchMetNorwayPoint,
   computeLiveSnapshot, mergePartialOutageNoaa, reverseGeocodeBilingual, reverseGeocodeSingle, geocodeCityCandidates
 } from './data-client.js';
 
 const {
+  ENGINE_VERSION, padLatinInZh, parseMetNorwayHourly12,
   detectDefaultLang, getLang, setLang, isEn, escapeHtml, tSky, tDirLabel, tGrade,
   isInNordicMetBox, getZoneParts, matchKnownCity, hasCjkChars, resolveCityDisplayName,
   parseUrlLocation, buildShareUrl, computeSolarElevation, computeDistanceKm, computeEffectiveCloud,
@@ -498,7 +499,11 @@ function renderStandbyHud(shiftPixel = false) {
 
   const statusBar = $('sbStatusBar');
   statusBar?.classList.toggle('triggered', vm.triggered);
-  setText('sbStatusTxt', vm.statusLine);
+  const statusParts = Array.isArray(vm.statusParts) && vm.statusParts.length ? vm.statusParts : [vm.statusLine];
+  setHtml('sbStatusTxt', statusParts.map(seg => {
+    const cls = seg.length <= 18 ? 'sb-status-seg nowrap' : 'sb-status-seg';
+    return `<span class="${cls}">${escapeHtml(seg)}</span>`;
+  }).join(''));
   const ackBtn = $('sbAckBtn');
   if (ackBtn) ackBtn.style.display = vm.triggered ? '' : 'none';
 
@@ -905,7 +910,7 @@ function syncSkyCamGlareUI(isDaylight) {
   btn.style.display = 'inline-flex';
   btn.textContent = state.camFullBright
     ? (en ? 'Dim glare' : '恢復降亮')
-    : (en ? 'Daylight dimmed · tap for full' : '日間過曝 · 點此看原亮度');
+    : (en ? 'Dimmed in daylight · tap for full' : '日間已調暗 · 點此看原亮度');
 }
 
 function updateSkyCamDayNotice(key) {
@@ -1038,8 +1043,8 @@ function selectSkyCam(key, btn, isUser = false) {
       const alreadyLoaded = !retryFailed && img.complete && img.naturalWidth > 0 && img.currentSrc === nextSrc;
       const label = getSkyCamLabel(key, btn);
       const loadingTxt = cam.isMag
-        ? (en ? `Loading ${label}…` : `讀取 ${label} 中…`)
-        : (en ? `Loading ${label} live cam…` : `讀取 ${label} 實拍中…`);
+        ? (en ? `Loading ${label}…` : padLatinInZh('讀取', label, '中…'))
+        : (en ? `Loading ${label} live cam…` : padLatinInZh('讀取', label, '實拍中…'));
       wrap?.classList.remove('is-unavailable');
       const prevOff = $('skyCamOfflineBox');
       if (prevOff) prevOff.style.display = 'none';
@@ -1115,7 +1120,7 @@ function selectSkyCam(key, btn, isUser = false) {
             : '';
           setHtml('skyCamLoaderTxt', (curEn
             ? `${escapeHtml(label)} is responding slowly, still loading…`
-            : `${escapeHtml(label)} 回應較慢，仍在讀取中…`) + linkHtml);
+            : padLatinInZh('', escapeHtml(label), '回應較慢，仍在讀取中…')) + linkHtml);
         }, 10000);
       }
     } else {
@@ -1185,7 +1190,7 @@ function syncWindyFrame() {
       offBox.style.display = 'flex';
       offBox.textContent = en
         ? 'Offline: Windy cloud forecast map requires signal. Your cached 24h forecast remains available on Overview.'
-        : '目前無網路訊號 — 動態雲量預報需連線載入，可先回到「總覽」查看快取預報。';
+        : '目前無網路訊號，動態雲量預報需連線載入，可先回到「總覽」查看快取預報。';
     }
   } else {
     wfWrap?.classList.remove('is-offline');
@@ -2106,7 +2111,7 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
   const escDirShort = compassOpts?.originGlare?.escapeDirShort || (en ? 'north' : '北');
   const refHeader = hereIsClear
     ? (sum?.glareEscapeKey && escCity
-        ? `<div class="dir-ref-hd">${escapeHtml(en ? `Nearby reference · clear here; check ${escDirShort}-side spots to avoid ${escCity} glow` : `周邊參考 · 原地已晴空，想避開${escCity}市區光害可看${escDirShort}側地點`)}</div>`
+        ? `<div class="dir-ref-hd">${escapeHtml(en ? `Nearby reference · clear here; check ${escDirShort}-side spots to avoid ${escCity} glow` : `周邊參考 · 原地已晴空，${padLatinInZh('想避開', escCity, '市區光害')}可看${escDirShort}側地點`)}</div>`
         : `<div class="dir-ref-hd">${en ? 'Nearby skies for reference · no need to drive' : '周邊晴空參考 · 目前無需遠行'}</div>`)
     : (allCloudyNearby
         ? `<div class="dir-ref-hd">${en ? 'Nearby skies are also cloudy · no need to drive' : '周邊同樣多雲 · 目前不建議遠行'}</div>`
@@ -2131,9 +2136,9 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
     const precipMm = Number(d.maxPrecip3h) || 0;
     const hazards = [];
     if (!d.isOcean && !unavail && windMs >= 12) {
-      hazards.push(en ? `⚠ Gale ${Math.round(windMs)}m/s` : `⚠ 強風 ${Math.round(windMs)}m/s`);
+      hazards.push(en ? `⚠ Gale ${Math.round(windMs)} m/s` : `⚠ 強風 ${Math.round(windMs)} m/s`);
     } else if (!d.isOcean && !unavail && windMs >= 9 && (d.temp ?? 5) <= 1.5) {
-      hazards.push(en ? `⚠ Drifting snow ${Math.round(windMs)}m/s` : `⚠ 吹雪強風 ${Math.round(windMs)}m/s`);
+      hazards.push(en ? `⚠ Drifting snow ${Math.round(windMs)} m/s` : `⚠ 吹雪強風 ${Math.round(windMs)} m/s`);
     }
     if (!d.isOcean && !unavail && precipMm >= 0.2 && d.temp <= 1.5) {
       hazards.push(en ? 'Snow/Ice risk' : '降雪／結冰風險');
@@ -2145,11 +2150,9 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
       hazards.push(en ? 'Local fog / ice mist' : '局部凍霧／低霧');
     }
     const returnWarnHtml = (!d.isOcean && !unavail && !hazard && d.returnHazard)
-      ? `<div class="dir-note">${escapeHtml(en ? `⚠ Return trip in 2–3h may turn windy/snowy (${Math.round(d.returnMaxWind || 0)}m/s) · check road closures` : `⚠ 去程尚可，但 2–3 小時後回程恐轉強風雪（${Math.round(d.returnMaxWind || 0)}m/s），請先查封路`)}</div>`
+      ? `<div class="dir-note">${escapeHtml(en ? `⚠ Return trip in 2–3h may turn windy/snowy (${Math.round(d.returnMaxWind || 0)} m/s) · check road closures` : `⚠ 去程尚可，但 2–3 小時後回程恐轉強風雪（${Math.round(d.returnMaxWind || 0)} m/s），請先查封路`)}</div>`
       : '';
-    const rainTag = (!d.isOcean && !unavail && precipMm >= 0.2 && d.temp > 1.5)
-      ? (en ? ' · Rain' : ' · 降雨')
-      : '';
+    const hasRain = (!d.isOcean && !unavail && precipMm >= 0.2 && d.temp > 1.5);
     const hazardHtml = (hazards.length ? `<div class="dir-hazards">${escapeHtml(hazards.join(' · '))}</div>` : '') + returnWarnHtml;
     const baseNote = en ? (d.roadNoteEn || '') : (d.roadNote || '');
     const noteText = baseNote || (isGeneric && isBest && !hereIsClear
@@ -2165,7 +2168,7 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
     const horHtml = (hor && hor.matched && hor.blocksLow)
       ? `<div class="dir-note">${escapeHtml(en ? `⛰ Distant ridges block ≥${hor.minDeg}° toward aurora (excl. local trees/buildings)` : `⛰ 極光方位遠山至少遮蔽約 ${hor.minDeg}°（不含近處樹林與建物）`)}</div>`
       : '';
-    const isPositiveNote = /雨影|晴空|暗空|主幹道|視野開闊|開闊區|rain shadow|dark sky|main highway|paved|open northern|open southern|open sky/i.test(noteText);
+    const isPositiveNote = /雨影|晴空|暗空|主幹道|視野開闊|開闊區|rain[- ]shadow|dark sky|main highway|paved|open northern|open southern|open sky/i.test(noteText);
     const noteHtml = noteText ? `<div class="${isPositiveNote ? 'dir-tip' : 'dir-note'}">${escapeHtml(noteText)}</div>` : '';
     const areaHref = `https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lon}`;
     const driveHref = `https://www.google.com/maps/dir/?api=1&origin=${pos.lat},${pos.lon}&destination=${d.lat},${d.lon}&travelmode=driving`;
@@ -2195,9 +2198,15 @@ function renderCompassPanel(dirResults, pos, en, compassOpts = null) {
     const winLbl = isEtaShifted
       ? (en ? '3h clear on arrival' : '抵達後 3h 晴空')
       : (en ? '3h clear' : '3h 晴空');
-    const statLine = unavail
-      ? (en ? 'Forecast temporarily unavailable' : '此方向氣象暫時無法取得')
-      : `${winLbl} <strong class="${col}">${clear3h}%${trendArrow}</strong> · ${en ? 'now' : '目前'} ${clearNow}% · ${fmtTemp(d.temp)}${rainTag}`;
+    const statParts = unavail
+      ? [`<span class="dir-stat-seg">${en ? 'Forecast temporarily unavailable' : '此方向氣象暫時無法取得'}</span>`]
+      : [
+          `<span class="dir-stat-seg">${winLbl} <strong class="${col}">${clear3h}%${trendArrow}</strong></span>`,
+          `<span class="dir-stat-seg">${en ? 'now' : '目前'} ${clearNow}%</span>`,
+          `<span class="dir-stat-seg">${fmtTemp(d.temp)}</span>`,
+          ...(hasRain ? [`<span class="dir-stat-seg">${en ? 'Rain' : '降雨'}</span>`] : [])
+        ];
+    const statLine = statParts.join('');
     const badgeHtml = isBest
       ? ` <span class="dir-best-tag">${en ? 'Best' : '最佳'}</span>`
       : (isGlareEscape ? ` <span class="dir-best-tag">${en ? 'Avoids glare' : '避光害參考'}</span>` : '');
@@ -2216,6 +2225,7 @@ const SVG_ICO_ARR_R = `<svg viewBox="0 0 16 16" width="16" height="16" fill="non
 
 function renderFromState(st) {
   if (!st) return;
+  state.renderState = st;
   const en = isEn();
   const {
     pos: stPos, magSeries, chartSeries, speed, bz, kp, ovation, hpiGw, goesSub, fmiMag, substormPhase,
@@ -2325,8 +2335,8 @@ function renderFromState(st) {
   }
   if (fmiMag && Number.isFinite(fmiMag.bayDropNt)) {
     const magMetric = fmiMag.unsigned
-      ? `${Math.round(fmiMag.bayDropNt)}nT`
-      : (fmiMag.bayDropNt >= 15 ? `-${fmiMag.bayDropNt}nT` : `${fmiMag.amp60Nt}nT/h`);
+      ? `${Math.round(fmiMag.bayDropNt)} nT`
+      : (fmiMag.bayDropNt >= 15 ? `-${fmiMag.bayDropNt} nT` : `${fmiMag.amp60Nt} nT/h`);
     rawParts.push(`${fmiMag.source || 'FMI'} ${fmiMag.code} ${magMetric} (${fmiMag.ageMin}m)`);
   }
   if (metarObs && metarFusion?.applied) {
@@ -2335,12 +2345,12 @@ function renderFromState(st) {
     } else if (metarObs.source === 'FMI') {
       rawParts.push(`FMI ${metarObs.clearPct}% clr (${metarObs.ageMin}m)`);
     } else {
-      const ceilStr = metarObs.ceilingM ? ` ${metarObs.ceilingM}m` : '';
+      const ceilStr = metarObs.ceilingM ? ` ${metarObs.ceilingM} m` : '';
       rawParts.push(`METAR ${metarObs.icao} ${metarObs.skyCode}${ceilStr} (${metarObs.ageMin}m)`);
     }
   }
   if (nowcastObs?.source === 'radar-5m') {
-    rawParts.push(nowcastObs.radarActive ? `Radar 5m (${nowcastObs.precipRate}mm/h)` : 'Radar 5m');
+    rawParts.push(nowcastObs.radarActive ? `Radar 5m (${nowcastObs.precipRate} mm/h)` : 'Radar 5m');
   } else if (nowcastObs?.source === 'gps-15m') {
     rawParts.push('GPS 15m');
   }
@@ -2360,8 +2370,8 @@ function renderFromState(st) {
     const stAgeZh = stAgeMin <= 1 ? '剛剛' : `${stAgeMin} 分鐘前`;
     const stAgeEn = stAgeMin <= 1 ? 'just now' : `${stAgeMin} min ago`;
     metarNote = en
-      ? `Local weather station (${stLabel}, ${stDistInt} km) observed ${metarObs.clearPct}% clear ${stAgeEn}${metarObs.ceilingM ? ` · cloud base ${metarObs.ceilingM} m` : ''}; short-term clouds adjusted.`
-      : `當地氣象站（${stLabel}，距 ${stDistInt} km）${stAgeZh}實測晴空率 ${metarObs.clearPct}%${metarObs.ceilingM ? ` · 雲底 ${metarObs.ceilingM} m` : ''}，已用於修正短時雲量預報。`;
+      ? `Local weather station (${stLabel}, ${stDistInt} km) observed ${metarObs.clearPct}% clear ${stAgeEn}${metarObs.ceilingM ? ` (cloud base ${metarObs.ceilingM} m)` : ''}; short-term clouds adjusted.`
+      : `當地氣象站（${stLabel}，距 ${stDistInt} km）${stAgeZh}實測晴空率 ${metarObs.clearPct}%${metarObs.ceilingM ? `（雲底 ${metarObs.ceilingM} m）` : ''}，已用於修正短時雲量預報。`;
   }
   renderTrustSheetLive(expNow, effSc, rawParts.join(' · '), metarNote, st);
 
@@ -2561,7 +2571,7 @@ function renderFromState(st) {
       const drv = bestDir.isGeneric ? '' : fmtWinterDrive(kmVal, en);
       const mainT = en
         ? `Clear skies ${escapeHtml(tDirLabel(bestDir.label))} (${clear3h}% clear)`
-        : `${escapeHtml(tDirLabel(bestDir.label))} 找晴空（晴空 ${clear3h}%）`;
+        : `${padLatinInZh('', escapeHtml(tDirLabel(bestDir.label)), '找晴空')}（晴空 ${clear3h}%）`;
       const subT = bestDir.isGeneric
         ? (en ? `~${kmVal} km straight-line · verify road` : `直線 ~${kmVal} km · 出發前請確認路況`)
         : (en
@@ -3265,17 +3275,24 @@ async function shareForecastCard() {
         !== getZoneParts(new Date(refMs - 12 * 3600000), tz).dateStr;
     }
     const localTimeStr = $('clk')?.textContent?.trim() || '';
+    const readPillarSub = (id) => {
+      const el = $(id);
+      if (!el) return '';
+      const items = el.querySelectorAll('.meta-item');
+      if (items.length > 1) return [...items].map(n => n.textContent.trim()).filter(Boolean).join(' · ');
+      return (el.textContent || '').trim();
+    };
     const payload = buildShareCardPayload({
       pos: state.pos,
       posName: getPosDisplayName(),
       sc,
       skyVal: $('fSkyVal')?.textContent || '--',
-      skySub: $('fSkySub')?.textContent || '',
+      skySub: readPillarSub('fSkySub'),
       aurVal: $('fAurVal')?.textContent || '--',
-      aurSub: $('fAurSub')?.textContent || '',
+      aurSub: readPillarSub('fAurSub'),
       darkVal: $('fDarkVal')?.textContent || '--',
-      darkSub: $('fDarkSub')?.textContent || '',
-      heroCue: $('vTitle')?.textContent || '',
+      darkSub: readPillarSub('fDarkSub'),
+      heroCue: $('vTitle')?.textContent?.trim() || $('vHeadline')?.textContent?.trim() || '',
       bestAurora: best,
       bestIsNextNight,
       nights3: state.localizedNights3 || state.renderState?.nights3 || [],
@@ -3396,7 +3413,8 @@ async function compareTripCities() {
   trackEvent('trip-compare', 'Trip Compare Tonight');
   state.isComparingTrip = true;
   renderTripWatchlist();
-  const nowSec = Math.floor(Date.now() / 1000);
+  const nowDate = new Date();
+  const nowSec = Math.floor(nowDate.getTime() / 1000);
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 7500) : null;
   try {
@@ -3405,6 +3423,7 @@ async function compareTripCities() {
     const lons = state.watchlist.map(c => c.lon.toFixed(4)).join(',');
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,temperature_2m&forecast_days=2&timeformat=unixtime&timezone=auto`;
     const res = await fetch(url, { signal: ctrl?.signal });
+    let populated = 0;
     if (res.ok) {
       const raw = await res.json();
       const list = Array.isArray(raw) ? raw : [raw];
@@ -3432,11 +3451,41 @@ async function compareTripCities() {
           const temp = Number.isFinite(h.temperature_2m?.[i]) ? Math.round(h.temperature_2m[i]) : null;
           if (fallbackClear === null) { fallbackClear = clear; fallbackTemp = temp; }
           const sunAlt = computeSolarElevation(new Date(ts * 1000), c.lat, c.lon);
-          if (sunAlt <= -6 && clear > bestClear) {
+          if (sunAlt < -4 && clear > bestClear) {
             bestClear = clear;
             bestTemp = temp;
             const zp = getZoneParts(new Date(ts * 1000), tz);
             bestTime = `${zp.hourStr}:00`;
+          }
+        }
+        const finalClear = bestClear >= 0 ? bestClear : (fallbackClear ?? 0);
+        const finalTemp = bestClear >= 0 ? bestTemp : fallbackTemp;
+        state.tripCompareMap[tripKey(c)] = { clearPct: finalClear, bestTime, temp: finalTemp, ts: Date.now() };
+        populated++;
+      });
+    }
+    if (populated === 0) {
+      // Resilient fallback: global MET Norway Locationforecast 2.0 when Open-Meteo is rate-limited (HTTP 429)
+      const metList = await Promise.all(state.watchlist.map(c => fetchMetNorwayPoint(c.lat, c.lon, ctrl?.signal).catch(() => null)));
+      state.watchlist.forEach((c, idx) => {
+        const met = metList[idx];
+        if (!met) return;
+        const tz = c.tz || matchKnownCity(c.lat, c.lon, 1.5)?.tz || 'UTC';
+        const hrs = parseMetNorwayHourly12(met, c.lat, c.lon, tz, nowDate, 18);
+        if (!hrs.length) return;
+        let bestClear = -1;
+        let bestTime = '';
+        let bestTemp = null;
+        let fallbackClear = null;
+        let fallbackTemp = null;
+        for (const hr of hrs) {
+          const clear = Math.max(0, Math.min(100, Math.round(100 - hr.block)));
+          const temp = Number.isFinite(hr.temp) ? Math.round(hr.temp) : null;
+          if (fallbackClear === null) { fallbackClear = clear; fallbackTemp = temp; }
+          if (hr.sunAlt < -4 && clear > bestClear) {
+            bestClear = clear;
+            bestTemp = temp;
+            bestTime = hr.time || '';
           }
         }
         const finalClear = bestClear >= 0 ? bestClear : (fallbackClear ?? 0);
@@ -3534,8 +3583,8 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
     const diagBase = exp.bottleneck.headline || '';
     const skyDeltaNote = (!isLocalCloudy && skyEffPct !== sc.skyScore && sc.skyScore > 0 && !diagBase.includes('晴空係數') && !diagBase.includes('sky factor'))
       ? (en
-          ? ` (Sky factor ${skyEffPct}% reflects thin-cloud transmittance.)`
-          : `（晴空係數 ${skyEffPct}% 已計入薄雲透光）`)
+          ? ` Sky factor ${skyEffPct}% reflects thin-cloud transmittance.`
+          : `晴空係數 ${skyEffPct}% 已計入薄雲透光。`)
       : '';
     setText('tsDiagTxt', `${localNote}${diagBase}${skyDeltaNote}`);
   }
@@ -3669,10 +3718,12 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
           if (isHigh) return pct >= 70 ? 'var(--amber)' : 'var(--text)';
           return pct >= 55 ? 'var(--red)' : (pct >= 25 ? 'var(--amber)' : 'var(--green)');
         };
-        const fogTag = fog >= 20 ? (en ? ` · Fog ${fog}%` : ` · 地面霧 ${fog}%`) : '';
+        const fogNote = fog >= 20
+          ? (en ? ` Ground fog (~${fog}%) may limit visibility.` : `目前有地面霧約 ${fog}%，視野可能受限。`)
+          : '';
         const noteTxt = (lo !== null && lo < 25 && hi !== null && hi >= 45)
-          ? (en ? `Mostly thin high cirrus; bright aurora can still shine through.${fogTag}` : `以薄高雲為主，極光強時仍可穿透拍攝。${fogTag}`)
-          : (en ? `Low clouds block aurora most; thin high clouds remain semi-transparent.${fogTag}` : `低層厚雲最遮擋極光；薄高雲仍可穿透拍攝。${fogTag}`);
+          ? (en ? `Mostly thin high cirrus; bright aurora can still shine through.${fogNote}` : `以薄高雲為主，極光強時仍可穿透拍攝。${fogNote}`)
+          : (en ? `Low clouds block aurora most; thin high clouds remain semi-transparent.${fogNote}` : `低層厚雲最遮擋極光；薄高雲仍可穿透拍攝。${fogNote}`);
         blocks.push(
           `<div class="ts-pro-layers">` +
             `<div class="ts-pro-cell"><span>${en ? 'Low (thick)' : '低層厚雲'}</span><strong style="color:${layerCol(lo, false)}">${lo !== null ? `${lo}%` : '--'}</strong></div>` +
@@ -3695,7 +3746,7 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
         const srcTag = fmiMag.source === 'AWUK' ? 'AuroraWatch UK' : (fmiMag.source || 'FMI');
         const magNote = isUnsigned
           ? (en ? 'Hourly disturbance rising above the amber guide (50 nT) signals elevated UK auroral activity.' : '曲線向上突破琥珀線（50 nT）代表英國上空地磁擾動升溫，高緯區有機會觀測。')
-          : (en ? 'Sharp negative dip below the amber guide signals an overhead auroral substorm.' : '曲線向下跌破琥珀線代表頭頂極光電射流增強（亞暴爆發）。');
+          : (en ? 'Sharp negative dip below the amber guide signals an overhead auroral substorm.' : '曲線向下跌破琥珀線代表上空副磁暴增強，極光常在短時間內變亮。');
         blocks.push(
           `<div class="ts-pro-mag-hd"><span>${en ? `${srcTag} Magnetometer · ${stName}${distTxt ? ` (${distTxt})` : ''}` : `當地地磁實測（${srcTag}）· ${stName}${distTxt ? `（${distTxt}）` : ''}`}</span><strong>${escapeHtml(dropVal)}</strong></div>` +
           `<svg class="ts-pro-mag-svg" viewBox="0 0 380 96" role="img" aria-label="${en ? `${srcTag} ground magnetometer chart` : `${srcTag} 地面磁力儀波形圖`}">${magSvg}</svg>` +
@@ -3714,10 +3765,10 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
   setText('tsNoaaSyncNote', noaaStampHM
     ? (en
         ? `Live 3h NOAA feed (updated ${noaaStampHM} local); verify G1–G5 watches in "NOAA Storm Alerts" and tonight's oval in "NOAA Aurora Map".`
-        : `直連 NOAA 每 3 小時滾動更新（最新 ${noaaStampHM} 當地時間）— 核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。`)
+        : `直連 NOAA 每 3 小時滾動更新（最新 ${noaaStampHM} 當地時間）；核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。`)
     : (en
         ? 'Live 3h NOAA feed; verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".'
-        : '直連 NOAA 每 3 小時滾動更新 — 核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。'));
+        : '直連 NOAA 每 3 小時滾動更新；核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。'));
   const fbLink = $('tsFeedbackLink');
   const emailLink = $('tsEmailLink');
   if (fbLink || emailLink) {
@@ -3727,12 +3778,12 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
     const dstTag = Number.isFinite(stLive?.effectiveDst?.dstNow)
       ? ` | Dst ${Math.round(stLive.effectiveDst.dstNow)} nT`
       : (Number.isFinite(stLive?.bal?.nowDstStarL1) && stLive.bal.nowDstStarL1 <= -20 ? ` | Dst* ${Math.round(stLive.bal.nowDstStarL1)} nT` : '');
-    const snapStr = `v85 | Score ${sc?.total ?? '--'}/99 | Clear ${sc?.skyScore ?? '--'}% | Kp ${Number.isFinite(stLive?.kp) ? stLive.kp.toFixed(1) : '--'} | Bz ${Number.isFinite(stLive?.bz) ? stLive.bz.toFixed(1) : '--'} nT${dstTag}`;
+    const snapStr = `${ENGINE_VERSION} | Score ${sc?.total ?? '--'}/99 | Clear ${sc?.skyScore ?? '--'}% | Kp ${Number.isFinite(stLive?.kp) ? stLive.kp.toFixed(1) : '--'} | Bz ${Number.isFinite(stLive?.bz) ? stLive.bz.toFixed(1) : '--'} nT${dstTag}`;
     if (fbLink) {
       fbLink.href = `https://github.com/ohwhatif/nordic-aurora-radar/issues/new?template=field-sky-report.yml&location=${encodeURIComponent(locStr)}&telemetry=${encodeURIComponent(snapStr)}`;
     }
     if (emailLink) {
-      const subj = en ? `[Aurora Radar] Field report: ${cityLabel}` : `[極光雷達] 現場回報／建議 — ${cityLabel}`;
+      const subj = en ? `[Aurora Radar] Field report: ${cityLabel}` : `[極光雷達] 現場回報／建議：${cityLabel}`;
       const body = en
         ? `Location: ${locStr}\nSnapshot: ${snapStr}\n\nWhat did you actually see in the sky or notice in the app?\n`
         : `地點：${locStr}\n當下讀數：${snapStr}\n\n現場實際天空狀況或使用建議：\n`;
@@ -3763,7 +3814,7 @@ function renderVerificationCard() {
   const lines = [];
   if (Number.isFinite(ca.layeredMaePct) && (ca.samples || 0) >= 3) {
     const modeLbl = ca.mode === 'prospective-lead'
-      ? (en ? `Prospective +3/+6/+12h (${ca.samples} samples)` : `前瞻 +3/+6/+12h（${ca.samples} 筆）`)
+      ? (en ? `Prospective +1/+3/+6/+12h (${ca.samples} samples)` : `前瞻 +1/+3/+6/+12h（${ca.samples} 筆）`)
       : (en ? `9-station raw NWP (${ca.samples} samples)` : `9 座氣象觀測站原始預報（${ca.samples} 筆）`);
     const basePart = Number.isFinite(ca.rawTotalMaePct)
       ? (en ? ` vs raw total ${ca.rawTotalMaePct}%` : `，對照總雲量 ${ca.rawTotalMaePct}%`)
@@ -4185,6 +4236,16 @@ function bindEvents() {
       if (state.selectedHourIdx < vis.length - 1) selectForecastHour(state.selectedHourIdx + 1);
     }
   });
+  $('bzChart')?.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (state.selectedBzIdx > 0) selectBzPoint(Math.max(0, state.selectedBzIdx - 5));
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      const len = state.bzChartState?.series?.length || 0;
+      if (len > 1 && state.selectedBzIdx < len - 1) selectBzPoint(Math.min(len - 1, state.selectedBzIdx + 5));
+    }
+  });
   document.querySelectorAll('#desktopRail .rail-nav-btn').forEach(btn => {
     btn.addEventListener('click', () => switchView(btn.dataset.view, btn));
   });
@@ -4496,7 +4557,7 @@ function registerServiceWorker() {
         if (!swUpdateToastShown && !state.standbyOpen && !state.alertEnabled) {
           swUpdateToastShown = true;
           toast(
-            isEn() ? 'Update ready; tap Refresh or reopen to apply' : '新版本已就緒，點擊重新整理或下次開啟即可更新',
+            isEn() ? 'Update ready; tap Sync now or reopen to apply' : '新版本已就緒，點擊「立即更新」或下次開啟即可套用',
             'info'
           );
         }

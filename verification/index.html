@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Independent Verification &amp; Live Daily Audit｜獨立科學驗證與每日實測 — Nordic Aurora Radar</title>
+  <title>Independent Verification &amp; Live Daily Audit｜獨立科學驗證與每日實測 · Nordic Aurora Radar</title>
   <meta name="description" content="Multi-winter 60,693-hour METAR cloud nowcast proof (False-Clear cut 7.5% to 3.2%), 10-year 95.8% Prime optical aurora hit rate, Copernicus GLO-30 mountain-ridge masks, NASA JPL DE441 ephemeris, and daily live automated audit." />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <meta name="referrer" content="no-referrer" />
@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ohwhatif.com/nordic-aurora-radar/verification/" />
-  <meta property="og:title" content="Independent Verification &amp; Live Daily Audit — Nordic Aurora Radar" />
+  <meta property="og:title" content="Independent Verification &amp; Live Daily Audit · Nordic Aurora Radar" />
   <meta property="og:description" content="60,693-hour METAR validation (False-Clear 7.5% → 3.2%), 95.8% optical Prime hit rate, JPL DE441 0.004° &amp; daily automated open scorecard." />
   <meta property="og:image" content="https://ohwhatif.com/nordic-aurora-radar/og-cover.png?v=2" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -118,16 +118,16 @@
       <div class="v-note">
         <strong>Why is raw NWP error ~25–33% here, while live METAR OI cuts error sharply?</strong><br/>
         (1) Raw Arctic NWP misses localized fjord clouds &amp; marine stratus; our live app fuses real-time METAR/SMHI/FMI sky sensors within 55 km, cutting <code>+1h</code> all-sky MAE from 21.7% → 13.1% and False-Clear from 21.6% → 7.6% on true initialized 24–48h runs. (2) Automated airport laser ceilometers (<code>NCD</code>/<code>CAVOK</code>) also cannot detect thin cirrus above ~12,500 ft, which inflates raw-NWP apparent error when high clouds are present.<br/>
-        <strong>為何原始數值預報誤差約 25–33%，但融合實測後大幅下降？</strong> 因為上表首格呈現未校正原始數值預報；線上 App 會結合 55 km 內氣象站實測與同模型 6 小時偏差修正（可見上方分時段 Matched OI 數據），將真實初始化預報的假晴空率砍掉 65%。
+        <strong>為何原始數值預報誤差約 25–33%，但融合實測後大幅下降？</strong> 因為上表首格呈現未校正原始數值預報；線上 App 會結合 55 km 內氣象站實測與同模型 6 小時偏差修正（可見上方分時段 Matched OI 資料），將真實初始化預報的假晴空率砍掉 65%。
       </div>
-      <p id="vDisclaimer" class="v-disc">Verifies raw NWP &amp; causal METAR-assimilated cloud forecasts (matched-cohort same-model bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 (unlocks AUC/PR-AUC at &gt;=10 independent episodes) — not a local naked-eye visibility guarantee. / 僅驗證數值預報與當地氣象觀測站同化雲量（含同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照當地氣象觀測站雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。</p>
+      <p id="vDisclaimer" class="v-disc">Verifies raw NWP &amp; causal METAR-assimilated cloud forecasts (matched-cohort same-model bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 (unlocks AUC/PR-AUC at &gt;=10 independent episodes); not a local naked-eye visibility guarantee. / 僅驗證數值預報與當地氣象觀測站同化雲量（含同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照當地氣象觀測站雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。</p>
     </section>
 
     <!-- 3. COPERNICUS GLO-30 SATELLITE MOUNTAIN-RIDGE HORIZON MASKS -->
     <section class="card">
       <h2>Satellite Mountain-Ridge Horizon Lower Bounds (Copernicus GLO-30)｜衛星地形山脊遮蔽實測</h2>
       <p class="v-sub" style="margin-bottom:6px;">
-        Precomputed from European Space Agency Copernicus GLO-30 DEM (0.8–40 km, Earth curvature + refraction R_eff = 7320 km, 5-point ±400 m conservative minimum) across 112 curated aurora hubs &amp; corridors. Strictly advisory — never distorts 0–99 scores and never interpolates beyond 1.5 km.
+        Precomputed from European Space Agency Copernicus GLO-30 DEM (0.8–40 km, Earth curvature + refraction R_eff = 7320 km, 5-point ±400 m conservative minimum) across 112 curated aurora hubs &amp; corridors. Strictly advisory; never distorts 0–99 scores and never interpolates beyond 1.5 km.
       </p>
       <table class="v-tbl">
         <thead><tr><th>Spot｜觀測點</th><th>Aurora Azimuth Ridge｜極光方位山脊下界</th><th>Field Reality｜現場意義</th></tr></thead>
@@ -136,7 +136,7 @@
           <tr><td><strong>Lofoten · Lødingen / Senja · Ersfjord</strong></td><td class="num"><strong>≥9°</strong></td><td>Fjord walls require moderate–high aurora / 峽灣陡壁需較高仰角</td></tr>
           <tr><td><strong>Banff · Lake Louise / Iceland · Skógar</strong></td><td class="num"><strong>≥7°</strong></td><td>Nearby peaks trim low-elevation arcs / 鄰近山脊略擋低空弧光</td></tr>
           <tr><td><strong>Narvik · Gratangen / Oslo · Maridalen</strong></td><td class="num"><strong>≥6°</strong></td><td>Valley ridge advisory on Tab 2 / Tab 2 走廊卡自動提醒</td></tr>
-          <tr><td><strong>Yellowknife / Rovaniemi / Abisko (Lake)</strong></td><td class="num"><strong>0°–1°</strong></td><td>Wide-open horizon — zero false warnings / 開闊視野零誤報</td></tr>
+          <tr><td><strong>Yellowknife / Rovaniemi / Abisko (Lake)</strong></td><td class="num"><strong>0°–1°</strong></td><td>Wide-open horizon; zero false warnings / 開闊視野零誤報</td></tr>
         </tbody>
       </table>
       <div class="v-acts">

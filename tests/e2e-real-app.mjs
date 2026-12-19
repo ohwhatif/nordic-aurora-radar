@@ -877,8 +877,8 @@ const SCENARIOS = [
       if (!r.tsValSky.endsWith('%') || !r.tsValAur.endsWith('/100') || !r.tsValDark.endsWith('%') || !r.tsValOut.endsWith('/99')) {
         errs.push(`Trust Sheet formula cells must carry explicit units (%, /100, %, /99), got sky="${r.tsValSky}" aur="${r.tsValAur}" dark="${r.tsValDark}" out="${r.tsValOut}"`);
       }
-      if (!r.tsDiagTxt.includes('/99')) {
-        errs.push(`Trust Sheet diagnostic prose must include /99 scale, got "${r.tsDiagTxt}"`);
+      if (!r.tsDiagTxt.includes('/100') || r.tsDiagTxt.includes('主要瓶頸') || r.tsDiagTxt.includes('）。（')) {
+        errs.push(`Trust Sheet diagnostic prose must be natural & show /100 aurora scale without jargon or ）。（, got "${r.tsDiagTxt}"`);
       }
       if (!r.fcConfBtn.includes('已參照當地實測')) errs.push(`Expected 已參照當地實測 badge, got "${r.fcConfBtn}"`);
       if (!r.fDarkSub.includes('滿月')) errs.push(`Expected 滿月 in Darkness sub-label, got "${r.fDarkSub}"`);
@@ -1060,7 +1060,7 @@ const SCENARIOS = [
       if (!r.energyBanner.includes('Kilpisjärvi') || !r.energyBanner.includes('nT')) {
         errs.push(`Expected Kilpisjärvi magnetometer substorm summary, got "${r.energyBanner}"`);
       }
-      if (!r.tsConfRow.includes('FMI KIL -165nT')) errs.push(`Expected FMI KIL -165nT in Trust Sheet telemetry, got "${r.tsConfRow}"`);
+      if (!r.tsConfRow.includes('FMI KIL -165 nT')) errs.push(`Expected FMI KIL -165 nT in Trust Sheet telemetry, got "${r.tsConfRow}"`);
       if (!r.tsConfRow.includes('FMI 87% clr')) errs.push(`Expected FMI 87% clr in Trust Sheet telemetry, got "${r.tsConfRow}"`);
       if (!r.tsConfRow.includes('BMA ')) errs.push(`Expected Adaptive BMA weight in Trust Sheet telemetry, got "${r.tsConfRow}"`);
       if (!r.tsProHtml.includes('ts-pro-layers') || !r.tsProHtml.includes('ts-pro-mag-svg')) {

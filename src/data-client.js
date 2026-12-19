@@ -28,7 +28,7 @@ import {
   selectOpenMeteoModels, selectNordicSecondaryModels, extractOpenMeteoModelHourly, parseEcmwfCloudEnsemble,
   blendHourlyForecasts, blendMultiModelHourly, blendNordicHourlyForecasts,
   scoreHourlyForecast12, findBestDarkWindow, summarize3NightOutlook,
-  normalizeChineseCityQuery, hasCjkChars, matchKnownCity, formatReverseGeo, traditionalRegionName
+  normalizeChineseCityQuery, hasCjkChars, matchKnownCity, formatReverseGeo, traditionalRegionName, toTraditionalPlace
 } from './aurora-engine.js';
 
 const MET_CACHE_MAX = 25;
@@ -672,7 +672,10 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       out.resolvedTz = omList[0].timezone;
     } else if (!out.resolvedTz || out.resolvedTz === 'auto') {
       // Fallback IANA timezone when Open-Meteo is unavailable so local clock stays valid globally
-      if (inNordic) {
+      const knownTz = matchKnownCity(pos.lat, pos.lon, 1.5)?.tz;
+      if (knownTz) {
+        out.resolvedTz = knownTz;
+      } else if (inNordic) {
         out.resolvedTz = pos.lat >= 74.0
           ? 'Arctic/Longyearbyen'
           : ((pos.lon >= 20.6 && pos.lat < 69.15 && pos.lat >= 59.5) ? 'Europe/Helsinki' : 'Europe/Oslo');
@@ -680,9 +683,13 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
         out.resolvedTz = 'Atlantic/Reykjavik';
       } else if (pos.lat >= 49 && pos.lat <= 62 && pos.lon >= -11 && pos.lon <= 3) {
         out.resolvedTz = 'Europe/London';
-      } else if (pos.lat >= 54 && pos.lon <= -130 && pos.lon >= -170) {
+      } else if (pos.lat >= 59 && pos.lat <= 69 && pos.lon <= -128 && pos.lon >= -141) {
+        out.resolvedTz = 'America/Whitehorse';
+      } else if (pos.lat >= 54 && pos.lon < -141 && pos.lon >= -170) {
         out.resolvedTz = 'America/Anchorage';
-      } else if (pos.lat >= 48 && pos.lon < -105 && pos.lon > -130) {
+      } else if (pos.lat >= 48 && pos.lat < 59 && pos.lon <= -120 && pos.lon >= -135) {
+        out.resolvedTz = 'America/Vancouver';
+      } else if (pos.lat >= 48 && pos.lon < -105 && pos.lon > -128) {
         out.resolvedTz = 'America/Yellowknife';
       } else if (pos.lat <= -34 && pos.lon >= 164 && pos.lon <= 180) {
         out.resolvedTz = 'Pacific/Auckland';
@@ -1251,7 +1258,8 @@ export async function geocodeCityCandidates(rawQuery, maxCount = 5) {
     if (out.some(p => computeDistanceKm(p.lat, p.lon, g.latitude, g.longitude) < 15)) continue;
     const matched = matchKnownCity(g.latitude, g.longitude);
     const countryZh = traditionalRegionName(g.country_code, g.country || '');
-    const fallbackZh = (countryZh && countryZh !== g.name) ? `${countryZh} · ${g.name}` : g.name;
+    const placeZh = queryLang === 'zh' ? toTraditionalPlace(g.name) : g.name;
+    const fallbackZh = (countryZh && countryZh !== placeZh) ? `${countryZh} · ${placeZh}` : placeZh;
     const fallbackEn = (g.country && g.country !== g.name) ? `${g.country} · ${g.name}` : g.name;
     out.push({
       name: matched ? matched.zh : fallbackZh,

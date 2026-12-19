@@ -520,6 +520,14 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
   const scaleMaxKm = Math.ceil(maxKmRaw / 20) * 20;
   const midRingKm = Math.round(scaleMaxKm / 2);
 
+  const estRadarTextW = (str, px) => {
+    let w = 0;
+    for (const ch of String(str || '')) {
+      w += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? px * 1.02 : px * 0.61;
+    }
+    return w;
+  };
+
   // Place each beacon at its exact compass bearing & proportional distance, safely inset from N/E/S/W
   const nodes = plotted.map(p => {
     const r = R_MIN + (Math.min(p.km, scaleMaxKm) / scaleMaxKm) * (R_MAX - R_MIN);
@@ -528,14 +536,16 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
     const py = CY + r * Math.sin(rad);
     const outBias = r > 98 ? -14 : 16;
     const valTxt = p.unavail ? '--' : `${glyphOf(p.clearPct, p.d.isOcean, p.unavail, p.hazard)}${p.clearPct}%`;
-    const kmSub = p.d.isOcean ? '' : ` · ${Math.round(p.km)}km`;
-    const pillW = Math.max(72, Math.min(120, Math.max(p.shortLbl.length * 7.8 + (kmSub ? 30 : 12), valTxt.length * 8 + 18)));
+    const kmSub = p.d.isOcean ? '' : ` · ${Math.round(p.km)} km`;
+    const line1W = estRadarTextW(p.shortLbl, 10.5) + estRadarTextW(kmSub, 9.6) + 16;
+    const line2W = estRadarTextW(valTxt, 11.5) + 18;
+    const pillW = Math.max(76, Math.min(138, Math.ceil(Math.max(line1W, line2W))));
     const halfW = pillW / 2 + 4;
     const lx = Math.max(halfW, Math.min(320 - halfW, px + Math.cos(rad) * outBias * 0.45));
     const nearEq = Math.abs(py - CY) < 28;
     const lyOff = nearEq ? (py <= CY ? -26 : 26) : (py < CY ? -22 : 22);
     const ly = Math.max(42, Math.min(278, py + lyOff));
-    return { ...p, r, rad, px, py, lx, ly, pillW };
+    return { ...p, r, rad, px, py, lx, ly, pillW, kmSub, valTxt };
   });
 
   // Fixed cardinal obstacles (N/E/S/W) and center hub so beacon pills never touch compass letters
@@ -615,20 +625,16 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
   const beaconsSvg = nodes.map(n => {
     const col = colOf(n.clearPct, n.d.isOcean, n.unavail, n.hazard);
     const fill = fillOf(n.clearPct, n.d.isOcean, n.unavail, n.hazard);
-    const glyph = glyphOf(n.clearPct, n.d.isOcean, n.unavail, n.hazard);
-    const valTxt = n.unavail ? '--' : `${glyph}${n.clearPct}%`;
-    const kmSub = n.d.isOcean ? '' : ` · ${Math.round(n.km)}km`;
     const rayX1 = CX + 38 * Math.cos(n.rad);
     const rayY1 = CY + 38 * Math.sin(n.rad);
-    const pillW = Math.max(72, Math.min(124, Math.max(n.shortLbl.length * 7.2 + (kmSub ? 32 : 12), valTxt.length * 8 + 18)));
     return `
       <g class="radar-sector" data-dir-key="${escSvg(n.d.key)}" data-bearing="${Math.round(n.deg)}" data-km="${Math.round(n.km)}" style="cursor:pointer;">
         <line x1="${rayX1.toFixed(1)}" y1="${rayY1.toFixed(1)}" x2="${n.px.toFixed(1)}" y2="${n.py.toFixed(1)}" stroke="${col}" stroke-opacity="0.38" stroke-width="1.2" stroke-dasharray="${n.d.isOcean || n.unavail || n.hazard ? '3 3' : '2 3'}"/>
         <circle cx="${n.px.toFixed(1)}" cy="${n.py.toFixed(1)}" r="11" fill="${fill}"/>
         <circle cx="${n.px.toFixed(1)}" cy="${n.py.toFixed(1)}" r="5" fill="${col}" stroke="var(--bg)" stroke-width="1.6"/>
-        <rect x="${(n.lx - pillW / 2).toFixed(1)}" y="${(n.ly - 14).toFixed(1)}" width="${pillW.toFixed(1)}" height="30" rx="8" fill="var(--bg)" fill-opacity="0.90" stroke="${col}" stroke-opacity="0.45" stroke-width="0.9"/>
-        <text x="${n.lx.toFixed(1)}" y="${(n.ly - 1.5).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="600">${n.shortLbl}<tspan fill="var(--muted)" font-size="9.8" font-weight="500">${kmSub}</tspan></text>
-        <text x="${n.lx.toFixed(1)}" y="${(n.ly + 12).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="11.5" font-weight="600">${valTxt}</text>
+        <rect x="${(n.lx - n.pillW / 2).toFixed(1)}" y="${(n.ly - 14).toFixed(1)}" width="${n.pillW.toFixed(1)}" height="30" rx="8" fill="var(--bg)" fill-opacity="0.90" stroke="${col}" stroke-opacity="0.45" stroke-width="0.9"/>
+        <text x="${n.lx.toFixed(1)}" y="${(n.ly - 1.5).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="600">${n.shortLbl}<tspan fill="var(--muted)" font-size="9.6" font-weight="500">${n.kmSub}</tspan></text>
+        <text x="${n.lx.toFixed(1)}" y="${(n.ly + 12).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="11.5" font-weight="600">${n.valTxt}</text>
       </g>`;
   }).join('');
 
@@ -676,8 +682,8 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
     <text x="298" y="${CY + 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'E' : '東'}</text>
     <text x="${CX}" y="311" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'S' : '南'}</text>
     <text x="22" y="${CY + 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'W' : '西'}</text>
-    <text x="${midLblX}" y="${midLblY}" text-anchor="${bestQuad.anchor}" fill="var(--muted)" font-size="10" font-weight="500">${midRingKm}km</text>
-    <text x="${maxLblX}" y="${maxLblY}" text-anchor="${bestQuad.anchor}" fill="var(--muted)" font-size="10" font-weight="500">${scaleMaxKm}km</text>
+    <text x="${midLblX}" y="${midLblY}" text-anchor="${bestQuad.anchor}" fill="var(--muted)" font-size="10" font-weight="500">${midRingKm} km</text>
+    <text x="${maxLblX}" y="${maxLblY}" text-anchor="${bestQuad.anchor}" fill="var(--muted)" font-size="10" font-weight="500">${scaleMaxKm} km</text>
     ${closedMarks}
     ${beaconsSvg}
     <circle cx="${CX}" cy="${CY}" r="38" fill="var(--bg)" stroke="${hCol}" stroke-width="2"/>

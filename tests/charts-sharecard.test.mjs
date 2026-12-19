@@ -113,9 +113,17 @@ test('charts-sharecard 1: wrapLines guarantees maxWidth fit, maxLines bound, zer
   assert.equal(twoLinePack.length, 2);
   assert.ok(twoLinePack[1].split(' ').length >= 2, `Line 2 must pack multiple tokens, got "${twoLinePack[1]}"`);
   assert.ok(twoLinePack[1].endsWith('…'));
+
+  // Mixed CJK + Latin must wrap smoothly per CJK char instead of breaking prematurely at first space
+  ctx.font = '800 36px sans-serif';
+  const mixedZh = wrapLines(ctx, '晴空率 82% · 極光活動偏弱，建議今晚 22:00 後再往北抬頭確認是否亮起。', 936, 2);
+  assert.equal(mixedZh.length, 2);
+  assert.ok(mixedZh[0].length >= 20, `Mixed CJK line 1 must pack cleanly without early space break, got "${mixedZh[0]}"`);
+  assert.ok(!mixedZh[1].endsWith('…'), `Full 35-char mixed CJK sentence must fit in 2 lines at 936px without truncation, got "${mixedZh[1]}"`);
+  assert.ok(!/^[，。、：；！？）)]/.test(mixedZh[1]), `Kinsoku violation: line 2 started with closing punctuation "${mixedZh[1]}"`);
 });
 
-test('charts-sharecard 2: renderShareCardCanvas keeps all text in-bounds (1080×1350) with zero NaN/undefined across ZH+EN & all tiers', () => {
+test('charts-sharecard 2: renderShareCardCanvas keeps all text in-bounds, auto-fits pillar values & stacks footer without overlap', () => {
   const tiers = [
     { total: 88, grade: '🔥 極佳爆棚', isTooBright: false, outOfZone: null },
     { total: 54, grade: '✨ 很有機會', isTooBright: false, outOfZone: null },
@@ -132,20 +140,23 @@ test('charts-sharecard 2: renderShareCardCanvas keeps all text in-bounds (1080×
     for (const sc of tiers) {
       for (const withNights of [true, false]) {
         const payload = buildShareCardPayload({
-          pos: { name: '挪威 · 羅弗敦群島 Reinebringen', nameEn: 'Norway · Lofoten Reinebringen' },
+          pos: { name: '挪威 · 羅弗敦群島 Reinebringen', nameEn: 'Norway · Lofoten Reinebringen', lat: 68.23, lon: 14.57 },
           posName: lang === 'en' ? 'Norway · Lofoten Reinebringen Observatory' : '挪威 · 羅弗敦群島 Reinebringen 觀景台',
           sc,
-          skyVal: '84%', skySub: lang === 'en' ? 'Mostly clear' : '大致晴朗',
-          aurVal: '78',  aurSub: 'Kp 5.3 · Bz -9.4',
+          skyVal: '72–88%', skySub: lang === 'en' ? '-7°C · Feels -12°C' : '-7°C · 體感 -12°C',
+          aurVal: lang === 'en' ? 'Very strong' : '強烈活躍', aurSub: 'Kp 5.3 · Bz -9.4',
           darkVal: '96%', darkSub: lang === 'en' ? 'Astronomical dark' : '完全暗夜',
           heroCue: lang === 'en'
-            ? 'Strong aurora activity with clear skies right now — head out and look north.'
-            : '目前晴空且極光活動強烈，建議立刻到戶外避開路燈抬頭觀察。',
+            ? 'Strong aurora activity with clear skies right now; head out and look north.'
+            : '目前晴空率 88% 且極光活動強烈，建議立刻到戶外避開路燈抬頭觀察。',
           bestAurora: { time: '23:00', score: 88 },
           nights3: withNights ? nights3 : [],
           localTimeStr: '22:15 CET',
           lang
         });
+        if (lang === 'zh') {
+          assert.equal(payload.pillars[1].label, '極光活動', 'ZH aurora pillar label must match TERMS.aurora');
+        }
         const canvas = makeMockCanvas();
         const out = renderShareCardCanvas(payload, canvas);
         assert.ok(out);
@@ -159,9 +170,25 @@ test('charts-sharecard 2: renderShareCardCanvas keeps all text in-bounds (1080×
           assert.ok(op.left >= -2 && op.right <= 1082, `Text out of X bounds [${op.left.toFixed(1)}, ${op.right.toFixed(1)}]: "${op.text}"`);
           assert.ok(op.y >= 0 && op.y <= 1350, `Text out of Y bounds (${op.y}): "${op.text}"`);
         }
+        // Pillar values like "Very strong" and "72–88%" must auto-fit strictly inside 296px pillar card width
+        const cardW = (1080 - 144 - 48) / 3;
+        const aurValOp = textOps.find(o => o.text === (lang === 'en' ? 'Very strong' : '強烈活躍'));
+        assert.ok(aurValOp && aurValOp.w <= cardW - 20, `Pillar value "${aurValOp?.text}" overflowed card (${aurValOp?.w} > ${cardW - 20})`);
+        // Footer URL and metadata must sit on distinct rows (zero horizontal collision!)
+        const urlOp = textOps.find(o => o.text === payload.footerUrl);
+        const metaOp = textOps.find(o => o.text === payload.footerMeta);
+        assert.ok(urlOp && metaOp && Math.abs(metaOp.y - urlOp.y) >= 24,
+          `Footer URL and metadata must be stacked on separate rows: urlY=${urlOp?.y}, metaY=${metaOp?.y}`);
       }
     }
   }
+
+  // Non-Nordic locations (Fairbanks, Queenstown) must NOT falsely claim Yr.no / FMI in footerMeta
+  const fbPayload = buildShareCardPayload({ pos: { name: '美國 · Fairbanks', nameEn: 'USA · Fairbanks', lat: 64.84, lon: -147.72 }, lang: 'en' });
+  assert.ok(!fbPayload.footerMeta.includes('Yr.no') && fbPayload.footerMeta.includes('Open-Meteo'),
+    `Non-Nordic Share Card footer must use Open-Meteo, got "${fbPayload.footerMeta}"`);
+  const trPayload = buildShareCardPayload({ pos: { name: '挪威 · Tromsø', nameEn: 'Norway · Tromsø', lat: 69.65, lon: 18.96 }, lang: 'zh' });
+  assert.ok(trPayload.footerMeta.includes('Yr.no'), `Nordic Share Card footer must cite Yr.no, got "${trPayload.footerMeta}"`);
 });
 
 test('charts-sharecard 3: full 10-export SVG chaos fuzzer (NaN/null/empty/extreme inputs across all charts.js exports)', () => {

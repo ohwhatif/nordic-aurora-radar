@@ -66,6 +66,34 @@ export async function hydrateSpotLive() {
     if (Number.isFinite(om.hourly.temperature_2m?.[idx])) {
       tempNow = Math.round(om.hourly.temperature_2m[idx]);
     }
+  } else {
+    // Fallback to MET Norway Locationforecast 2.0 (global coverage) when Open-Meteo is rate-limited
+    const metUrl = `https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`;
+    const met = await fetchJsonTimeout(metUrl, 6000);
+    const ts = met?.properties?.timeseries;
+    if (Array.isArray(ts) && ts.length) {
+      const nowMs = Date.now();
+      let best = ts[0];
+      let bestDiff = Infinity;
+      for (const item of ts.slice(0, 8)) {
+        const d = Math.abs(Date.parse(item?.time || '') - nowMs);
+        if (Number.isFinite(d) && d < bestDiff) { bestDiff = d; best = item; }
+      }
+      const det = best?.data?.instant?.details;
+      if (det) {
+        const low = det.cloud_area_fraction_low;
+        const mid = det.cloud_area_fraction_medium;
+        const high = det.cloud_area_fraction_high;
+        const fog = det.fog_area_fraction ?? 0;
+        const tot = det.cloud_area_fraction;
+        cloudNow = (Number.isFinite(low) && Number.isFinite(mid) && Number.isFinite(high))
+          ? computeEffectiveCloud(low, mid, high, fog, Number.isFinite(tot) ? tot : null)
+          : (Number.isFinite(tot) ? Math.round(tot) : null);
+        if (Number.isFinite(det.air_temperature)) {
+          tempNow = Math.round(det.air_temperature);
+        }
+      }
+    }
   }
 
   if (cloudNow === null && kp === null) {
