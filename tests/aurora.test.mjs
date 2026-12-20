@@ -5460,7 +5460,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v92');
+  assert.equal(api.ENGINE_VERSION, 'v93');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5504,6 +5504,40 @@ test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Ali
   });
   assert.ok(Array.isArray(sbVm.statusParts) && sbVm.statusParts.length === 3, `Standby statusParts must expose 3 atomic segments: ${JSON.stringify(sbVm.statusParts)}`);
 });
+
+test('96. v93 Score Scale Clarity (/99 + Tier Benchmark) & Zero-Orphan Hero Footnote Separator', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  const shareSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'share-card.js'), 'utf8');
+
+  // (a) Hero pill exposes explicit /99 denominator and visible inline tier label alongside sr-only ringGrade
+  assert.ok(html.includes('id="ringMax" class="ring-max"') && html.includes('/99</span>'), 'Hero pill must include explicit /99 denominator (#ringMax)');
+  assert.ok(html.includes('id="ringTier" class="ring-tier"'), 'Hero pill must include visible tier label (#ringTier)');
+  assert.ok(appSrc.includes("$('ringMax')") && appSrc.includes("$('ringTier')"), 'app.js must sync #ringMax visibility and #ringTier label');
+
+  // (b) 24h scrub bar formats explicit /99 denominator in both plainText and HTML (live & trend hours)
+  const liveScrubZh = copyFmt.formatHourScrubDetail({
+    h: { time: '22:00', isDay: false, clear: 80, score: 9, darkScore: 96, kpFc: 2, temp: -4, windMs: 3 },
+    idx: 1, tStr: '22:00', lastScore: { neededKp: 1, magLat: 66.8 }, tierWord: '偏低', en: false
+  });
+  const trendScrubEn = copyFmt.formatHourScrubDetail({
+    h: { time: '04:00', isDay: false, clear: 75, score: 52, darkScore: 96, kpFc: 3, temp: -5, windMs: 4 },
+    idx: 8, tStr: '04:00', lastScore: { neededKp: 1, magLat: 66.8 }, tierWord: 'Good', en: true
+  });
+  assert.ok(liveScrubZh.plainText.includes('9/99 偏低') && liveScrubZh.html.includes('9<span class="sb-max">/99</span> 偏低'), `Live ZH scrub must include 9/99 偏低: ${liveScrubZh.plainText}`);
+  assert.ok(trendScrubEn.plainText.includes('~52/99 Good') && trendScrubEn.html.includes('~52<span class="sb-max">/99</span> Good'), `Trend EN scrub must include ~52/99 Good: ${trendScrubEn.plainText}`);
+
+  // (c) 3-Night Outlook, Standby HUD, Daylight footnote & Share Card all surface explicit /99 or 0–99 scale
+  assert.ok(appSrc.includes('<span class="od-max">/99</span>'), '3-Night Outlook must render /99 denominator');
+  assert.ok(appSrc.includes("setTile('sbValIndex', 'sbSubIndex', vm.tiles.index, '<span class=\"sb-max\">/99</span>')"), 'Standby HUD must render /99 denominator on index tile');
+  assert.ok(appSrc.includes('/99` : `今晚') || appSrc.includes('est. ${Math.round(b.score)}/99'), 'Daylight best-tonight footnote must include /99');
+  assert.ok(shareSrc.includes('觀測指數 · 0–99') && shareSrc.includes('SCORE · 0–99'), 'Share Card ring header must display 0–99 scale');
+  assert.ok(shareSrc.includes("ctx.fillText('/99'"), 'Share Card 3-night outlook tiles must display /99');
+
+  // (d) Hero footnote tags drop inline .meta-sep hairlines so wrapped tags never leave an orphan vertical bar
+  assert.ok(!appSrc.includes("heroTags.join('<span class=\"meta-sep\""), 'heroTags must use flex gap instead of inline .meta-sep hairline');
+});
+
 
 
 

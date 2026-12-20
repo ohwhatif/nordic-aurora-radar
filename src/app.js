@@ -507,12 +507,19 @@ function renderStandbyHud(shiftPixel = false) {
   const ackBtn = $('sbAckBtn');
   if (ackBtn) ackBtn.style.display = vm.triggered ? '' : 'none';
 
-  const setTile = (valId, subId, tile) => {
+  const setTile = (valId, subId, tile, suffixHtml = '') => {
     const ve = $(valId);
-    if (ve) { ve.textContent = tile.val; ve.className = `sb-tile-val sb-${tile.tone || 'muted'}`; }
+    if (ve) {
+      if (suffixHtml && tile.val && tile.val !== '--') {
+        ve.innerHTML = `${escapeHtml(tile.val)}${suffixHtml}`;
+      } else {
+        ve.textContent = tile.val;
+      }
+      ve.className = `sb-tile-val sb-${tile.tone || 'muted'}`;
+    }
     setText(subId, tile.sub);
   };
-  setTile('sbValIndex', 'sbSubIndex', vm.tiles.index);
+  setTile('sbValIndex', 'sbSubIndex', vm.tiles.index, '<span class="sb-max">/99</span>');
   setTile('sbValSky', 'sbSubSky', vm.tiles.sky);
   setTile('sbValBz', 'sbSubBz', vm.tiles.bz);
   setText('sbLblMag', vm.tiles.mag.lbl);
@@ -1563,6 +1570,31 @@ function renderGauge(sc, details) {
       numEl.style.color = '';
     }
   }
+  const maxEl = $('ringMax');
+  if (maxEl) maxEl.style.display = noaaBlind ? 'none' : '';
+  const tierEl = $('ringTier');
+  if (tierEl) {
+    let tierTxt = '';
+    if (noaaBlind) {
+      tierTxt = en ? '· Offline' : '· 離線';
+    } else if (sc.isTooBright) {
+      const isTw = Number.isFinite(details?.sunAltNow) && details.sunAltNow < 0;
+      tierTxt = isTw ? (en ? '· Twilight' : '· 暮光') : (en ? '· Bright' : '· 天亮');
+    } else if (sc.outOfZone === 'low-lat') {
+      tierTxt = en ? '· Low lat' : '· 低緯';
+    } else if (localCloudy) {
+      tierTxt = en ? '· Cloudy' : '· 陰天';
+    } else if (sc.total >= 65) {
+      tierTxt = `· ${term(TERMS.tier.excellent, en)}`;
+    } else if (sc.total >= 40) {
+      tierTxt = `· ${term(TERMS.tier.goodShort, en)}`;
+    } else if (sc.total >= 18) {
+      tierTxt = `· ${term(TERMS.tier.fair, en)}`;
+    } else {
+      tierTxt = `· ${term(TERMS.tier.low, en)}`;
+    }
+    tierEl.textContent = tierTxt;
+  }
   const grEl = $('ringGrade');
   if (grEl) {
     grEl.textContent = noaaBlind
@@ -1826,7 +1858,7 @@ function render3NightOutlook(nights) {
       `<span class="nowrap">${escapeHtml(kpTxt)}${gTag}</span>`
     ].filter(Boolean).join(' · ');
     const aria = hasScore
-      ? (en ? `${dayTxt} ${dateTxt}: forecast score ${scoreVal}, ${badgeTxt}${winTxt ? `, ${winTxt}` : ''}` : `${dayTxt} ${dateTxt}：預估觀測指數 ${scoreVal}，${badgeTxt}${winTxt ? `，${winTxt}` : ''}`)
+      ? (en ? `${dayTxt} ${dateTxt}: forecast score ${scoreVal}/99, ${badgeTxt}${winTxt ? `, ${winTxt}` : ''}` : `${dayTxt} ${dateTxt}：預估觀測指數 ${scoreVal}/99，${badgeTxt}${winTxt ? `，${winTxt}` : ''}`)
       : `${dayTxt} ${dateTxt}: ${badgeTxt}`;
     return `<div class="outlook-row${isBest ? ' od-best' : ''}" role="group" aria-label="${escapeHtml(aria)}${isBest ? (en ? ' (best night)' : '（最佳）') : ''}">
       <div class="od-row-top">
@@ -1836,7 +1868,7 @@ function render3NightOutlook(nights) {
         </div>
         <div class="od-ico" aria-hidden="true">${skyIco}</div>
         <div class="od-bar" aria-hidden="true"><div class="od-bar-fill" style="width:${barPct}%;background:${barBg};"></div></div>
-        <div class="od-score${hasScore ? '' : ' od-na'}" style="${hasScore ? `color:${bCol};` : ''}">${hasScore ? scoreVal : '--'}</div>
+        <div class="od-score${hasScore ? '' : ' od-na'}" style="${hasScore ? `color:${bCol};` : ''}">${hasScore ? `${scoreVal}<span class="od-max">/99</span>` : '--'}</div>
       </div>
       <div class="od-row-sub">
         <span class="od-sub-l">${isBest ? `<span class="od-best-tag od-flag-pill">★ ${term(TERMS.best, en)}</span> · ` : ''}<span class="od-badge" style="color:${hasScore || rowNoaaBlind ? bCol : 'var(--muted)'};">${escapeHtml(badgeTxt)}</span></span>
@@ -2476,7 +2508,7 @@ function renderFromState(st) {
       const b = state.bestAurora;
       if (b && b.time && Number.isFinite(b.score) && b.score >= 18) {
         const bCol = b.score >= 40 ? 't-green' : 't-amber';
-        heroTags.push(`<span class="meta-item ${bCol}"><span>${en ? `Best tonight ${escapeHtml(b.time)} · est. ${Math.round(b.score)}` : `今晚 ${escapeHtml(b.time)} 最佳 · 預估 ${Math.round(b.score)}`}</span></span>`);
+        heroTags.push(`<span class="meta-item ${bCol}"><span>${en ? `Best tonight ${escapeHtml(b.time)} · est. ${Math.round(b.score)}/99` : `今晚 ${escapeHtml(b.time)} 最佳 · 預估 ${Math.round(b.score)}/99`}</span></span>`);
       }
     } else {
       const diff = scNext.total - effSc.total;
@@ -2484,7 +2516,7 @@ function renderFromState(st) {
       heroTags.push(`<span class="meta-item t-muted"><span>${trendTxt}</span></span>`);
     }
   }
-  setHtml('heroTags', heroTags.join('<span class="meta-sep" aria-hidden="true"></span>'));
+  setHtml('heroTags', heroTags.join(''));
 
   const localizedNights3 = multiDayPts
     ? summarize3NightOutlook({
@@ -2834,6 +2866,10 @@ function handleOfflineFallback(pos, { sameCityRendered = false } = {}) {
     if (rb) rb.dataset.tone = 'muted';
     const numEl = $('ringNum');
     if (numEl) { numEl.textContent = '--'; numEl.style.color = 'var(--muted)'; }
+    const maxEl = $('ringMax');
+    if (maxEl) maxEl.style.display = 'none';
+    const tierEl = $('ringTier');
+    if (tierEl) tierEl.textContent = en ? '· Offline' : '· 離線';
     const grEl = $('ringGrade');
     if (grEl) { grEl.textContent = en ? 'Offline' : '離線'; grEl.style.color = 'var(--muted)'; }
     setText('vHeadline', en ? 'No Signal & No Cached Data' : '目前無網路且尚無快取');

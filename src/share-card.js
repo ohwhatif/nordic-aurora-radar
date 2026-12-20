@@ -307,9 +307,20 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
   ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
   ctx.stroke();
 
+  const fitFont = (weight, startPx, minPx, text, maxW) => {
+    let px = startPx;
+    ctx.font = `${weight} ${px}px ${fontStack}`;
+    while (px > minPx && ctx.measureText(text).width > maxW) {
+      px -= 2;
+      ctx.font = `${weight} ${px}px ${fontStack}`;
+    }
+    return px;
+  };
+
   ctx.fillStyle = '#94a3b8';
-  ctx.font = `700 24px ${fontStack}`;
-  ctx.fillText(payload.en ? 'AURORA SCORE' : '觀測指數', cx, cy - 68);
+  const ringLbl = payload.en ? 'SCORE · 0–99' : '觀測指數 · 0–99';
+  fitFont(700, 21, 15, ringLbl, 196);
+  ctx.fillText(ringLbl, cx, cy - 68);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = `900 124px ${fontStack}`;
@@ -334,16 +345,6 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
   cueLines.forEach((line, i) => {
     ctx.fillText(line, cx, 636 + i * 48);
   });
-
-  const fitFont = (weight, startPx, minPx, text, maxW) => {
-    let px = startPx;
-    ctx.font = `${weight} ${px}px ${fontStack}`;
-    while (px > minPx && ctx.measureText(text).width > maxW) {
-      px -= 2;
-      ctx.font = `${weight} ${px}px ${fontStack}`;
-    }
-    return px;
-  };
 
   // 5. Three-Pillar Metric Cards
   const cardTop = 742;
@@ -408,9 +409,25 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
       ctx.font = `700 23px ${fontStack}`;
       ctx.fillText(o.isBest ? `★ ${o.day}` : o.day, x + outW / 2, nextY + 38);
 
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `800 38px ${fontStack}`;
-      ctx.fillText(o.score, x + outW / 2, nextY + 84);
+      if (o.score !== '--') {
+        ctx.font = `800 38px ${fontStack}`;
+        const numW = ctx.measureText(o.score).width;
+        ctx.font = `600 22px ${fontStack}`;
+        const maxW = ctx.measureText('/99').width;
+        const startX = x + outW / 2 - (numW + maxW) / 2;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 38px ${fontStack}`;
+        ctx.fillText(o.score, startX, nextY + 84);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = `600 22px ${fontStack}`;
+        ctx.fillText('/99', startX + numW, nextY + 84);
+        ctx.textAlign = 'center';
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 38px ${fontStack}`;
+        ctx.fillText(o.score, x + outW / 2, nextY + 84);
+      }
 
       ctx.fillStyle = '#94a3b8';
       ctx.font = `600 20px ${fontStack}`;

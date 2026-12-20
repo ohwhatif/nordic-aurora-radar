@@ -187,11 +187,17 @@ export function formatHourScrubDetail({
     }
   }
 
+  const scoreNum = h?.score ?? 0;
   const scoreReadout = (noaaBlind && !isGated)
     ? (en ? '-- · NOAA offline' : '-- · NOAA 離線')
     : ((!isTrend || isGated)
-        ? `${h?.score ?? 0} ${tierWord}`
-        : (en ? `~${h?.score ?? 0} ${tierWord}` : `約 ${h?.score ?? 0} ${tierWord}`));
+        ? `${scoreNum}/99 ${tierWord}`
+        : (en ? `~${scoreNum}/99 ${tierWord}` : `約 ${scoreNum}/99 ${tierWord}`));
+  const scoreReadoutHtml = (noaaBlind && !isGated)
+    ? scoreReadout
+    : ((!isTrend || isGated)
+        ? `${scoreNum}<span class="sb-max">/99</span> ${tierWord}`
+        : (en ? `~${scoreNum}<span class="sb-max">/99</span> ${tierWord}` : `約 ${scoreNum}<span class="sb-max">/99</span> ${tierWord}`));
   const clearSpread = (Number.isFinite(h?.clearLow) && Number.isFinite(h?.clearHigh))
     ? (h.clearHigh - h.clearLow)
     : 0;
@@ -214,7 +220,7 @@ export function formatHourScrubDetail({
   const metaParts = [clearPart, darkPart, moonPart, tempPart, windPart, kpBadge].filter(Boolean);
   const rightMeta = metaParts.map(p => `<span class="meta-item nowrap">${p}</span>`).join('');
   const effCol = (noaaBlind && !isGated) ? 'var(--amber)' : scCol;
-  const html = `<div class="sb-top"><strong>${tStr}</strong> <strong style="color:${effCol}">${scoreReadout}</strong>${trendTagHtml}</div><div class="sb-bot">${rightMeta}</div>`;
+  const html = `<div class="sb-top"><strong>${tStr}</strong> <strong style="color:${effCol}">${scoreReadoutHtml}</strong>${trendTagHtml}</div><div class="sb-bot">${rightMeta}</div>`;
   return { html, scoreReadout, darkTxt, kpBadge, clearPart, plainText: `${tStr} ${scoreReadout} | ${metaParts.join(' · ')}` };
 }
 

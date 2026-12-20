@@ -33,7 +33,7 @@ export function getLang() { return currentLang; }
 export function setLang(l) { currentLang = (l === 'en') ? 'en' : 'zh'; return currentLang; }
 export function isEn(lang) { return (lang || currentLang) === 'en'; }
 
-export const ENGINE_VERSION = 'v92';
+export const ENGINE_VERSION = 'v93';
 
 export function escapeHtml(str) {
   return String(str ?? '')

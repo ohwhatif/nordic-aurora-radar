@@ -120,7 +120,7 @@ function buildPageHtml({
         <div class="od-head"><div class="od-day">${n.day}</div><div class="od-date">${n.date}</div></div>
         <div class="od-ico">${buildOutlookSkyIcon({ score: n.score, clearPct: n.clearNum, scoreAvailable: true })}</div>
         <div class="od-bar"><div class="od-bar-fill" style="width:${n.score}%;background:${barBg};"></div></div>
-        <div class="od-score" style="color:${n.col};">${n.score}</div>
+        <div class="od-score" style="color:${n.col};">${n.score}<span class="od-max">/99</span></div>
       </div>
       <div class="od-row-sub">
         <span class="od-sub-l">${n.best ? `<span class="od-best-tag">★ ${en ? 'Best' : '最佳'}</span> · ` : ''}<span class="od-badge" style="color:${n.col};">${n.badge}</span></span>
@@ -220,7 +220,8 @@ html { font-size: ${rootPx}px !important; }
           <button class="hero-score-btn ring-btn index-pill" type="button" data-tone="${isCloudy ? 'muted' : 'prime'}">
             <span class="index-dot" aria-hidden="true"></span>
             <span id="ringSubLbl" class="ring-sub">${en ? 'Index' : '觀測指數'}</span>
-            <span class="ring-num">${isCloudy ? '11' : '84'}</span>
+            <span class="ring-val-wrap"><span class="ring-num">${isCloudy ? '11' : '84'}</span><span class="ring-max" aria-hidden="true">/99</span></span>
+            <span class="ring-tier" aria-hidden="true">· ${isCloudy ? (en ? 'Low' : '偏低') : (en ? 'Excellent' : '極佳')}</span>
             <span class="ring-grade sr-only">${isCloudy ? (en ? 'Cloudy' : '雲層過厚') : (en ? 'Excellent' : '極佳')}</span>
             <svg class="index-chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
           </button>
@@ -367,7 +368,7 @@ html { font-size: ${rootPx}px !important; }
       }
 
       // 1. Element right/left clip & text truncation checks
-      const checkSel = '.hdr-loc-name, .hdr-loc-meta, .hdr-tools, .ring-sub, .ring-num, .hero-headline, .sky-title, .dt-card, .dt-lbl, .dt-val, .hero-cta, .f-box, .f-lbl, .f-val, .f-sub, .cond-foot, .meta-item, .wave-peak, .scrub-bar, .hr-detail, .steppers, .outlook-row, .od-day, .od-score, .od-badge, .od-stat, .sw-summary, .sw-meter, .sw-meter-axis, .bz-html-head, .bottom-nav, .nav-btn';
+      const checkSel = '.hdr-loc-name, .hdr-loc-meta, .hdr-tools, .ring-sub, .ring-num, .ring-max, .ring-tier, .hero-headline, .sky-title, .dt-card, .dt-lbl, .dt-val, .hero-cta, .f-box, .f-lbl, .f-val, .f-sub, .cond-foot, .meta-item, .wave-peak, .scrub-bar, .hr-detail, .steppers, .outlook-row, .od-day, .od-score, .od-badge, .od-stat, .sw-summary, .sw-meter, .sw-meter-axis, .bz-html-head, .bottom-nav, .nav-btn';
       for (const el of document.querySelectorAll(checkSel)) {
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;

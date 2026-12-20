@@ -170,6 +170,9 @@ test('charts-sharecard 2: renderShareCardCanvas keeps all text in-bounds, auto-f
           assert.ok(op.left >= -2 && op.right <= 1082, `Text out of X bounds [${op.left.toFixed(1)}, ${op.right.toFixed(1)}]: "${op.text}"`);
           assert.ok(op.y >= 0 && op.y <= 1350, `Text out of Y bounds (${op.y}): "${op.text}"`);
         }
+        // Ring header ("觀測指數 · 0–99" / "SCORE · 0–99") must stay well inside the circle chord at y=cy-68 (inner chord ~227px)
+        const ringLblOp = textOps.find(o => o.text === (lang === 'en' ? 'SCORE · 0–99' : '觀測指數 · 0–99'));
+        assert.ok(ringLblOp && ringLblOp.w <= 200, `Ring header "${ringLblOp?.text}" touches circle stroke (${ringLblOp?.w?.toFixed(1)} > 200)`);
         // Pillar values like "Very strong" and "72–88%" must auto-fit strictly inside 296px pillar card width
         const cardW = (1080 - 144 - 48) / 3;
         const aurValOp = textOps.find(o => o.text === (lang === 'en' ? 'Very strong' : '強烈活躍'));
