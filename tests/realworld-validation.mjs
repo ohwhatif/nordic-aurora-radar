@@ -21,23 +21,31 @@ try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 
 const UA = 'NordicAuroraRadar-Validation/2.2 (https://github.com/ohwhatif/nordic-aurora-radar)';
 
-async function fetchJson(url, timeoutMs = 15000, retries = 2) {
+async function fetchJson(url, timeoutMs = 15000, retries = 3) {
   let lastErr = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let retryAfterMs = 0;
     try {
       const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA } });
       if (r.ok) return await r.json();
       lastErr = new Error(`HTTP ${r.status} for ${url}`);
-      if (r.status < 500 && r.status !== 429) throw lastErr;
+      if (r.status === 429) {
+        const ra = Number(r.headers?.get?.('retry-after'));
+        retryAfterMs = Number.isFinite(ra) && ra > 0 ? Math.min(10000, Math.round(ra * 1000)) : 2500 * (attempt + 1);
+      }
+      if (r.status < 500 && r.status !== 408 && r.status !== 429) throw lastErr;
     } catch (e) {
-      lastErr = e;
+      if (e?.message?.startsWith('HTTP ') && !/HTTP (408|429|5\d\d)/.test(e.message)) throw e;
+      const detail = e?.cause?.code || e?.name || e?.message || String(e);
+      lastErr = new Error(`${detail} (${url})`, { cause: e });
     } finally {
       clearTimeout(timer);
     }
     if (attempt < retries) {
-      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+      const waitMs = retryAfterMs > 0 ? retryAfterMs : Math.round(1200 * Math.pow(1.6, attempt));
+      await new Promise(resolve => setTimeout(resolve, waitMs));
     }
   }
   throw lastErr || new Error(`Fetch failed for ${url}`);
@@ -256,7 +264,17 @@ if (!omniByIsoHour.size) {
   ];
   const hpPairs4 = [], hpPairs5 = [], hpXs = [], hpYs = [];
   for (const [start, end] of windows) {
-    const j = await fetchJson(`https://kp.gfz-potsdam.de/app/json/?start=${start}&end=${end}&index=Hp30`, 15000);
+    let j = null;
+    let lastGfzErr = null;
+    for (const host of ['kp.gfz.de', 'kp.gfz-potsdam.de']) {
+      try {
+        j = await fetchJson(`https://${host}/app/json/?start=${start}&end=${end}&index=Hp30`, 15000);
+        if (j && Array.isArray(j.Hp30)) break;
+      } catch (err) {
+        lastGfzErr = err;
+      }
+    }
+    if (!j) throw lastGfzErr || new Error('GFZ Hp30 unreachable');
     const dts = j?.datetime || [], vals = j?.Hp30 || [];
     for (let i = 0; i < dts.length; i++) {
       const hrKey = String(dts[i]).slice(0, 13);

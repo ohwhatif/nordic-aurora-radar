@@ -740,10 +740,14 @@ async function run() {
   const start30Iso = new Date(cutoff30d).toISOString().slice(0, 19) + 'Z';
   const endNowIso = new Date(nowMs).toISOString().slice(0, 19) + 'Z';
   let gfzHp = null;
-  try {
-    gfzHp = await fetchJson(`https://kp.gfz.de/app/json/?start=${start30Iso}&end=${endNowIso}&index=Hp30`, 15000);
-  } catch (e) {
-    console.warn('[warn] GFZ Hp30 fetch failed:', e.message);
+  for (const gfzHost of ['kp.gfz.de', 'kp.gfz-potsdam.de']) {
+    try {
+      gfzHp = await fetchJson(`https://${gfzHost}/app/json/?start=${start30Iso}&end=${endNowIso}&index=Hp30`, 15000);
+      if (gfzHp && Array.isArray(gfzHp.Hp30)) break;
+    } catch (e) {
+      const detail = e?.cause?.code || e?.message || String(e);
+      console.warn(`[warn] GFZ Hp30 fetch failed (${gfzHost}):`, detail);
+    }
   }
   const hpMap = new Map();
   let gfzBins = 0, gfzActive = 0, gfzStorm = 0;

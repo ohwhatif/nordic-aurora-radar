@@ -13,7 +13,7 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    - cron: '0 12 * * *'
+    - cron: '37 7 * * *'
   workflow_dispatch:
 
 jobs:
@@ -21,15 +21,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Syntax check all ES modules, SW, scripts & test scripts
         run: for f in src/*.js sw.js scripts/*.mjs tests/*.mjs; do node --check "$f"; done
       - name: Run automated physics, data-client, storage, charts/share-card, standby/GPS, responsive & security unit tests (0 skipped)
         run: node --test tests/aurora.test.mjs tests/data-client.test.mjs tests/storage.test.mjs tests/charts-sharecard.test.mjs tests/standby-gps.test.mjs
-      - name: Run systematic 19-invariant number-to-copy & cross-card semantic contract suite
+      - name: Run systematic 20-invariant number-to-copy & cross-card semantic contract suite
         run: node tests/copy-contract.mjs
       - name: Run quantitative calibration (72 storms), 5,000-trial physics fuzzer & NASA JPL DE441 (22 checkpoints) benchmark
         run: node tests/benchmark.mjs
@@ -45,7 +45,7 @@ jobs:
         run: node scripts/visual-audit.mjs --out visual-audit-out
       - name: Upload VLM-ready visual audit screenshots artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-audit-pack
           path: visual-audit-out/sheet_*.png
@@ -55,10 +55,10 @@ jobs:
   live-api-health:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Run live NOAA + MET Norway + Open-Meteo + METAR + GFZ end-to-end smoke test

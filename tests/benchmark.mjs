@@ -69,27 +69,36 @@ function calcRocAuc(posScores, negScores) {
   return wins / (posScores.length * negScores.length);
 }
 
-async function fetchJsonRetry(url, headers, retries = 2, timeoutMs = 15000) {
+async function fetchJsonRetry(url, headers, retries = 3, timeoutMs = 15000) {
   let lastErr;
   for (let i = 0; i <= retries; i++) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let retryAfterMs = 0;
     try {
       const r = await fetch(url, { headers, signal: ctrl.signal });
       if (!r.ok) {
         const httpErr = new Error(`HTTP ${r.status} for ${url}`);
-        if (r.status < 500 && r.status !== 429) throw httpErr;
+        if (r.status < 500 && r.status !== 408 && r.status !== 429) throw httpErr;
+        if (r.status === 429) {
+          const ra = Number(r.headers?.get?.('retry-after'));
+          retryAfterMs = Number.isFinite(ra) && ra > 0 ? Math.min(10000, Math.round(ra * 1000)) : 2500 * (i + 1);
+        }
         lastErr = httpErr;
       } else {
         return await r.json();
       }
     } catch (e) {
+      if (e?.message?.startsWith('HTTP ') && !/HTTP (408|429|5\d\d)/.test(e.message)) throw e;
       const detail = e?.cause?.code || e?.name || e?.message || String(e);
       lastErr = new Error(`${detail} (${url})`);
     } finally {
       clearTimeout(timer);
     }
-    if (i < retries) await new Promise(res => setTimeout(res, 800 * (i + 1)));
+    if (i < retries) {
+      const waitMs = retryAfterMs > 0 ? retryAfterMs : Math.round(1200 * Math.pow(1.7, i));
+      await new Promise(res => setTimeout(res, waitMs));
+    }
   }
   throw lastErr;
 }

@@ -9,7 +9,7 @@ concurrency:
 
 on:
   schedule:
-    - cron: '15 0,6,12,18 * * *'
+    - cron: '23 0,6,12,18 * * *'
   workflow_dispatch:
 
 jobs:
@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Run blind out-of-sample 30-day independent instrument verification
@@ -43,7 +43,20 @@ jobs:
             echo "pushed=false" >> "$GITHUB_OUTPUT"
           else
             git commit -m "chore(verify): daily independent 30d instrument scorecard [skip ci]"
-            git push origin HEAD:main
+            for attempt in 1 2; do
+              git pull --rebase origin main || {
+                git rebase --abort 2>/dev/null || true
+                git fetch --unshallow origin 2>/dev/null || true
+                git pull --rebase origin main
+              }
+              if git push origin HEAD:main; then
+                break
+              fi
+              if [ "$attempt" -eq 2 ]; then
+                exit 1
+              fi
+              sleep 3
+            done
             echo "pushed=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Notify IndexNow after GitHub Pages propagation
