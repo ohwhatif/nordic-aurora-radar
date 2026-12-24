@@ -545,7 +545,6 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
     const inRadar = isInNordicRadarBox(pos.lat, pos.lon);
     const inFinland = isInFinlandCloudBox(pos.lat, pos.lon);
     const dualModels = selectOpenMeteoModels(pos.lat, pos.lon);
-    const isIceland = dualModels?.[1] === 'icon_seamless';
     const nearMetar = findNearestMetarStation(pos.lat, pos.lon, 55);
     const nearSmhi = findNearestSmhiCloudStation(pos.lat, pos.lon, 55);
 
@@ -726,7 +725,7 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
             return { hrs, multiDay, hrs1, hrs2, hrsLists, bmaW2, modelCount: hrsLists.length };
           }
           const blendOpts = {
-            ...(pointEnsHrs ? { ensHrs: pointEnsHrs, replaceSecondaryFromIdx: isIceland ? Infinity : 4 } : {}),
+            ...(pointEnsHrs ? { ensHrs: pointEnsHrs, replaceSecondaryFromIdx: 4 } : {}),
             ...(Number.isFinite(bmaW2) ? { bmaWeight2: bmaW2 } : {})
           };
           return {
@@ -737,7 +736,7 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
         }
       }
       const rawHrs = parseOpenMeteoHourly12(omObj.hourly, lat, lon, ptTz, now, omObj.utc_offset_seconds, horizon);
-      const blendOpts = pointEnsHrs ? { ensHrs: pointEnsHrs, replaceSecondaryFromIdx: isIceland ? Infinity : 4 } : {};
+      const blendOpts = pointEnsHrs ? { ensHrs: pointEnsHrs, replaceSecondaryFromIdx: 4 } : {};
       const hrs = pointEnsHrs ? blendHourlyForecasts(rawHrs, [], blendOpts) : rawHrs;
       const multiDay = parseOpenMeteoMultiDay(omObj.hourly, lat, lon, ptTz, now, omObj.utc_offset_seconds);
       return { hrs, multiDay, hrs1: rawHrs, hrs2: [], hrsLists: rawHrs.length ? [rawHrs] : [], bmaW2: null, modelCount: rawHrs.length ? 1 : 0 };
@@ -876,7 +875,7 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
         out.weatherSourceLabel = p0.modelCount >= 3
           ? 'ECMWF+UKMO+ICON'
           : (p0.hrs1.length && p0.hrs2.length
-              ? (isIceland ? 'Open-Meteo+ICON' : 'Open-Meteo+ECMWF')
+              ? 'Open-Meteo+ECMWF'
               : (inNordic ? 'ECMWF' : 'Open-Meteo'));
         out.hereHrs = p0.hrs;
         // Sync all 24h ensemble-blended cloud/clear values into multiDayPts for Tonight 3-Night parity
@@ -1276,10 +1275,4 @@ export async function geocodeCityCandidates(rawQuery, maxCount = 5) {
     if (out.length >= count) break;
   }
   return out;
-}
-
-/** Search city by Chinese alias or Latin spelling via Open-Meteo geocoding (top result) */
-export async function geocodeCityQuery(rawQuery) {
-  const list = await geocodeCityCandidates(rawQuery, 1);
-  return list[0] || null;
 }

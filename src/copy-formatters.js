@@ -49,6 +49,7 @@ export function formatWavePeakSummary({
     return { s, e, len: e - s + 1, range: (startLbl && endLbl) ? `${startLbl}–${endLbl}` : '' };
   };
   const dayPrefixZh = bestIsNextNight ? '明晚' : '今晚';
+  const bestTimeNoPrefixZh = String(bestTimeLbl || '').replace(/^(明晚|今晚)\s+/, '');
   if (bestInVis.score >= 40) {
     const win = findContiguous(h => h && !h.isDay && h.score >= 40);
     const startIdx = win ? win.s : bIdx;
@@ -61,26 +62,26 @@ export function formatWavePeakSummary({
       }
       return en
         ? `Possible window ~<strong>${bestTimeLbl}</strong>`
-        : `${dayPrefixZh} <strong>${bestTimeLbl}</strong> 預估有空檔`;
+        : `${dayPrefixZh} <strong>${bestTimeNoPrefixZh}</strong> 預估有空檔`;
     }
     if (bIdx >= 4) {
       if (win && win.len >= 2 && win.range) {
         return en
           ? `Best <strong>${win.range}</strong> · peaks ~<strong>${bestTimeLbl}</strong>`
-          : `${dayPrefixZh} <strong>${win.range}</strong> ${tierTagZh} · <strong>${bestTimeLbl}</strong> 最強`;
+          : `${dayPrefixZh} <strong>${win.range}</strong> ${tierTagZh} · <strong>${bestTimeNoPrefixZh}</strong> 最強`;
       }
       return en
         ? `Possible window ~<strong>${bestTimeLbl}</strong>`
-        : `${dayPrefixZh} <strong>${bestTimeLbl}</strong> 有望出現空檔`;
+        : `${dayPrefixZh} <strong>${bestTimeNoPrefixZh}</strong> 有望出現空檔`;
     }
     if (win && win.len >= 2 && win.range) {
       return en
         ? `Best <strong>${win.range}</strong> · peaks <strong>${bestTimeLbl}</strong>`
-        : `${dayPrefixZh} <strong>${win.range}</strong> ${tierTagZh} · <strong>${bestTimeLbl}</strong> 最強`;
+        : `${dayPrefixZh} <strong>${win.range}</strong> ${tierTagZh} · <strong>${bestTimeNoPrefixZh}</strong> 最強`;
     }
     return en
       ? `Brief window ~<strong>${bestTimeLbl}</strong>`
-      : `${dayPrefixZh} <strong>${bestTimeLbl}</strong> 短暫空檔`;
+      : `${dayPrefixZh} <strong>${bestTimeNoPrefixZh}</strong> 短暫空檔`;
   }
   if (bestInVis.score >= 18) {
     const win = findContiguous(h => h && !h.isDay && h.score >= 18);
@@ -93,8 +94,9 @@ export function formatWavePeakSummary({
       }
       return en
         ? `Clear ~<strong>${bestTimeLbl}</strong> · faint aurora`
-        : `${dayPrefixZh} <strong>${bestTimeLbl}</strong> 晴朗但極光偏弱`;
+        : `${dayPrefixZh} <strong>${bestTimeNoPrefixZh}</strong> 晴朗但極光偏弱`;
     }
+    const partialBreaks = (bestInVis.clear ?? 0) >= 45;
     if (startIdx >= 4) {
       if (win && win.len >= 2 && win.range) {
         return en
@@ -102,17 +104,17 @@ export function formatWavePeakSummary({
           : `${dayPrefixZh} <strong>${win.range}</strong> 預估普通`;
       }
       return en
-        ? `Thinner clouds ~<strong>${bestTimeLbl}</strong>`
-        : `${dayPrefixZh} <strong>${bestTimeLbl}</strong> 雲層稍薄`;
+        ? (partialBreaks ? `Partial breaks ~<strong>${bestTimeLbl}</strong>` : `Thinner clouds ~<strong>${bestTimeLbl}</strong>`)
+        : `${dayPrefixZh} <strong>${bestTimeNoPrefixZh}</strong> ${partialBreaks ? '多雲間有空檔' : '雲層稍薄'}`;
     }
     if (win && win.len >= 2 && win.range) {
       return en
         ? `Fair <strong>${win.range}</strong> · peaks <strong>${bestTimeLbl}</strong>`
-        : `${dayPrefixZh} <strong>${win.range}</strong> 普通 · <strong>${bestTimeLbl}</strong> 最佳`;
+        : `${dayPrefixZh} <strong>${win.range}</strong> 普通 · <strong>${bestTimeNoPrefixZh}</strong> 最佳`;
     }
     return en
-      ? `Brief break ~<strong>${bestTimeLbl}</strong>`
-      : `<strong>${bestTimeLbl}</strong> 雲層稍薄`;
+      ? (partialBreaks ? `Partial breaks ~<strong>${bestTimeLbl}</strong>` : `Brief break ~<strong>${bestTimeLbl}</strong>`)
+      : `<strong>${bestTimeLbl}</strong> ${partialBreaks ? '多雲間有空檔' : '雲層稍薄'}`;
   }
   if (bestInVis.clear >= 55) {
     return en
@@ -133,7 +135,7 @@ export function formatWavePeakSummary({
 export function formatHourScrubDetail({
   h, idx = 0, tStr = '', lastScore = null,
   fmtTempFn = (t) => `${Math.round(t)}°C`,
-  tierWord = '', scCol = 'var(--text)', noaaBlind = false, en = false
+  tierWord = '', scCol = 'var(--text)', noaaBlind = false, localCloudyActive = false, en = false
 } = {}) {
   const hasTemp = Number.isFinite(Number(h?.temp));
   const tInt = hasTemp ? (Math.round(Number(h.temp)) || 0) : null;
@@ -205,11 +207,14 @@ export function formatHourScrubDetail({
     ? (h.scoreHigh - h.scoreLow)
     : 0;
   const highSkyUncert = isTrend && !isGated && (clearSpread >= 40 || scoreSpread >= 35);
-  const trendTagHtml = (isTrend && !isGated && !noaaBlind)
+  const manualTagHtml = (localCloudyActive && idx === 0 && !isGated)
+    ? ` <span class="sb-tag sb-tag-warn">${en ? 'Your report' : '手動回報'}</span>`
+    : '';
+  const trendTagHtml = manualTagHtml || ((isTrend && !isGated && !noaaBlind)
     ? (highSkyUncert
         ? ` <span class="sb-tag sb-tag-warn">${term(TERMS.skyUncertain, en)}</span>`
         : ` <span class="sb-tag">${term(TERMS.trendRef, en)}</span>`)
-    : '';
+    : '');
   const clearPart = (isTrend && !h?.isDay)
     ? (en ? `~${h?.clear ?? 0}% clear` : `晴空約 ${h?.clear ?? 0}%`)
     : (en ? `${h?.clear ?? 0}% clear` : `晴空 ${h?.clear ?? 0}%`);
@@ -227,7 +232,7 @@ export function formatHourScrubDetail({
 /**
  * Format 3-Night Outlook row metrics with strict Co-Temporal Parity (INV-13 / INV-15):
  * - Tonight (idx === 0) ALWAYS displays the peak hour's clear-sky % and Kp (matching the 24h chart above),
- *   and if another (cloudier) hour reaches a much higher Kp (diff >= 0.8), explicitly splits peak vs night max.
+ *   and if another (cloudier) hour reaches a much higher Kp (diff >= 0.8 or G1+ threshold >= 5.0), explicitly splits peak vs night max.
  */
 export function formatOutlookRowStats({ n, idx = 0, en = false } = {}) {
   const isMismatch = Boolean(n?.peakCloudMismatch && Number.isFinite(n?.kpPeakClear));
@@ -244,14 +249,16 @@ export function formatOutlookRowStats({ n, idx = 0, en = false } = {}) {
 
   const maxKp = Number(n?.maxKp || 0);
   const peakKp = Number.isFinite(n?.peakKp) ? Number(n.peakKp) : null;
-  const kpSplit = Boolean((hasPeakWindow || idx === 0) && peakKp !== null && (maxKp - peakKp) >= 0.8);
+  const gSplit = Boolean(idx === 0 && (n?.gScale || 0) >= 1 && peakKp !== null && peakKp < 5.0 && maxKp >= 5.0);
+  const kpSplit = Boolean(((hasPeakWindow || idx === 0) && peakKp !== null && (maxKp - peakKp) >= 0.8) || gSplit);
+  const fmtDayKp = (v) => (v >= 4.5 && v < 5.0) ? v.toFixed(1) : String(Math.round(v));
   let kpTxt;
   if (n?.kpAvailable === false) {
     kpTxt = en ? 'Kp pending' : 'Kp 待發布';
   } else if (idx > 0) {
     kpTxt = kpSplit
-      ? (en ? `~Kp ${Math.round(peakKp)} (max ${Math.round(maxKp)})` : `約 Kp ${Math.round(peakKp)}（高至 ${Math.round(maxKp)}）`)
-      : (en ? `~Kp ${Math.round(maxKp)}` : `約 Kp ${Math.round(maxKp)}`);
+      ? (en ? `~Kp ${fmtDayKp(peakKp)} (max ${fmtDayKp(maxKp)})` : `約 Kp ${fmtDayKp(peakKp)}（高至 ${fmtDayKp(maxKp)}）`)
+      : (en ? `~Kp ${fmtDayKp(maxKp)}` : `約 Kp ${fmtDayKp(maxKp)}`);
   } else {
     kpTxt = kpSplit
       ? (en ? `Kp ${peakKp.toFixed(1)} (max ${maxKp.toFixed(1)})` : `Kp ${peakKp.toFixed(1)}（高至 ${maxKp.toFixed(1)}）`)
@@ -336,6 +343,10 @@ export function formatStormAlertDetail({
       : `天黑晴朗時，極光可能明顯增強並向${dirZh}擴展。`;
   }
 
+  const cloudBlockedNow = Boolean(sc && !sc.isTooBright && !sc.outOfZone && Number.isFinite(sc.skyScore) && sc.skyScore < 40);
+  const cloudNoteEn = cloudBlockedNow ? ' Local clouds are thick right now, keeping the live index low until skies break.' : '';
+  const cloudNoteZh = cloudBlockedNow ? '目前當地雲層較厚，所以即時指數偏低，須待雲縫開啟。' : '';
+
   let title;
   let body;
   let isActiveNow = false;
@@ -347,17 +358,19 @@ export function formatStormAlertDetail({
         ? (en ? 'NOAA Solar Storm (CME) Warning' : 'NOAA 太陽風暴（CME）即將抵達')
         : (en ? 'NOAA Solar Storm Shock Arrived' : 'NOAA 太陽風暴衝擊已抵達');
       body = en
-        ? `A CME shock can trigger sudden bursts within 30–60 min. ${localNote}`
-        : `太陽風暴衝擊可能在 30–60 分鐘內引發爆發。${localNote}`;
+        ? `A CME shock can trigger sudden bursts within 30–60 min. ${localNote}${cloudNoteEn}`
+        : `太陽風暴衝擊可能在 30–60 分鐘內引發爆發。${localNote}${cloudNoteZh}`;
     } else {
       const gEn = gNamesEn[lvl] || 'Geomagnetic';
       const gZh = gNamesZh[lvl] || '';
       title = isWarn
         ? (en ? `NOAA G${lvl} (${gEn}) Storm Watch` : `NOAA G${lvl} ${gZh}地磁暴預警`)
         : (en ? `NOAA G${lvl} (${gEn}) Storm Active` : `NOAA G${lvl} ${gZh}地磁暴進行中`);
+      const leadStatusEn = isWarn ? `Advance watch (not yet active), up to Kp ${stormKp}.` : `Active now, up to Kp ${stormKp}.`;
+      const leadStatusZh = isWarn ? `屬預先警報（尚未抵達），預估強度約 Kp ${stormKp}。` : `目前進行中，強度約達 Kp ${stormKp}。`;
       body = en
-        ? `Up to Kp ${stormKp}. ${localNote}`
-        : `強度約達 Kp ${stormKp}。${localNote}`;
+        ? `${leadStatusEn} ${localNote}${cloudNoteEn}`
+        : `${leadStatusZh}${localNote}${cloudNoteZh}`;
     }
   } else {
     const isNow = (scales?.currentScale || 0) >= 1;
@@ -374,9 +387,11 @@ export function formatStormAlertDetail({
     const watchTailZh = isNow
       ? '可搭配 24 小時預報看晴空時段。'
       : '可搭配未來三晚與逐時預報看晴空時段。';
+    const leadStatusEn = isNow ? `Active now up to G${lvl} (Kp ${stormKp}).` : `Advance watch (not yet active), forecast up to G${lvl} (Kp ${stormKp}).`;
+    const leadStatusZh = isNow ? `目前進行中，最高可達 G${lvl}（Kp ${stormKp}）。` : `屬預先警報（尚未抵達），預估最高達 G${lvl}（Kp ${stormKp}）。`;
     body = en
-      ? `${isNow ? 'Active' : 'Forecast'} up to G${lvl} (Kp ${stormKp}). ${localNote} ${watchTailEn}`
-      : `${isNow ? '目前' : '預估'}最高可達 G${lvl}（Kp ${stormKp}）。${localNote}${watchTailZh}`;
+      ? `${leadStatusEn} ${localNote}${cloudNoteEn} ${watchTailEn}`
+      : `${leadStatusZh}${localNote}${cloudNoteZh}${watchTailZh}`;
   }
 
   return {
@@ -393,19 +408,23 @@ export function formatStormAlertDetail({
 /**
  * Compute an honest clear-sky percentage range (e.g. 20–80%) when weather models diverge sharply
  * or ensemble spread is wide and no nearby ground station overrides it.
+ * Always anchors nowHour.clear inside [lo, hi] so the headline clear % never falls outside its own range.
  */
 export function computeHeroSkyRange({ cloudConsensus = null, nowHour = null, metarCalibrated = false } = {}) {
   if (metarCalibrated) return null;
+  const curClr = Number.isFinite(nowHour?.clear) ? Math.max(0, Math.min(100, Math.round(nowHour.clear))) : null;
   if (cloudConsensus && Number.isFinite(cloudConsensus.metAvg3h) && Number.isFinite(cloudConsensus.omAvg3h) && (cloudConsensus.diffPct ?? 0) >= 25) {
     const c1 = Math.max(0, Math.min(100, Math.round(100 - cloudConsensus.metAvg3h)));
     const c2 = Math.max(0, Math.min(100, Math.round(100 - cloudConsensus.omAvg3h)));
-    const lo = Math.min(c1, c2);
-    const hi = Math.max(c1, c2);
+    const lo = curClr !== null ? Math.min(c1, c2, curClr) : Math.min(c1, c2);
+    const hi = curClr !== null ? Math.max(c1, c2, curClr) : Math.max(c1, c2);
     if (hi - lo >= 20) return { lo, hi, spread: hi - lo, source: 'models' };
   }
   if (nowHour && Number.isFinite(nowHour.clearLow) && Number.isFinite(nowHour.clearHigh)) {
-    const lo = Math.max(0, Math.min(100, Math.round(nowHour.clearLow)));
-    const hi = Math.max(0, Math.min(100, Math.round(nowHour.clearHigh)));
+    const rawLo = Math.max(0, Math.min(100, Math.round(nowHour.clearLow)));
+    const rawHi = Math.max(0, Math.min(100, Math.round(nowHour.clearHigh)));
+    const lo = curClr !== null ? Math.min(rawLo, curClr) : rawLo;
+    const hi = curClr !== null ? Math.max(rawHi, curClr) : rawHi;
     if (hi - lo >= 35) return { lo, hi, spread: hi - lo, source: 'ensemble' };
   }
   return null;
@@ -568,7 +587,15 @@ export function buildHeroViewModel({
     }
   } else {
     pillTone = 'muted';
-    if (skyScore < 40 && aurScore >= 40) {
+    const isTwilightDim = !sc.isTooBright && Number.isFinite(sc.twilightFactor) && sc.twilightFactor < 0.75 && aurScore >= 40 && skyScore >= 35;
+    if (isTwilightDim) {
+      pillTone = 'amber';
+      headline = en ? 'Twilight Fading · Wait for Dark' : '暮光漸暗 · 天黑後更佳';
+      eyeText = en ? 'Sky still too bright' : '暮光尚強，不易辨識';
+      eyeTone = 'amber';
+      camText = en ? 'Better as sky darkens' : '待天色更暗後較佳';
+      camTone = 'amber';
+    } else if (skyScore < 40 && aurScore >= 40) {
       headline = en ? 'Cloud-Blocked · Active' : '雲層遮蔽 · 高空活躍';
       eyeText = en ? 'Blocked by thick cloud' : '厚雲遮擋視線';
       eyeTone = 'muted';
@@ -599,6 +626,11 @@ export function buildHeroViewModel({
     heroSub = stripEmDash(act.lead || '');
   } else if (act.actionType === 'daylight') {
     heroCue = stripEmDash(act.lead || act.title || '');
+  } else if (act.actionType === 'low-lat') {
+    heroCue = stripEmDash(act.title || '');
+    if (sc.outOfZone === 'need-storm' && act.lead) {
+      heroSub = stripEmDash(act.lead);
+    }
   } else if (act.actionType === 'go') {
     const { lookSouth, isOverhead, dirZh, dirEn } = resolveViewDir();
     const dirCueZh = total >= 65
@@ -628,6 +660,10 @@ export function buildHeroViewModel({
                   : `Clear sky · watch ${dirEn}${isOverhead ? '' : ' low on horizon'} for faint aurora`)
               : 'Aurora active · watch for cloud gaps'));
     heroCue = en ? dirCueEn : dirCueZh;
+    if (act.safetyCue) heroSub = stripEmDash(act.safetyCue);
+  } else if (act.actionType === 'wait' && act.preserveCue) {
+    heroCue = stripEmDash(act.title || '');
+    heroSub = stripEmDash(act.lead || '');
   } else if (act.actionType === 'wait' && total >= 18 && total < 40) {
     const { isOverhead, dirZh, dirEn } = resolveViewDir();
     if (act.stayAdvisor) {

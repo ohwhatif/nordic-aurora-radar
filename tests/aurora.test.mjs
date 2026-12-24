@@ -5460,7 +5460,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v93');
+  assert.equal(api.ENGINE_VERSION, 'v94');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5538,10 +5538,86 @@ test('96. v93 Score Scale Clarity (/99 + Tier Benchmark) & Zero-Orphan Hero Foot
   assert.ok(!appSrc.includes("heroTags.join('<span class=\"meta-sep\""), 'heroTags must use flex gap instead of inline .meta-sep hairline');
 });
 
+test('97. v94 Physics-First Single-Channel C0 Engine & MiroFish Crowd-Audit Guards', async () => {
+  const { buildShareCardPayload } = await import('../src/share-card.js');
+  const charts = await import('../src/charts.js');
 
+  // (a) Single-channel C0 physics: zero additive precondAdj/pdynAdj & zero step cliffs across shock/substorm boundaries
+  const baseP = { lat: 69.65, lon: 18.96, cloudNow: 15, sunAlt: -20, bz: -6, speed: 500, kp: 2.0, ovation: 25, newell: 9500, preconditionedNewell60: 8500, pdyn: 4.5, mlt: 0 };
+  const expShock = api.explainAuroraScore({ ...baseP, shockJumpNpa: 4.2, lang: 'zh' });
+  assert.equal(expShock.breakdown.precondAdj, 0, 'v94 removes double-counted additive precondAdj');
+  assert.equal(expShock.breakdown.pdynAdj, 0, 'v94 removes double-counted additive pdynAdj');
+  assert.ok(expShock.breakdown.activeBoosts.includes('preconditioned'), '120m preconditioning boost still truthfully attributed');
+  assert.ok(expShock.breakdown.activeBoosts.includes('pressure-shock'), 'pressure shock boost still truthfully attributed');
 
+  const sBeforeShock = api.computeAuroraScore({ ...baseP, shockJumpNpa: 2.95 }).total;
+  const sAfterShock = api.computeAuroraScore({ ...baseP, shockJumpNpa: 3.05 }).total;
+  assert.ok(sAfterShock >= sBeforeShock && (sAfterShock - sBeforeShock) <= 2,
+    `C0 shock ramp must have zero step cliff across 3.0 nPa (${sBeforeShock} -> ${sAfterShock})`);
 
+  const sBeforeSub = api.computeAuroraScore({ ...baseP, substormJumpNt: 14.9 }).total;
+  const sAfterSub = api.computeAuroraScore({ ...baseP, substormJumpNt: 15.1 }).total;
+  assert.ok(sAfterSub >= sBeforeSub && (sAfterSub - sBeforeSub) <= 2,
+    `C0 substorm Kp ramp must have zero step cliff across 15 nT (${sBeforeSub} -> ${sAfterSub})`);
 
+  // (b) Twilight + strong aurora never contradicts Pillar 2 with "極光活動偏弱" / "Quiet Geomagnetic Activity"
+  const twSc = api.computeAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 15, sunAlt: -4.8, bz: -6, speed: 520, kp: 4.5, ovation: 55, newell: 9000, mlt: 22 });
+  assert.ok(!twSc.isTooBright && twSc.total < 18 && twSc.auroraScore >= 50, `Twilight scenario precondition failed: ${JSON.stringify(twSc)}`);
+  const twAct = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96, sc: twSc, bestDark: { time: '22:00', clear: 85, score: 72 }, kp: 4.5, lang: 'zh'
+  });
+  const twVmZh = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: twSc, kp: 4.5, act: twAct, en: false });
+  const twVmEn = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: twSc, kp: 4.5, act: twAct, en: true });
+  assert.ok(twVmZh.headline.includes('暮光') && !twVmZh.headline.includes('偏弱'), `Twilight ZH headline must mention twilight, got: ${twVmZh.headline}`);
+  assert.ok(twVmEn.headline.includes('Twilight') && !twVmEn.headline.includes('Quiet'), `Twilight EN headline must mention twilight, got: ${twVmEn.headline}`);
+  assert.equal(twAct.preserveCue, true, 'Twilight wait action must preserve its specific cue');
 
+  // (c) Go safety cue, incoming surge clock, and foot-mode indoor warmup
+  const goSc = { total: 74, skyScore: 90, auroraScore: 82, darkScore: 98, isTooBright: false, magLat: 64, neededKp: 1, outOfZone: null };
+  const goAct = api.synthesizeTonightAction({ lat: 66.5, lon: 25.7, sc: goSc, nowHour: { windChill: -26 }, kp: 4.0, lang: 'zh' });
+  const goVm = copyFmt.buildHeroViewModel({ pos: { lat: 66.5, lon: 25.7 }, sc: goSc, kp: 4.0, act: goAct, en: false });
+  assert.ok(goVm.heroSub.includes('-26°C') && goVm.heroSub.includes('防凍'), `Go heroSub must surface frostbite safety cue, got: ${goVm.heroSub}`);
 
+  const footRec = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96,
+    sc: { total: 22, skyScore: 80, auroraScore: 28, darkScore: 98, isTooBright: false, outOfZone: null },
+    bal: { etaMin: 40, nextBz: 1.5 },
+    substormPhase: { phase: 'recovery' },
+    travelMode: 'foot', nowDate: new Date('2026-12-23T21:00:00Z'), timeZone: 'Europe/Oslo', lang: 'zh'
+  });
+  assert.ok(!footRec.title.includes('回車') && !footRec.lead.includes('回車') && footRec.title.includes('室內'),
+    `Foot-mode recovery must tell walkers to warm up indoors, got: ${footRec.title} / ${footRec.lead}`);
 
+  // (d) summarizeCompass de-prioritizes returnHazard when a safe clear alternative exists
+  const compRet = api.summarizeCompass([
+    { key: 'here', label: '原地', avg3h: 90, nowC: 90, maxWind3h: 3, maxPrecip3h: 0, temp: -5 },
+    { key: 'a', label: 'A 路線', avg3h: 15, nowC: 20, maxWind3h: 4, maxPrecip3h: 0, temp: -5, returnHazard: true, roadKm: 60 },
+    { key: 'b', label: 'B 路線', avg3h: 22, nowC: 25, maxWind3h: 4, maxPrecip3h: 0, temp: -5, returnHazard: false, roadKm: 65 }
+  ], 'zh');
+  assert.equal(compRet.bestKey, 'b', `summarizeCompass must prefer safe-return corridor B over return-blizzard A, got ${compRet.bestKey}`);
+
+  // (e) No duplicate "明晚 明晚", safe Day+1 Kp 4.7 display, anchored sky range, INV-13 share card parity & daylight overcast icon
+  const waveHtml = copyFmt.formatWavePeakSummary({
+    vis: [{ time: '22:00', isDay: false, score: 52, clear: 80 }],
+    bestInVis: { time: '22:00', isDay: false, score: 52, clear: 80 },
+    bestTimeLbl: '明晚 22:00', bestIsNextNight: true, en: false
+  });
+  assert.ok(!waveHtml.includes('明晚 <strong>明晚'), `Wave summary must never duplicate 明晚 prefix: ${waveHtml}`);
+
+  const row47 = copyFmt.formatOutlookRowStats({ n: { maxKp: 4.7, peakKp: 4.7, bestClear: 70, peakClear: 70, bestNightScore: 55, bestWindow: '22:00' }, idx: 1, en: true });
+  assert.ok(row47.kpTxt.includes('4.7') && !row47.kpTxt.includes('Kp 5'), `Day+1 Kp 4.7 must not round up to Kp 5 storm threshold: ${row47.kpTxt}`);
+
+  const anchored = copyFmt.computeHeroSkyRange({ cloudConsensus: { metAvg3h: 20, omAvg3h: 65, diffPct: 45 }, nowHour: { clear: 25 } });
+  assert.ok(anchored && anchored.lo <= 25 && anchored.hi >= 25, `computeHeroSkyRange must contain nowHour.clear (25): ${JSON.stringify(anchored)}`);
+
+  const cardPayload = buildShareCardPayload({
+    pos: { lat: 69.65, lon: 18.96 }, posName: 'Tromsø',
+    sc: { total: 55, skyScore: 80, auroraScore: 70, darkScore: 98, isTooBright: false, grade: '🟢 適合觀測' },
+    nights3: [{ dayLabel: '今晚', bestNightScore: 48, bestClear: 92, peakClear: 60, kpPeakClear: 18, peakCloudMismatch: true, tone: 'warn' }],
+    lang: 'zh'
+  });
+  assert.equal(cardPayload.outlook[0].clear, '18%', `Share Card must honor peakCloudMismatch/kpPeakClear (INV-13), got ${cardPayload.outlook[0].clear}`);
+
+  const overcastDaySvg = charts.buildSkyFactorIcon(15, true);
+  assert.ok(!overcastDaySvg.includes('<circle cx="8" cy="8" r="3.1"'), 'Daylight heavy overcast must render cloud icon instead of bright sun');
+});

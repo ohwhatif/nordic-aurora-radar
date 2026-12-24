@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'aurora-radar-shell-';
-const CACHE_NAME = 'aurora-radar-shell-v93';
+const CACHE_NAME = 'aurora-radar-shell-v94';
 const FETCH_TIMEOUT_MS = 3500;
 const SHELL_ASSETS = [
   './',

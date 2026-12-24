@@ -262,8 +262,8 @@ export const STATIC_TEXT_MAP = {
   linkSolarWind: ['NOAA 太陽風 ↗', 'NOAA Solar Wind ↗'],
   linkGfz: ['GFZ 30 分地磁 ↗', 'GFZ 30m Geomag ↗'],
   tsNoaaSyncNote: [
-    '直連 NOAA 每 3 小時滾動更新；核對警報請看「NOAA 風暴警報」，今晚極光範圍請看「NOAA 極光總覽」。',
-    'Live 3h NOAA feed; verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".'
+    '太陽風約 1 分鐘更新 · Kp 與警報每 3 小時滾動更新；核對警報請看「NOAA 風暴警報」，今晚範圍請看「NOAA 極光總覽」。',
+    '1m solar wind · 3h Kp & alerts; verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".'
   ],
   tsSealLink: ['GitHub 開源（MIT · 無 Cookie）↗', 'Open source (MIT · cookieless) ↗'],
   tsValReportLink: ['每日實測驗證頁 ↗', 'Live verification ↗'],
@@ -379,8 +379,8 @@ export function renderTrustStatGrid($, pos, en) {
         ? `<div class="ts-stat"><strong>Tri-Nation Sky Sensors</strong><span>METAR · SMHI · FMI ≤55 km (+0–6h)</span></div>`
         : `<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live METAR 6h bias ≤55 km (+0–6h)</span></div>`) +
       (inNordic
-        ? `<div class="ts-stat"><strong>4-Center NWP + 51m ENS</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>`
-        : `<div class="ts-stat"><strong>4-Center NWP + 51m ENS</strong><span>ECMWF · UKMO · ICON · 51m adaptive</span></div>`);
+        ? `<div class="ts-stat"><strong>4-Center NWP + 51-member ENS</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>`
+        : `<div class="ts-stat"><strong>4-Center NWP + 51-member ENS</strong><span>ECMWF · UKMO · ICON · 51-member adaptive</span></div>`);
   } else {
     tsG.innerHTML =
       `<div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°）· IGRF-14</span></div>` +

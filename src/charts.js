@@ -699,7 +699,7 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
  */
 export function buildSkyFactorIcon(clearPct = 0, isTooBright = false) {
   const c = clampNum(clearPct, 0, 100, 0);
-  if (isTooBright) {
+  if (isTooBright && c >= 40) {
     return `<svg viewBox="0 0 16 16" fill="none" stroke="var(--blue)" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1" fill="var(--blue)" fill-opacity="0.14"/><path d="M8 2v1.3M8 12.7V14M2 8h1.3M12.7 8H14M3.8 3.8l.9.9M11.3 11.3l.9.9M12.2 3.8l-.9.9M4.7 11.3l-.9.9"/></svg>`;
   }
   if (c >= 70) {

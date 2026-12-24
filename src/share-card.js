@@ -67,6 +67,12 @@ export function buildShareCardPayload({
     : '';
 
   const rawNights = (Array.isArray(nights3) ? nights3 : []).slice(0, 3);
+  const pickNightClear = (n) => {
+    if (n?.peakCloudMismatch && Number.isFinite(n?.kpPeakClear)) return n.kpPeakClear;
+    if (Number.isFinite(n?.peakClear)) return n.peakClear;
+    if (Number.isFinite(n?.bestClearPct)) return n.bestClearPct;
+    return Number.isFinite(n?.bestClear) ? n.bestClear : null;
+  };
   const hasExplicitBest = !isBlind && rawNights.some(n => Boolean(n?.isBest));
   let bestNightIdx = -1;
   if (!isBlind && !hasExplicitBest) {
@@ -75,7 +81,8 @@ export function buildShareCardPayload({
     rawNights.forEach((n, idx) => {
       if (n?.kpAvailable === false) return;
       const s = Number.isFinite(n?.bestNightScore) ? n.bestNightScore : -1;
-      const c = Number.isFinite(n?.bestClearPct) ? n.bestClearPct : (Number.isFinite(n?.bestClear) ? n.bestClear : -1);
+      const cVal = pickNightClear(n);
+      const c = cVal !== null ? cVal : -1;
       if (s > topScore || (s === topScore && s >= 18 && c > topClear)) {
         topScore = s;
         topClear = c;
@@ -85,10 +92,11 @@ export function buildShareCardPayload({
   }
   const outlook = rawNights.map((n, idx) => {
     const rowPending = n?.kpAvailable === false;
+    const clrVal = pickNightClear(n);
     return {
       day: String(n?.dayLabel || '--'),
       score: (!rowPending && Number.isFinite(n?.bestNightScore)) ? `${n.bestNightScore}` : '--',
-      clear: Number.isFinite(n?.bestClearPct) ? `${n.bestClearPct}%` : (Number.isFinite(n?.bestClear) ? `${n.bestClear}%` : '--'),
+      clear: clrVal !== null ? `${clrVal}%` : '--',
       tone: rowPending ? 'muted' : (n?.tone || 'muted'),
       isBest: rowPending ? false : (hasExplicitBest ? Boolean(n?.isBest) : (idx === bestNightIdx))
     };
