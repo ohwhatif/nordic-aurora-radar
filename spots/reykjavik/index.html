@@ -43,10 +43,12 @@
     }
     .spot-cta.primary { background: var(--green-bg); border: 1px solid var(--green-border); color: var(--green-text); }
     .spot-cta.secondary { background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text); }
-    .spot-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
-    .spot-kv { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 11px; }
+    .spot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    @media (max-width: 520px) { .spot-grid { grid-template-columns: 1fr; } }
+    .spot-kv { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 11px; min-width: 0; }
     .spot-kv span { display: block; font-size: 0.72rem; color: var(--muted); margin-bottom: 3px; }
-    .spot-kv strong { font-size: 0.88rem; color: var(--text); line-height: 1.35; }
+    .spot-kv strong { font-size: 0.88rem; color: var(--text); line-height: 1.35; overflow-wrap: anywhere; }
+    .spot-tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .spot-tbl { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.82rem; }
     .spot-tbl th, .spot-tbl td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
     .spot-tbl th { color: var(--muted); font-size: 0.74rem; font-weight: 700; }
@@ -104,6 +106,7 @@
     <section class="card">
       <h2>360° Clear-Sky Driving Corridors｜周邊晴空追光路線</h2>
       <p class="spot-sub" style="margin-bottom:6px;">Road-verified winter backup directions plotted on the live 360° polar radar with wind, snow &amp; black-ice safety checks.</p>
+      <div class="spot-tbl-wrap">
       <table class="spot-tbl">
         <thead><tr><th>Corridor｜方向</th><th>Road</th><th>Microclimate &amp; Road Notes｜微氣候與路況備註</th></tr></thead>
         <tbody>
@@ -129,6 +132,7 @@
     </tr>
         </tbody>
       </table>
+      </div>
       <div style="margin-top:12px;font-size:0.8rem;color:var(--muted);">
         Official road &amp; closure status｜官方即時路況：<a href="https://umferdin.is/en" target="_blank" rel="noopener noreferrer" style="color:var(--green);">Iceland Umferðin Road Status / 冰島 Umferðin 即時路況 ↗</a>
       </div>

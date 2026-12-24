@@ -4205,7 +4205,7 @@ test('77. v74 Apple 1P Multi-Orientation Observatory, Zero Undefined CSS Vars, S
     ['railStandbyTxt', '待機模式', 'Standby'],
     ['railLangTxt', 'English', '繁體中文'],
     ['railTrustTxt', '說明', 'Info'],
-    ['railMoreTxt', '更多地點與我的行程…', 'All 18 hubs & my trip…'],
+    ['railMoreTxt', '更多地點與行程…', 'More cities & trip…'],
     ['hdrShareCardTxt', '存成圖卡', 'Save card'],
     ['hdrShareLinkTxt', '分享連結', 'Share']
   ];
@@ -5460,7 +5460,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v97');
+  assert.equal(api.ENGINE_VERSION, 'v98');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5849,6 +5849,67 @@ test('100. v97 Global Aurora-Zone Accuracy (Harbin/East Asia/Siberia/Global META
     '.sheet-quick-actions must use minmax(0, 1fr) to prevent mobile horizontal blowout');
   assert.ok(cssSrc.includes('overflow-x: hidden; overflow-y: auto;'), '.sheet-body must lock overflow-x: hidden');
 });
+
+test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Global Share Card Brand & EN Overhead Cue', async () => {
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+  const shareSrc = fs.readFileSync(path.join(ROOT, 'src/share-card.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+
+  // (a) Top segmented nav selector bug fixed (zero dead .bottom-nav-inner typo!) + Tab 3 card containment + mobile 1-col tiers + Standby XL wrap
+  assert.ok(!cssSrc.includes('.bottom-nav-inner'), 'styles.css must never contain dead .bottom-nav-inner selector typo');
+  assert.ok(cssSrc.includes('.bottom-inner { display: inline-grid; grid-template-columns: repeat(3, auto); gap: 2px; }'),
+    'styles.css must size tablet/landscape .bottom-inner tracks with repeat(3, auto)');
+  assert.ok(cssSrc.includes('.ts-tiers { display: grid; grid-template-columns: 1fr;'),
+    '.ts-tiers must default to 1-column on mobile phones to prevent skinny multi-line crush');
+  assert.ok(cssSrc.includes('body.a11y-large .sb-hdr { flex-wrap: wrap;'),
+    'Standby HUD header must wrap cleanly under a11y-large so city name never truncates to ellipsis');
+  assert.ok(cssSrc.includes('body.a11y-large .fc-conf-btn { white-space: normal;'),
+    '#fcConfBtn must allow clean wrapping under a11y-large/xlarge to prevent 24px XXL horizontal overflow');
+  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v98'"), 'sw.js CACHE_NAME must match v98');
+
+  // (b) Zero NWP/ENS/MHD/Hp30/AUC jargon in traveler-facing Trust Sheet stat grid, verification card & confidence copy
+  const { renderTrustStatGrid } = await import('../src/i18n.js');
+  for (const pos of [
+    { lat: 69.65, lon: 18.96 },
+    { lat: 64.84, lon: -147.72 },
+    { lat: -45.03, lon: 168.66 },
+    { lat: 45.75, lon: 126.65 }
+  ]) {
+    for (const en of [false, true]) {
+      const fake = { innerHTML: '' };
+      renderTrustStatGrid((id) => (id === 'tsStatGrid' ? fake : null), pos, en);
+      assert.ok(!/\b(NWP|ENS|MHD|Hp30|AUC|PNG)\b/.test(fake.innerHTML),
+        `tsStatGrid leaked engineering jargon (${pos.lat},${pos.lon},en=${en}): ${fake.innerHTML}`);
+    }
+  }
+  assert.ok(!htmlSrc.includes('MHD Dst'), 'index.html static fallback must not show MHD Dst jargon');
+  assert.ok(!appSrc.includes('30d GFZ Hp30') && !appSrc.includes('L1 ROC-AUC') && !appSrc.includes('raw NWP output'),
+    'Traveler-facing Trust Sheet cards must not leak Hp30, ROC-AUC, or raw NWP jargon');
+  const expEn = api.explainAuroraScore({
+    lat: 45.75, lon: 126.65, cloudNow: 45, sunAlt: -25, kp: 5.0, bz: -6, speed: 500, mlt: 23,
+    usedMet: false,
+    cloudConsensus: { metAvg3h: 20, omAvg3h: 70, diffPct: 50, level: 'low', modelCount: 2 },
+    lang: 'en'
+  });
+  assert.ok(!/\bNWP\b/.test(`${expEn.confidence.badge} ${expEn.confidence.detail}`), `Confidence detail leaked NWP jargon: ${expEn.confidence.detail}`);
+
+  // (c) Global Share Card top brand stamp & EN high-lat expanded-oval overhead direction cue
+  assert.ok(shareSrc.includes("ctx.fillText('AURORA RADAR'") && !shareSrc.includes("ctx.fillText('NORDIC AURORA RADAR'"),
+    'Share Card must use global AURORA RADAR header stamp');
+  const { buildHeroViewModel } = await import('../src/copy-formatters.js');
+  const vmTromso = buildHeroViewModel({
+    pos: { lat: 69.65, lon: 18.96 },
+    sc: { total: 48, skyScore: 55, auroraScore: 90, darkScore: 99, effKp: 6.2, magLat: 67, isTooBright: false, outOfZone: null },
+    kp: 5.0, mltNow: 23,
+    act: { actionType: 'go', title: 'Go out now' },
+    en: true
+  });
+  assert.ok(/overhead/i.test(vmTromso.heroCue),
+    `Tromsø expanded-oval EN heroCue must explicitly mention overhead (never ambiguous southern-only), got "${vmTromso.heroCue}"`);
+});
+
 
 
 

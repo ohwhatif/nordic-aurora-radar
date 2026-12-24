@@ -168,12 +168,12 @@ export const STATIC_TEXT_MAP = {
   sbLblBz: ['太陽風 Bz', 'Solar wind Bz'],
   sbDualEyeLbl: ['肉眼', 'Eye'],
   sbDualCamLbl: ['夜拍', 'Camera'],
-  sbSensSensitive: ['微光 ≥20', 'Sensitive ≥20'],
-  sbSensStandard: ['標準 ≥40', 'Standard ≥40'],
+  sbSensSensitive: ['微光 ≥20', 'Faint ≥20'],
+  sbSensStandard: ['標準 ≥40', 'Normal ≥40'],
   sbSensStrong: ['強爆發 ≥65', 'Strong ≥65'],
   sbTestBtn: ['試聽提示音', 'Test chime'],
   sbSyncBtn: ['更新', 'Refresh'],
-  sbStopBtn: ['關閉監測', 'Stop monitor'],
+  sbStopBtn: ['關閉監測', 'Stop'],
   sbAckBtn: ['知道了', 'Got it'],
   sbDisclaimer: [
     '網頁待機需保持畫面開啟，建議接上車充或床頭電源；達標時每 15 分鐘最多響鈴一次。',
@@ -189,7 +189,7 @@ export const STATIC_TEXT_MAP = {
   railLocLbl: ['觀測地點', 'Locations'],
   railSearchTxt: ['搜尋…', 'Search…'],
   railGpsTxt: pair(TERMS.location.useMyLoc),
-  railMoreTxt: ['更多地點與我的行程…', 'All 18 hubs & my trip…'],
+  railMoreTxt: ['更多地點與行程…', 'More cities & trip…'],
   railRedTxt: ['紅光夜視', 'Red light'],
   railStandbyTxt: ['待機模式', 'Standby'],
   railLangTxt: ['English', '繁體中文'],
@@ -367,38 +367,38 @@ export function renderTrustStatGrid($, pos, en) {
     tsG.innerHTML =
       `<div class="ts-stat"><strong>Sun 0.006° · Mag 0.24°</strong><span>JPL DE441 (Moon ≤0.74°) · IGRF-14</span></div>` +
       (inFmiMag
-        ? `<div class="ts-stat"><strong>NOAA + FMI Ground Mag</strong><span>L1 Wind · GOES · MHD Dst · Nordic Bx</span></div>`
+        ? `<div class="ts-stat"><strong>NOAA + FMI Ground Mag</strong><span>L1 Wind · GOES · 1h Geomag · Nordic Bx</span></div>`
         : (usgsMag
-            ? `<div class="ts-stat"><strong>NOAA + USGS Ground Mag</strong><span>L1 Wind · GOES · MHD Dst · ${usgsMag.code} 1m H</span></div>`
+            ? `<div class="ts-stat"><strong>NOAA + USGS Ground Mag</strong><span>L1 Wind · GOES · 1h Geomag · ${usgsMag.code} 1m H</span></div>`
             : (inAwuk
-                ? `<div class="ts-stat"><strong>NOAA + AuroraWatch UK</strong><span>L1 Wind · GOES · MHD Dst · UK Ground Mag</span></div>`
+                ? `<div class="ts-stat"><strong>NOAA + AuroraWatch UK</strong><span>L1 Wind · GOES · 1h Geomag · UK Ground Mag</span></div>`
                 : (interMag
-                    ? `<div class="ts-stat"><strong>NOAA + INTERMAGNET</strong><span>L1 Wind · GOES · MHD Dst · ${interMag.code} 1m Mag</span></div>`
-                    : `<div class="ts-stat"><strong>15 NOAA Space Feeds</strong><span>1m L1 Wind · GOES · OVATION · MHD Dst</span></div>`)))) +
+                    ? `<div class="ts-stat"><strong>NOAA + INTERMAGNET</strong><span>L1 Wind · GOES · 1h Geomag · ${interMag.code} 1m Mag</span></div>`
+                    : `<div class="ts-stat"><strong>15 NOAA Space Feeds</strong><span>1m L1 Wind · GOES · OVATION · 1h Geomag</span></div>`)))) +
       (inNordic
         ? `<div class="ts-stat"><strong>Tri-Nation Sky Sensors</strong><span>METAR · SMHI · FMI ≤55 km (+0–6h)</span></div>`
         : `<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live METAR 6h bias ≤55 km (+0–6h)</span></div>`) +
       (inNordic
-        ? `<div class="ts-stat"><strong>4-Center NWP + 51-member ENS</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>`
-        : `<div class="ts-stat"><strong>4-Center NWP + 51-member ENS</strong><span>ECMWF · UKMO · ICON · 51-member adaptive</span></div>`);
+        ? `<div class="ts-stat"><strong>4 Global Weather Models</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON (51 runs)</span></div>`
+        : `<div class="ts-stat"><strong>4 Global Weather Models</strong><span>ECMWF · UKMO · ICON · 51-run blend</span></div>`);
   } else {
     tsG.innerHTML =
       `<div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°）· IGRF-14</span></div>` +
       (inFmiMag
-        ? `<div class="ts-stat"><strong>NOAA + 北歐 FMI 地磁網</strong><span>1m 太陽風 · GOES · MHD Dst · 當地磁力儀</span></div>`
+        ? `<div class="ts-stat"><strong>NOAA + 北歐 FMI 地磁網</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · 當地磁力儀</span></div>`
         : (usgsMag
-            ? `<div class="ts-stat"><strong>NOAA + 美國 USGS 地磁</strong><span>1m 太陽風 · GOES · MHD Dst · ${usgsMag.code} 實測</span></div>`
+            ? `<div class="ts-stat"><strong>NOAA + 美國 USGS 地磁</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · ${usgsMag.code} 實測</span></div>`
             : (inAwuk
-                ? `<div class="ts-stat"><strong>NOAA + 英國 AuroraWatch</strong><span>1m 太陽風 · GOES · MHD Dst · 英國地磁實測</span></div>`
+                ? `<div class="ts-stat"><strong>NOAA + 英國 AuroraWatch</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · 英國地磁實測</span></div>`
                 : (interMag
-                    ? `<div class="ts-stat"><strong>NOAA + INTERMAGNET 地磁</strong><span>1m 太陽風 · GOES · MHD Dst · ${interMag.code} 觀測站</span></div>`
-                    : `<div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · MHD Dst</span></div>`)))) +
+                    ? `<div class="ts-stat"><strong>NOAA + INTERMAGNET 地磁</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · ${interMag.code} 觀測站</span></div>`
+                    : `<div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · 1h 地磁預報</span></div>`)))) +
       (inNordic
         ? `<div class="ts-stat"><strong>北歐三國地面雲量實測</strong><span>METAR · SMHI · FMI 6h 校正（+0–6h）</span></div>`
         : `<div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內 METAR 6h 偏差融合（+0–6h）</span></div>`) +
       (inNordic
-        ? `<div class="ts-stat"><strong>4 氣象中心 · 51 成員系集</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>`
-        : `<div class="ts-stat"><strong>4 氣象中心 · 51 成員系集</strong><span>ECMWF · UKMO · ICON · 51 成員動態加權</span></div>`);
+        ? `<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>`
+        : `<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>ECMWF · UKMO · ICON · 51 組動態加權</span></div>`);
   }
 }
 
@@ -423,7 +423,7 @@ export function applyStaticI18n({ $, en, currentPos, currentCamKey, hasLiveState
   }
 
   const ci = $('cityInput');
-  if (ci) ci.placeholder = en ? 'Search city (e.g. Reykjavik, Abisko)' : '搜尋地名（如冰島、特羅姆瑟）';
+  if (ci) ci.placeholder = en ? 'Search city (e.g. Tromsø)' : '搜尋城市（如特羅姆瑟）';
 
   const rl = $('radarLeg');
   if (rl) {

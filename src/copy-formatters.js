@@ -652,7 +652,7 @@ export function buildHeroViewModel({
           : `Go out now · move away from city lights, look ${dirEn}`)
       : (total >= 40
           ? (isOverhead && !inStrongGlare
-              ? (lookSouth ? 'Good time to head out · watch the southern sky' : 'Good time to head out · watch the northern sky')
+              ? (lookSouth ? 'Good time to head out · watch overhead and south' : 'Good time to head out · watch overhead and north')
               : `Good time to head out · look ${dirEn} away from city lights`)
           : (skyScore >= 55
               ? (inStrongGlare

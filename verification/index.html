@@ -82,13 +82,15 @@
         </div>
       </div>
 
-      <table class="v-tbl" style="margin-top:12px;">
+      <div style="overflow-x:auto;margin-top:12px;">
+      <table class="v-tbl" style="margin-top:0;">
         <thead><tr><th>True Initialized 24–48h NWP (9 Global Hubs, N = 9,692h)｜真實 24–48h 初始化預報對照</th><th>All-Sky MAE <span style="font-weight:400;opacity:.75;">(lower is better)</span></th><th>False-Clear 假晴空</th><th>Economic Value V(0.20)</th></tr></thead>
         <tbody>
           <tr><td>Raw 24–48h Initialized NWP (previous_day1)｜原始 24–48h 數值預報</td><td class="num">21.7%</td><td class="num">21.6%</td><td class="num">0.253</td></tr>
-          <tr><td><strong>Nordic Aurora Radar (+1h Causal METAR OI)｜融合即時 METAR 同化</strong></td><td class="num"><strong style="color:var(--green-text);">13.1%</strong></td><td class="num"><strong style="color:var(--green-text);">7.6%</strong></td><td class="num"><strong style="color:var(--green-text);">0.604</strong></td></tr>
+          <tr><td><strong>Aurora Radar (+1h Causal METAR OI)｜融合即時 METAR 同化</strong></td><td class="num"><strong style="color:var(--green-text);">13.1%</strong></td><td class="num"><strong style="color:var(--green-text);">7.6%</strong></td><td class="num"><strong style="color:var(--green-text);">0.604</strong></td></tr>
         </tbody>
       </table>
+      </div>
     </section>
 
     <!-- 2. LIVE DAILY PROSPECTIVE MONITOR -->
@@ -129,6 +131,7 @@
       <p class="v-sub" style="margin-bottom:6px;">
         Precomputed from European Space Agency Copernicus GLO-30 DEM (0.8–40 km, Earth curvature + refraction R_eff = 7320 km, 5-point ±400 m conservative minimum) across 112 curated aurora hubs &amp; corridors. Strictly advisory; never distorts 0–99 scores and never interpolates beyond 1.5 km.
       </p>
+      <div style="overflow-x:auto;">
       <table class="v-tbl">
         <thead><tr><th>Spot｜觀測點</th><th>Aurora Azimuth Ridge｜極光方位山脊下界</th><th>Field Reality｜現場意義</th></tr></thead>
         <tbody>
@@ -139,11 +142,12 @@
           <tr><td><strong>Yellowknife / Rovaniemi / Abisko (Lake)</strong></td><td class="num"><strong>0°–1°</strong></td><td>Wide-open horizon; zero false warnings / 開闊視野零誤報</td></tr>
         </tbody>
       </table>
+      </div>
       <div class="v-acts">
         <a class="v-btn primary" href="../">Open Live Aurora Radar｜開啟即時雷達 →</a>
         <a class="v-btn" href="https://github.com/ohwhatif/nordic-aurora-radar/blob/main/VALIDATION.md" target="_blank" rel="noopener noreferrer">Full VALIDATION.md ↗</a>
         <a class="v-btn" href="https://github.com/ohwhatif/nordic-aurora-radar/issues/new?template=field-sky-report.yml" target="_blank" rel="noopener noreferrer">GitHub Field Report｜現場回報 ↗</a>
-        <a class="v-btn" href="mailto:hello@ohwhatif.com?subject=Nordic%20Aurora%20Radar%20Verification">Email hello@ohwhatif.com ↗</a>
+        <a class="v-btn" href="mailto:hello@ohwhatif.com?subject=Aurora%20Radar%20Verification">Email hello@ohwhatif.com ↗</a>
         <a class="v-btn" href="https://ohwhatif.com/">More free tools · OhWhatIf ↗</a>
       </div>
     </section>

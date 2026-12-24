@@ -484,6 +484,13 @@ html { font-size: ${rootPx}px !important; }
           issues.push('WIDE_HERO_NOT_PANORAMIC: stageW=' + stgR.width.toFixed(1) + ' bodyW=' + bodyR.width.toFixed(1));
         }
       }
+      if (vw >= 720 && vw < 1024 && !isPhoneLandscape) {
+        const locR = document.querySelector('.hdr-loc-btn').getBoundingClientRect();
+        const toolsR = document.querySelector('.hdr-tools').getBoundingClientRect();
+        if (locR.right > navRect.left - 4 || navRect.right > toolsR.left - 4) {
+          issues.push('TABLET_TOP_NAV_CLASH: locR=' + locR.right.toFixed(1) + ' nav=[' + navRect.left.toFixed(1) + ',' + navRect.right.toFixed(1) + '] toolsL=' + toolsR.left.toFixed(1));
+        }
+      }
       if (isPhoneLandscape) {
         const outR = document.getElementById('outlookCard').getBoundingClientRect();
         const swR = document.getElementById('solarWindCard').getBoundingClientRect();
@@ -583,8 +590,9 @@ const cases = [
   { id: 'ios15_17_en', label: 'iPhone 15 17px EN Top (390×844)', rootPx: 17, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, lang: 'en' },
   { id: 'ios15_17_red', label: 'iPhone 15 17px Red Scrolled', rootPx: 17, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 260, redMode: true },
   { id: 'ios15_19_bz_scrub', label: 'iPhone 15 19px 2h Curve Scrub', rootPx: 19, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 820, swExpanded: true },
-  // Dedicated iPhone Landscape Cockpit checks (SE 667×375 & iPhone 15 844×390 with real 59px notch safe-area!)
+  // Dedicated iPhone Landscape Cockpit checks (SE 667×375 ZH & EN, iPhone 15 844×390 with real 59px notch safe-area!)
   { id: 'ios_se_land_667', label: 'iPhone SE Landscape (667×375)', rootPx: 16, width: 667, height: 375 },
+  { id: 'ios_se_land_667_en', label: 'iPhone SE Landscape EN (667×375)', rootPx: 16, width: 667, height: 375, lang: 'en' },
   { id: 'ios15_land_844', label: 'iPhone 15 Land SafeArea (844×390)', rootPx: 17, width: 844, height: 390, safeLeft: 59, safeRight: 59, safeBottom: 21 },
   // Full-page multi-font-size stress matrix (14px -> 28px at exact 360px / 390px!)
   { id: 'f14_360', label: '14px Compact (360px)', rootPx: 14, width: 360, height: 1160 },
@@ -598,6 +606,7 @@ const cases = [
   { id: 'f17_390_red', label: '17px Red-Mode AA Full', rootPx: 17, width: 390, height: 1265, redMode: true },
   { id: 'f17_390_en', label: '17px EN Full', rootPx: 17, width: 390, height: 1280, lang: 'en' },
   { id: 'ipad_mini_744', label: 'iPad Mini Portrait (744×1133)', rootPx: 17, width: 744, height: 1133 },
+  { id: 'ipad_mini_744_en', label: 'iPad Mini Portrait EN (744×1133)', rootPx: 17, width: 744, height: 1133, lang: 'en' },
   { id: 'tablet_768', label: 'iPad Portrait (768×1024)', rootPx: 17, width: 768, height: 1024 },
   { id: 'ipad_air_land_1180', label: 'iPad Air Landscape (1180×820)', rootPx: 17, width: 1180, height: 820 },
   { id: 'desktop_1024', label: 'Desktop / iPad Mini Land (1024×768)', rootPx: 16, width: 1024, height: 768 },

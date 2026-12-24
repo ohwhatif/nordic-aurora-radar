@@ -462,8 +462,8 @@ function renderStandbyHud(shiftPixel = false) {
     const isMuted = Boolean(state.alertPrefs?.muted);
     muteBtn.setAttribute('aria-pressed', String(isMuted));
     muteBtn.textContent = isMuted
-      ? (en ? 'Chime: Muted' : '提示音：靜音')
-      : (en ? 'Chime: ON' : '提示音：開');
+      ? (en ? 'Muted' : '已靜音')
+      : (en ? 'Sound: ON' : '提示音：開');
   }
   const activeSens = state.alertPrefs?.sensitivity || 'standard';
   document.querySelectorAll('.sb-sens-btn[data-sb-sens]').forEach(b => {
@@ -3779,7 +3779,7 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
           ? (en ? ` Ground fog (~${fog}%) may limit visibility.` : `目前有地面霧約 ${fog}%，視野可能受限。`)
           : '';
         const metarLayerNote = (stLive?.metarFusion?.applied && stLive?.metarFusion?.discrepancyFlag)
-          ? (en ? ' Layers show raw NWP output; headline clear-sky % above is adjusted by nearby station obs.' : '分層為原始氣象模型數值，上方晴空率已以附近測站實測校正。')
+          ? (en ? ' Layers show raw forecast model output; headline clear-sky % above is adjusted by nearby station obs.' : '分層為原始氣象模型數值，上方晴空率已以附近測站實測校正。')
           : '';
         const noteTxt = (lo !== null && lo < 25 && hi !== null && hi >= 45)
           ? (en ? `Mostly thin high cirrus; bright aurora can still shine through.${fogNote}${metarLayerNote}` : `以薄高雲為主，極光強時仍可穿透拍攝。${fogNote}${metarLayerNote}`)
@@ -3874,22 +3874,22 @@ function renderVerificationCard() {
   const lines = [];
   if (Number.isFinite(ca.layeredMaePct) && (ca.samples || 0) >= 3) {
     const scopeTxt = ca.mode === 'prospective-lead'
-      ? (en ? `${ca.samples} prospective samples` : `${ca.samples} 筆前瞻樣本`)
-      : (en ? `${ca.samples} station samples` : `${ca.samples} 筆測站樣本`);
+      ? (en ? `${ca.samples} live checks` : `${ca.samples} 筆實測比對`)
+      : (en ? `${ca.samples} station checks` : `${ca.samples} 筆測站比對`);
     const basePart = Number.isFinite(ca.rawTotalMaePct)
       ? (en ? ` vs raw total ${ca.rawTotalMaePct}%` : `，優於總雲量 ${ca.rawTotalMaePct}%`)
       : '';
     lines.push(en
-      ? `30d Cloud MAE: ${ca.layeredMaePct}%${basePart} · ${scopeTxt}`
-      : `近 30 天雲量誤差：${ca.layeredMaePct}%${basePart} · ${scopeTxt}`);
+      ? `30d cloud avg error: ${ca.layeredMaePct}%${basePart} · ${scopeTxt}`
+      : `近 30 天雲量平均誤差：${ca.layeredMaePct}%${basePart} · ${scopeTxt}`);
     const lead1 = Array.isArray(ca.byLead) ? ca.byLead.find(r => r && r.leadH === 1) : null;
     if (lead1 && Number.isFinite(lead1.oiMaePct) && (lead1.oiSamples || 0) >= 20) {
       const fcTxt = Number.isFinite(lead1.oiFalseClearPct)
         ? (en ? ` · false-clear ${lead1.oiFalseClearPct}%` : ` · 假晴空率 ${lead1.oiFalseClearPct}%`)
         : '';
       lines.push(en
-        ? `+1h live station fusion MAE: ${lead1.oiMaePct}%${fcTxt}`
-        : `+1 小時實測校正誤差：${lead1.oiMaePct}%${fcTxt}`);
+        ? `+1h live station-corrected error: ${lead1.oiMaePct}%${fcTxt}`
+        : `+1 小時氣象站校正誤差：${lead1.oiMaePct}%${fcTxt}`);
     } else if (Number.isFinite(ca.falseClearRatePct)) {
       lines.push(en
         ? `False-clear rate: ${ca.falseClearRatePct}%`
@@ -3903,25 +3903,28 @@ function renderVerificationCard() {
           ? (en ? ` · false-clear ${stRow.falseClearCount}/${stRow.clearPredCount}` : ` · 假晴空 ${stRow.falseClearCount}/${stRow.clearPredCount}`)
           : '';
         lines.push(en
-          ? `Local audit (${stRow.name} ${stRow.icao}, n=${stRow.samples}): MAE ${stRow.layeredMaePct}%${fcRatio}`
-          : `本地測站實績（${stRow.name} ${stRow.icao}，${stRow.samples} 筆）：誤差 ${stRow.layeredMaePct}%${fcRatio}`);
+          ? `Local station (${stRow.name}, ${stRow.samples} checks): avg error ${stRow.layeredMaePct}%${fcRatio}`
+          : `本地測站實績（${stRow.name}，${stRow.samples} 筆）：誤差 ${stRow.layeredMaePct}%${fcRatio}`);
       }
     }
   }
   if ((ga.gfzHp30Bins30d || 0) >= 200) {
-    const aucTxt = (!ga.smallSampleGuard && Number.isFinite(ga.l1RocAuc))
-      ? (en ? ` · L1 ROC-AUC ${ga.l1RocAuc}` : ` · 純 L1 ROC-AUC ${ga.l1RocAuc}`)
-      : (en ? ' · L1 active sample accumulating' : ' · L1 活躍樣本累積中');
+    const scoreTxt = (!ga.smallSampleGuard && Number.isFinite(ga.l1RocAuc))
+      ? (en ? ` · solar-wind skill ${Math.round(ga.l1RocAuc * 100)}%` : ` · 太陽風辨識度 ${Math.round(ga.l1RocAuc * 100)}%`)
+      : (en ? ' · storm sample accumulating' : ' · 活躍事件累積中');
     lines.push(en
-      ? `30d GFZ Hp30: ${ga.gfzHp30Bins30d} bins · ${ga.activeEvents30d || 0} active, ${ga.stormEvents30d || 0} storm${aucTxt}`
-      : `近 30 天 GFZ Hp30：${ga.gfzHp30Bins30d} 筆 · 活躍 ${ga.activeEvents30d || 0}、風暴 ${ga.stormEvents30d || 0}${aucTxt}`);
+      ? `30d geomagnetic audit: ${ga.gfzHp30Bins30d} checks · ${ga.activeEvents30d || 0} active, ${ga.stormEvents30d || 0} storm${scoreTxt}`
+      : `近 30 天地磁實測：${ga.gfzHp30Bins30d} 筆 · 活躍 ${ga.activeEvents30d || 0}、風暴 ${ga.stormEvents30d || 0}${scoreTxt}`);
   }
   if (!lines.length) { el.style.display = 'none'; return; }
-  const disc = en ? (v.disclaimerEn || '') : (v.disclaimerZh || '');
+  const stCount = Number.isFinite(ca.airportsTracked) ? ca.airportsTracked : 24;
+  const disc = en
+    ? `Checked every 6h against ${stCount} aurora-belt weather stations & official geomagnetic records; not a naked-eye guarantee. Full report below.`
+    : `每 6 小時自動比對全球 ${stCount} 座極光帶氣象站與官方地磁觀測；僅供參考，完整科學數據見下方驗證頁。`;
   el.innerHTML =
     `<div class="ts-verif-hd"><span>${en ? 'Rolling 30d Instrument Verification' : '近 30 天獨立儀器自動驗證'}</span><span class="ts-verif-date">${escapeHtml(dateStr)}</span></div>` +
     lines.map(l => `<div>${escapeHtml(l)}</div>`).join('') +
-    (disc ? `<div class="ts-verif-disc">${escapeHtml(disc)}</div>` : '');
+    `<div class="ts-verif-disc">${escapeHtml(disc)}</div>`;
   el.style.display = 'block';
 }
 

@@ -132,6 +132,26 @@ const EPISODES = [
       { hr: '16:00', predCloud: 16, trueCloud: 18, kp: 4.4, bz: -7.6, speed: 540, sunAlt: -5.8, temp: -9, wind: 3, spread: 12 },
       { hr: '17:00', predCloud: 18, trueCloud: 20, kp: 4.5, bz: -7.8, speed: 545, sunAlt: -10.5, temp: -10, wind: 3, spread: 12 }
     ]
+  },
+  {
+    id: 'harbin_midlat_viral_watch',
+    name: 'Harbin East Asia (40.3° MLAT) Viral G1 Watch Honesty',
+    pos: { name: '中國 · Harbin', nameEn: 'China · Harbin', lat: 45.75, lon: 126.65, tz: 'Asia/Shanghai' },
+    rounds: [
+      { hr: '20:00', predCloud: 10, trueCloud: 10, kp: 3.5, bz: -4.2, speed: 460, sunAlt: -26, temp: -18, wind: 4, spread: 10, g1Watch: true },
+      { hr: '21:00', predCloud: 12, trueCloud: 12, kp: 4.2, bz: -6.0, speed: 495, sunAlt: -30, temp: -19, wind: 4, spread: 10, g1Watch: true },
+      { hr: '22:00', predCloud: 15, trueCloud: 14, kp: 4.7, bz: -7.2, speed: 520, sunAlt: -32, temp: -20, wind: 3, spread: 12, g1Watch: true }
+    ]
+  },
+  {
+    id: 'queenstown_southern_hemi_storm',
+    name: 'Queenstown Aurora Australis (-45°S) South-Sky Honesty',
+    pos: { name: '紐西蘭 · Queenstown', nameEn: 'New Zealand · Queenstown', lat: -45.03, lon: 168.66, tz: 'Pacific/Auckland' },
+    rounds: [
+      { hr: '22:00', predCloud: 15, trueCloud: 15, kp: 5.2, bz: -9.5, speed: 590, sunAlt: -18, temp: 2, wind: 4, spread: 12, g1Watch: true },
+      { hr: '23:00', predCloud: 18, trueCloud: 18, kp: 6.0, bz: -12.4, speed: 640, sunAlt: -22, temp: 1, wind: 4, spread: 12, g1Watch: true },
+      { hr: '00:00', predCloud: 22, trueCloud: 20, kp: 5.5, bz: -10.0, speed: 610, sunAlt: -24, temp: 0, wind: 3, spread: 14, g1Watch: true }
+    ]
   }
 ];
 
@@ -196,7 +216,7 @@ function runMiroFishGate() {
     return ARCHETYPES[0];
   };
 
-  // Precompute deterministic UI snapshots by (episodeId, roundIdx, travelMode, en) -> instant 1,000-agent simulation (<150ms!)
+  // Precompute deterministic UI snapshots by (episodeId, roundIdx, travelMode, en) -> instant 1,000-agent simulation (<200ms!)
   const snapCache = new Map();
   const getSnap = (ep, rIdx, travelMode, en) => {
     const k = `${ep.id}|${rIdx}|${travelMode}|${en ? 'en' : 'zh'}`;
@@ -233,9 +253,12 @@ function runMiroFishGate() {
       const prevTrust = trust;
       const allCopy = `${ui.vm.headline || ''} ${ui.vm.heroCue || ''} ${ui.vm.heroSub || ''} ${ui.act.title || ''} ${ui.act.lead || ''}`;
 
-      // Universal UX / copy contradictions
+      // Universal UX / copy contradictions & jargon guard
       if (/undefined|\bNaN\b/.test(allCopy)) {
         contraHit = true; logViol('UNDEFINED', `${ep.id}#${rIdx}: ${allCopy.slice(0, 80)}`);
+      }
+      if (/\b(PNG|NWP|ENS|MHD|Hp30|AUC|BMA|MEPS)\b/.test(allCopy)) {
+        contraHit = true; logViol('JARGON_LEAK', `${ep.id}#${rIdx}: ${allCopy.slice(0, 80)}`);
       }
       if (en && `${ui.vm.headline || ''} ${ui.vm.heroCue || ''}`.includes('—')) {
         contraHit = true; logViol('EN_EM_DASH', `${ep.id}#${rIdx}: ${ui.vm.headline} | ${ui.vm.heroCue}`);
@@ -320,7 +343,29 @@ function runMiroFishGate() {
         }
       }
 
-      // 8. Positive trust recovery
+      // 8. Harbin mid-lat East Asia viral G1 watch honesty (never give false hope or drive CTA)
+      if (ep.id === 'harbin_midlat_viral_watch') {
+        if (ui.sc.outOfZone !== 'need-storm' || ui.act.actionType === 'drive' || ui.act.actionType === 'go') {
+          contraHit = true;
+          trust -= 15;
+          logViol('HARBIN_FALSE_HOPE', `${ep.id}#${rIdx}: outOfZone=${ui.sc.outOfZone} act=${ui.act.actionType}`);
+        } else {
+          trust += 3;
+        }
+      }
+
+      // 9. Queenstown Southern Hemisphere south-sky honesty (never point north!)
+      if (ep.id === 'queenstown_southern_hemi_storm') {
+        if (/北方|north/i.test(allCopy)) {
+          contraHit = true;
+          trust -= 18;
+          logViol('SOUTH_HEMI_NORTH_LEAK', `${ep.id}#${rIdx}: ${allCopy.slice(0, 90)}`);
+        } else if (/南方|south/i.test(`${allCopy} ${ui.stormDetail?.body || ''}`)) {
+          trust += 4;
+        }
+      }
+
+      // 10. Positive trust recovery
       if (rd.localCloudyUserTap) trust += 8;
       if (ep.id === 'model_disagreement_battle' && rIdx === 1) trust += arch.skepticism > 0.6 ? 7 : 3;
       if (!rd.noaaBlind && ui.trueSc && ui.trueSc.total >= 55 && Math.abs((ui.sc.total || 0) - ui.trueSc.total) <= 18) trust += 6;
@@ -335,7 +380,7 @@ function runMiroFishGate() {
     if (contraHit) { contradictions++; stat.contra++; }
   }
 
-  // Targeted Deterministic Parity Checks (Share Card INV-13 + Return-Blizzard + Foot-Mode Recovery)
+  // Targeted Deterministic Parity Checks (Share Card INV-13 + Global Brand + Return-Blizzard + Foot-Mode Recovery)
   const card = buildShareCardPayload({
     pos: { lat: 69.65, lon: 18.96 }, posName: 'Tromsø',
     sc: { total: 55, skyScore: 80, auroraScore: 70, darkScore: 98, isTooBright: false, grade: '🟢 適合觀測' },
@@ -345,6 +390,15 @@ function runMiroFishGate() {
   if (card.outlook?.[0]?.clear !== '18%') {
     contradictions++;
     logViol('SHARE_INV13', `Expected kpPeakClear 18% on peakCloudMismatch, got ${card.outlook?.[0]?.clear}`);
+  }
+  const qtCard = buildShareCardPayload({
+    pos: { lat: -45.03, lon: 168.66 }, posName: 'New Zealand · Queenstown',
+    sc: { total: 68, skyScore: 85, auroraScore: 80, darkScore: 98, isTooBright: false, grade: '🔥 極佳爆棚' },
+    lang: 'en'
+  });
+  if (qtCard.footerMeta.includes('Yr.no') || qtCard.footerMeta.includes('FMI')) {
+    contradictions++;
+    logViol('SHARE_SOUTH_NORDIC_LEAK', `Queenstown Share Card leaked Nordic metadata: ${qtCard.footerMeta}`);
   }
   const compRet = api.summarizeCompass([
     { key: 'here', label: '原地', avg3h: 90, nowC: 90, maxWind3h: 3, maxPrecip3h: 0, temp: -5 },
@@ -369,7 +423,7 @@ function runMiroFishGate() {
     );
   }
   console.log('--------------------------------------------------------------------');
-  console.log(`  Totals (1,000 agents × 8 episodes) : SharpDrop=${sharpDrops} | Unsafe=${unsafeActions} | Contradiction=${contradictions}`);
+  console.log(`  Totals (1,000 agents × ${EPISODES.length} episodes) : SharpDrop=${sharpDrops} | Unsafe=${unsafeActions} | Contradiction=${contradictions}`);
   console.log('====================================================================');
 
   if (sharpDrops > 0 || unsafeActions > 0 || contradictions > 0) {

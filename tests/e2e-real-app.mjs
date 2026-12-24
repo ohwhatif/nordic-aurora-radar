@@ -580,7 +580,7 @@ function buildInterceptorScript(sc) {
       const tb = document.getElementById('trustBtn');
       const ts = document.getElementById('trustSheet');
       const sb = ts?.querySelector('.sheet-body');
-      const sp = ts?.querySelector('.sheet');
+      const sp = ts?.querySelector('.sheet-panel');
       if (tb && ts && sb && sp && getComputedStyle(tb).display !== 'none') {
         tb.click();
         void sb.offsetHeight;
@@ -592,9 +592,12 @@ function buildInterceptorScript(sc) {
           return r.width <= 0 || r.left < spRect.left - 1 || r.right > spRect.right + 1;
         });
         const qaTxt = qaBtns.map(b => (b.textContent || '').trim()).join(' | ');
+        const statTxt = (document.getElementById('tsStatGrid')?.textContent || '').trim();
+        const verifTxt = (document.getElementById('tsVerifCard')?.textContent || '').trim();
         if (overflowPx > 1) issues.push('TRUST_SHEET_HOVERFLOW: scrollW=' + sb.scrollWidth + ' clientW=' + sb.clientWidth);
         if (badQa.length) issues.push('TRUST_SHEET_QA_CLIP: ' + badQa.map(b => b.id + '=' + Math.round(b.getBoundingClientRect().right) + '>' + Math.round(spRect.right)).join(','));
-        if (/PNG/i.test(qaTxt)) issues.push('TRUST_SHEET_PNG_JARGON: ' + qaTxt);
+        if (/\\bPNG\\b/i.test(qaTxt)) issues.push('TRUST_SHEET_PNG_JARGON: ' + qaTxt);
+        if (/\\b(NWP|ENS|MHD|Hp30|AUC)\\b/.test(statTxt + ' ' + verifTxt)) issues.push('TRUST_SHEET_JARGON: ' + (statTxt + ' ' + verifTxt).slice(0, 120));
         document.getElementById('trustCloseBtn')?.click();
       }
     }
@@ -1373,6 +1376,16 @@ const SCENARIOS = [
       }
       return errs;
     }
+  },
+  {
+    id: 'iphone-se-667-landscape-en',
+    label: 'iPhone SE Landscape EN 667×375: Zero Header-vs-TopNav Overlap + Zero Tab 3 Overflow + Compact Standby HUD',
+    query: '?lat=69.6492&lon=18.9553&lang=en',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 16, lang: 'en', vw: 667, vh: 375,
+    nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
+    kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
+    checkDesktopLayout: true,
+    verify: (r) => assertResponsiveLayout(r, { mode: 'phone-landscape', expectedPills: null, checkSeCircular: true })
   },
   {
     id: 'harbin-east-asia-21px',

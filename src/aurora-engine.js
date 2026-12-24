@@ -37,7 +37,7 @@ export function getLang() { return currentLang; }
 export function setLang(l) { currentLang = (l === 'en') ? 'en' : 'zh'; return currentLang; }
 export function isEn(lang) { return (lang || currentLang) === 'en'; }
 
-export const ENGINE_VERSION = 'v97';
+export const ENGINE_VERSION = 'v98';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -1931,10 +1931,10 @@ export function explainAuroraScore(params = {}) {
   const ccOm = cloudConsensus ? cloudConsensus.omAvg3h : null;
 
   const ccN = Number(cloudConsensus?.modelCount) >= 3 ? Number(cloudConsensus.modelCount) : 2;
-  const pairEn = usedMet ? 'MET Norway 2.5 km & Open-Meteo' : (ccN >= 3 ? `${ccN} weather models` : 'Dual NWP models');
+  const pairEn = usedMet ? 'MET Norway 2.5 km & Open-Meteo' : (ccN >= 3 ? `${ccN} weather models` : 'Dual weather models');
   const pairZh = usedMet ? 'MET Norway 2.5 km 與 Open-Meteo' : (ccN >= 3 ? `${ccN} 個氣象中心` : '雙氣象模型');
-  const m1En = usedMet ? 'MET Norway 2.5 km' : (ccN >= 3 ? 'Clearest model' : 'Primary NWP');
-  const m2En = usedMet ? 'Open-Meteo' : (ccN >= 3 ? 'Cloudiest model' : 'Secondary NWP');
+  const m1En = usedMet ? 'MET Norway 2.5 km' : (ccN >= 3 ? 'Clearest model' : 'Primary model');
+  const m2En = usedMet ? 'Open-Meteo' : (ccN >= 3 ? 'Cloudiest model' : 'Secondary model');
   const m1Zh = usedMet ? 'MET Norway 2.5 km' : (ccN >= 3 ? '最晴模型' : '主氣象模型');
   const m2Zh = usedMet ? 'Open-Meteo' : (ccN >= 3 ? '最陰模型' : '對照模型');
 

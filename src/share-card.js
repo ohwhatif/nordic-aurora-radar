@@ -282,7 +282,7 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
   ctx.fillStyle = '#94a3b8';
   ctx.font = `700 26px ${fontStack}`;
   ctx.textAlign = 'left';
-  ctx.fillText('NORDIC AURORA RADAR', 72, 92);
+  ctx.fillText('AURORA RADAR', 72, 92);
 
   if (payload.localTimeStr) {
     ctx.textAlign = 'right';
