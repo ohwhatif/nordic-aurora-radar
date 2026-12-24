@@ -8,10 +8,11 @@ This document records the empirical verification methodology, **untouched multi-
 >   1. **10-Year Untouched NASA SPDF OMNI2 (`2014–2023`, `N = 86,718` continuous hours)** spanning all 4 solar-cycle phases against **5 literature baselines**, with **7-day circular block bootstrap (`B = 2,000`)**, **Diebold-Mariano HAC (`lag = 72h`)**, **PR-AUC, HSS, TSS, CSI, BSS, ECE**, and **Richardson (2000) Cost-Loss Relative Economic Value $V(C/L)$**.
 >   2. **True Initialized Operational NWP (`Open-Meteo Previous Runs API`, `previous_day1` 24–48h & `previous_day2` 48–72h runs, `N = 9,711` matched hours across 9 global airports × 45 days)** verified against independent IEM ASOS airport laser ceilometers, stratified by ceilometer scope (`all-sky` vs `CAVOK`/`NSC`/`NCD`), with **5-day circular block bootstrap (`B = 2,000`)**.
 > - **Directly Reproducible Zero-Dependency Commands (Node.js 22+)**:
->   - `node --test tests/aurora.test.mjs tests/data-client.test.mjs tests/storage.test.mjs tests/charts-sharecard.test.mjs tests/standby-gps.test.mjs` — `104` automated unit & data-client tests.
->   - `node tests/copy-contract.mjs` — `17,844` number-to-copy & bilingual semantic invariant checks.
->   - `node tests/benchmark.mjs` — `72` curated regression guardrails + `5,000`-trial physics fuzzer + `22` NASA JPL DE441 ephemeris checkpoints.
->   - `node tests/field-utility-audit.mjs` — deterministic **Decision-Policy, Multi-Step Safety & Real-Earth Ledger Replay CI Gate** (`10,000` synthetic policy sweeps + unique safety/hysteresis journeys + live `verification/ledger.json` replay; explicitly a policy/invariant fuzzer, NOT an empirical human-subjects study).
+>   - `node --test tests/aurora.test.mjs tests/data-client.test.mjs tests/storage.test.mjs tests/charts-sharecard.test.mjs tests/standby-gps.test.mjs` — `115` automated unit & data-client tests.
+>   - `node tests/copy-contract.mjs` — `37,314` number-to-copy & bilingual semantic invariant checks.
+>   - `node tests/benchmark.mjs` — **734 real 30-year NASA OMNI2 geomagnetic storms** (1996–2025, 3 Solar Cycles) + `72` curated multi-hazard guardrails + `5,000`-trial physics fuzzer + `22` NASA JPL DE441 ephemeris checkpoints.
+>   - `node tests/field-utility-audit.mjs` — deterministic **Decision-Policy, Multi-Step Safety & Real-Earth Ledger Replay CI Gate** (`100,000` synthetic policy sweeps + unique safety/hysteresis journeys + 24-airport live `verification/ledger.json` replay; explicitly a policy/invariant fuzzer, NOT an empirical human-subjects study).
+>   - `node tests/mirofish-crowd.test.mjs` & `node tests/governance-guard.mjs` — Gate 10 MiroFish 1,000-agent crowd psychology/trust regression & Gate 11 version-sync, 3-bucket dead-code, LOC ratchet & immutable-judge PR guard.
 >   - `node scripts/paper-benchmark.mjs` — reproduces every Track 1, Track 2, and Track 3 table below directly from public scientific archives.
 
 ---

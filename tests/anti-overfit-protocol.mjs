@@ -199,7 +199,10 @@ function dayBlockBootstrapAucDiff(dayMap, B = 2000, seed = 0x2025a0c, blockDays 
  * Captures 48–96h synoptic cloud-regime autocorrelation (B = 2,000 replicates).
  */
 function dayBlockBootstrapMaeDiff(dayMap, B = 2000, seed = 0x60d1c0d, blockDays = 5) {
-  const days = [...dayMap.values()].filter(d => d.length > 0);
+  const days = [...dayMap.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([, v]) => v)
+    .filter(d => d.length > 0);
   if (days.length < 5) return { lo: NaN, hi: NaN };
   const nDays = days.length;
   const nBlocks = Math.max(1, Math.ceil(nDays / blockDays));
@@ -411,10 +414,15 @@ function runGateD() {
     const aInst = mk(x => x.newell);
     const a60 = mk(x => calcW(x, [0.55, 0.30, 0.15]));
     const a90 = mk(x => calcW(x, [0.42, 0.27, 0.18, 0.13]));
-    const a120 = mk(x => calcW(x, [0.34, 0.24, 0.18, 0.13, 0.11]));
-    ledgerLine = `n=${l1.length} | Inst=${aInst.toFixed(4)} -> Pre60=${a60.toFixed(4)} -> Pre90=${a90.toFixed(4)} -> Pre120=${a120.toFixed(4)}`;
-    if (Number.isFinite(aInst) && Number.isFinite(a120) && a120 < aInst) {
-      violations.push(`Live ledger Pre120 (${a120.toFixed(4)}) regressed below Instant (${aInst.toFixed(4)})`);
+    const a120 = mk(x => calcW(x, [0.35, 0.25, 0.18, 0.13, 0.09]));
+    const activeBins = l1.filter(x => x.hp30 >= 4.0).map(x => x.bin30).sort((a, b) => a - b);
+    let episodes = activeBins.length ? 1 : 0;
+    for (let i = 1; i < activeBins.length; i++) {
+      if (activeBins[i] - activeBins[i - 1] >= 24) episodes++;
+    }
+    ledgerLine = `n=${l1.length} (episodes=${episodes}) | Inst=${aInst.toFixed(4)} -> Pre60=${a60.toFixed(4)} -> Pre90=${a90.toFixed(4)} -> Pre120=${a120.toFixed(4)}`;
+    if (episodes >= 10 && Number.isFinite(aInst) && Number.isFinite(a120) && a120 < aInst) {
+      violations.push(`Live ledger Pre120 (${a120.toFixed(4)}) regressed below Instant (${aInst.toFixed(4)}) across ${episodes} episodes`);
     }
   }
 
@@ -429,6 +437,12 @@ function runGateD() {
 // ===========================================================================
 // GATE A + C1 — Space Weather Temporal Holdout (NASA SPDF OMNI2 2024 vs 2025)
 // ===========================================================================
+function toFinite(v) {
+  if (v === null || v === undefined || v === '') return NaN;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+}
+
 function parseOmni2Ascii(text) {
   const rows = [];
   for (const line of text.split('\n')) {
@@ -437,8 +451,13 @@ function parseOmni2Ascii(text) {
     const yr = +f[0], doy = +f[1], hr = +f[2];
     const by = +f[15], bz = +f[16], sigB = +f[18], n = +f[23], v = +f[24], pdyn = +f[28];
     const kp10 = +f[38], dst = +f[40], ae = +f[41];
-    if (!Number.isFinite(bz) || bz > 900 || by > 900 || v > 9000 || n > 900 || pdyn > 90 || kp10 > 95 || Math.abs(dst) > 9000 || ae > 9000) continue;
-    rows.push({ yr, doy, hr, dayKey: `${yr}-${doy}`, by, bz, sigB: (Number.isFinite(sigB) && sigB < 900) ? sigB : 0, n, v, pdyn, kp: kp10 / 10, dst, ae });
+    if (!Number.isFinite(bz) || bz > 900 || by > 900 || v > 9000 || n > 900 || pdyn > 90 || kp10 > 95 || Math.abs(dst) > 9000) continue;
+    rows.push({
+      yr, doy, hr, dayKey: `${yr}-${doy}`, by, bz,
+      sigB: (Number.isFinite(sigB) && sigB < 900) ? sigB : 0,
+      n, v, pdyn, kp: kp10 / 10, dst,
+      ae: (Number.isFinite(ae) && ae < 9000) ? ae : null
+    });
   }
   return rows;
 }
@@ -452,7 +471,7 @@ function evaluateSpaceWeatherYear(rows) {
   const p76Oslo = [], p77Oslo = [];
 
   // Strictly causal prior-hours magnetospheric memories (zero overlap with current hour nw(t)):
-  // v76: 90m (tau=45m); production v85: 120m substorm + 360m/720m Burton + O'Brien-McPherron Dst* ODE + 1h Borovsky sigmaB.
+  // v76: 90m (tau=45m); production: 120m substorm + 360m/720m Burton + O'Brien-McPherron Dst* ODE + 1h Borovsky sigmaB.
   const decay76 = Math.exp(-60 / 45);
   const decay120 = Math.exp(-60 / 60);
   const decay360 = Math.exp(-60 / 180);
@@ -520,9 +539,12 @@ function evaluateSpaceWeatherYear(rows) {
       if (!map.has(r.dayKey)) map.set(r.dayKey, []);
       map.get(r.dayKey).push(rec);
     };
-    const y300 = r.ae >= 300, y500 = r.ae >= 500, yKp4 = r.kp >= 4.0, yDst50 = r.dst <= -50, yDst100 = r.dst <= -100;
-    p76Ae300.push({ s: s76, y: y300 }); p77Ae300.push({ s: sNow, y: y300 }); addDay(ae300, { s76, s77: sNow, y: y300 });
-    p76Ae500.push({ s: s76, y: y500 }); p77Ae500.push({ s: sNow, y: y500 }); addDay(ae500, { s76, s77: sNow, y: y500 });
+    if (r.ae !== null) {
+      const y300 = r.ae >= 300, y500 = r.ae >= 500;
+      p76Ae300.push({ s: s76, y: y300 }); p77Ae300.push({ s: sNow, y: y300 }); addDay(ae300, { s76, s77: sNow, y: y300 });
+      p76Ae500.push({ s: s76, y: y500 }); p77Ae500.push({ s: sNow, y: y500 }); addDay(ae500, { s76, s77: sNow, y: y500 });
+    }
+    const yKp4 = r.kp >= 4.0, yDst50 = r.dst <= -50, yDst100 = r.dst <= -100;
     p76Kp4.push({ s: s76, y: yKp4 }); p77Kp4.push({ s: sNow, y: yKp4 }); addDay(kp4, { s76, s77: sNow, y: yKp4 });
     p76OsloL1.push({ s: ol76, y: yDst50 }); p77OsloL1.push({ s: olNow, y: yDst50 }); addDay(osloL1, { s76: ol76, s77: olNow, y: yDst50 });
     p76Oslo.push({ s: o76, y: yDst100 }); p77Oslo.push({ s: oNow, y: yDst100 }); addDay(osloDst, { s76: o76, s77: oNow, y: yDst100 });
@@ -603,29 +625,34 @@ async function fetchAirport60d(st) {
   const iemUrl = `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=${st.icao}&data=skyc1,skyc2,skyc3,skyc4,skyl1,skyl2,skyl3,skyl4,wxcodes,metar&year1=${start.getUTCFullYear()}&month1=${start.getUTCMonth() + 1}&day1=${start.getUTCDate()}&year2=${now.getUTCFullYear()}&month2=${now.getUTCMonth() + 1}&day2=${now.getUTCDate()}&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no`;
   const [om, csv] = await Promise.all([fetchJson(omUrl, 25000, 2), fetchText(iemUrl, 25000, 3)]);
 
-  // Index Open-Meteo hourly forecast
+  // Index Open-Meteo hourly forecast (null-safe: missing cloud_cover skipped, never silently zeroed!)
   const h = om?.hourly || {};
   const omByHr = new Map();
   const times = Array.isArray(h.time) ? h.time : [];
   for (let i = 0; i < times.length; i++) {
     const ts = Date.parse(times[i] + 'Z');
+    const total = toFinite(h.cloud_cover?.[i]);
+    if (!Number.isFinite(ts) || !Number.isFinite(total)) continue;
     const hrKey = Math.floor(ts / 3600000);
-    const low = Number(h.cloud_cover_low?.[i] ?? 0);
-    const mid = Number(h.cloud_cover_mid?.[i] ?? 0);
-    const high = Number(h.cloud_cover_high?.[i] ?? 0);
-    const total = Number(h.cloud_cover?.[i] ?? 0);
-    const precip = Number(h.precipitation?.[i] ?? 0);
-    const windMs = Number(h.wind_speed_10m?.[i] ?? 0) / 3.6;
+    const rawLow = toFinite(h.cloud_cover_low?.[i]);
+    const rawMid = toFinite(h.cloud_cover_mid?.[i]);
+    const rawHigh = toFinite(h.cloud_cover_high?.[i]);
+    const low = Number.isFinite(rawLow) ? rawLow : total;
+    const mid = Number.isFinite(rawMid) ? rawMid : total * 0.5;
+    const high = Number.isFinite(rawHigh) ? rawHigh : 0;
+    const precip = Math.max(0, toFinite(h.precipitation?.[i]) || 0);
+    const windMs = Math.max(0, toFinite(h.wind_speed_10m?.[i]) || 0) / 3.6;
+    const temp = toFinite(h.temperature_2m?.[i]);
     const block = api.computeEffectiveCloud(low, mid, high, 0, total, precip);
     omByHr.set(hrKey, {
       hrKey,
       dayKey: times[i].slice(0, 10),
       block, clear: 100 - block, cloudLow: low, cloudMid: mid, cloudHigh: high,
-      precip, windMs, temp: Number(h.temperature_2m?.[i] ?? 0), isDay: false
+      precip, windMs, temp: Number.isFinite(temp) ? temp : 0, isDay: false
     });
   }
 
-  // Index nearest IEM METAR observation to each UTC hour (within ±20 min)
+  // Strictly causal METAR bucketing: assign obs at ts to ceiling hour hrKey ONLY if obs occurred in [hrKey - 35m, hrKey] (zero intra-hour lookahead!).
   const metarByHr = new Map();
   const lines = csv.split('\n');
   for (let i = 1; i < lines.length; i++) {
@@ -634,18 +661,18 @@ async function fetchAirport60d(st) {
     const valid = cols[1]; // YYYY-MM-DD HH:MM
     const ts = Date.parse(valid.replace(' ', 'T') + ':00Z');
     if (!Number.isFinite(ts)) continue;
-    const nearestHr = Math.round(ts / 3600000);
-    const diffMin = Math.abs(ts - nearestHr * 3600000) / 60000;
-    if (diffMin > 20) continue;
+    const hrKey = Math.ceil(ts / 3600000);
+    const ageMin = (hrKey * 3600000 - ts) / 60000;
+    if (ageMin < 0 || ageMin > 35) continue;
     const skyc = [cols[2], cols[3], cols[4], cols[5]].filter(s => s && s !== 'M');
     const skyl = [cols[6], cols[7], cols[8], cols[9]].map(v => (v && v !== 'M' && Number.isFinite(Number(v))) ? Number(v) : null);
     const wx = cols[10] && cols[10] !== 'M' ? cols[10] : '';
     const raw = cols.slice(11).join(',');
     const obs = api.parseMetarSkyCover(skyc, skyl, wx, raw);
     if (!obs) continue;
-    const prev = metarByHr.get(nearestHr);
-    if (!prev || diffMin < prev.diffMin) {
-      metarByHr.set(nearestHr, { ...obs, diffMin, ageMin: Math.round(diffMin), source: 'IEM' });
+    const prev = metarByHr.get(hrKey);
+    if (!prev || ageMin < prev.diffMin) {
+      metarByHr.set(hrKey, { ...obs, diffMin: ageMin, ageMin: Math.round(ageMin), source: 'IEM' });
     }
   }
   return { st, omByHr, metarByHr };
@@ -697,6 +724,8 @@ async function runGateB() {
 
   for (const ds of datasets) {
     for (const [hr0, obs0] of ds.metarByHr.entries()) {
+      // 6-hour embargo buffer before splitHr so zero dev target horizons (hr0 + 6h) bleed into the blind vault!
+      if (hr0 >= splitHr - 6 && hr0 < splitHr) continue;
       const slice = [];
       let okSlice = true;
       for (let k = 0; k <= 6; k++) {

@@ -46,7 +46,8 @@ export async function hydrateVerificationPage() {
       : 'Raw baseline accumulating';
     const fcTxt = Number.isFinite(ca.falseClearRatePct) ? ` · False-clear ${ca.falseClearRatePct}%` : '';
     set('vCloudBase', `${baseTxt}${fcTxt}`);
-    set('vStations', `${ca.samples ?? 0} checks (${ca.airportsCheckedNow ?? '--'} live)`);
+    const trkTag = Number.isFinite(ca.airportsTracked) ? `/${ca.airportsTracked}` : '';
+    set('vStations', `${ca.samples ?? 0} checks (${ca.airportsCheckedNow ?? '--'}${trkTag} live)`);
     const v79Tag = Number.isFinite(ca.v79ProspectiveSamples)
       ? ` · v79+: ${ca.v79ProspectiveSamples} graded / ${ca.v79PendingSamples ?? 0} locked`
       : '';
@@ -54,22 +55,29 @@ export async function hydrateVerificationPage() {
     set('vHp30Bins', Number.isFinite(ga.gfzHp30Bins30d) ? `${ga.gfzHp30Bins30d.toLocaleString()}` : '--');
     set('vHp30Events', `Active (≥4): ${ga.activeEvents30d ?? 0} · Storm (≥5): ${ga.stormEvents30d ?? 0}`);
     if (!ga.smallSampleGuard && Number.isFinite(ga.l1RocAuc)) {
-      const heroAuc = Number.isFinite(ga.l1V79ScoreRocAuc)
+      const useCompleteScore = Number.isFinite(ga.l1V79ScoreRocAuc);
+      const heroAuc = useCompleteScore
         ? ga.l1V79ScoreRocAuc
         : (Number.isFinite(ga.l1Precond120RocAuc) ? ga.l1Precond120RocAuc : ga.l1RocAuc);
-      const heroPr = Number.isFinite(ga.l1V79ScorePrAuc)
+      const heroPr = useCompleteScore
         ? ga.l1V79ScorePrAuc
         : (Number.isFinite(ga.l1Precond120PrAuc) ? ga.l1Precond120PrAuc : ga.l1PrAuc);
       set('vL1Auc', Number.isFinite(heroPr) ? `ROC ${heroAuc} · PR ${heroPr}` : `${heroAuc}`);
-      const preParts = [`Inst ${ga.l1RocAuc}`];
-      if (Number.isFinite(ga.l1Precond120RocAuc)) preParts.push(`120m ${ga.l1Precond120RocAuc}`);
+      const instRef = (useCompleteScore && Number.isFinite(ga.l1CompleteInstRocAuc)) ? ga.l1CompleteInstRocAuc : ga.l1RocAuc;
+      const pre120Ref = (useCompleteScore && Number.isFinite(ga.l1CompletePre120RocAuc)) ? ga.l1CompletePre120RocAuc : ga.l1Precond120RocAuc;
+      const pre360Ref = (useCompleteScore && Number.isFinite(ga.l1CompletePre360RocAuc)) ? ga.l1CompletePre360RocAuc : ga.l1Precond360RocAuc;
+      const preParts = [`Inst ${instRef}`];
+      if (Number.isFinite(pre120Ref)) preParts.push(`120m ${pre120Ref}`);
       else if (Number.isFinite(ga.l1Precond90RocAuc)) preParts.push(`90m ${ga.l1Precond90RocAuc}`);
       else if (Number.isFinite(ga.l1PrecondRocAuc)) preParts.push(`60m ${ga.l1PrecondRocAuc}`);
-      if (Number.isFinite(ga.l1Precond360RocAuc)) preParts.push(`6h ${ga.l1Precond360RocAuc}`);
-      const epStr = Number.isFinite(ga.l1IndependentEpisodes)
-        ? `${ga.l1IndependentEpisodes} episodes, base ${ga.l1BaseRatePct ?? '--'}%`
+      if (Number.isFinite(pre360Ref)) preParts.push(`6h ${pre360Ref}`);
+      const binsCount = (useCompleteScore && Number.isFinite(ga.l1CompleteFeatureBins)) ? ga.l1CompleteFeatureBins : (ga.l1MatchedBins ?? 0);
+      const epCount = (useCompleteScore && Number.isFinite(ga.l1CompleteEpisodes)) ? ga.l1CompleteEpisodes : ga.l1IndependentEpisodes;
+      const baseRef = (useCompleteScore && Number.isFinite(ga.l1CompleteBaseRatePct)) ? ga.l1CompleteBaseRatePct : ga.l1BaseRatePct;
+      const epStr = Number.isFinite(epCount)
+        ? `${epCount} episodes, base ${baseRef ?? '--'}%`
         : `${ga.l1ActiveEvents ?? 0} active`;
-      set('vL1Note', `${ga.l1MatchedBins ?? 0} bins (${epStr}) · ${preParts.join(' → ')}`);
+      set('vL1Note', `${binsCount} bins (${epStr}) · ${preParts.join(' → ')}`);
     } else {
       set('vL1Auc', 'Accumulating');
       const epProg = Number.isFinite(ga.l1IndependentEpisodes)
@@ -92,7 +100,7 @@ export async function hydrateVerificationPage() {
         const hasFullOi = Number.isFinite(item.oiMaePct) && item.oiSamples === item.samples;
         // Never display partial-cohort OI (e.g. n=9) as if it were full-cohort (n=82); compare strictly matched rows!
         st.textContent = hasFullOi ? `OI ${item.oiMaePct}% MAE` : `${item.layeredMaePct}% MAE`;
-        const cmpBase = hasFullOi ? item.rawTotalMaePct : item.rawTotalMaePct;
+        const cmpBase = hasFullOi ? item.oiMatchedRawMaePct : item.rawTotalMaePct;
         const cmpVal = hasFullOi ? item.oiMaePct : item.layeredMaePct;
         if (Number.isFinite(cmpBase) && cmpVal <= cmpBase) st.className = 'ok';
         const sm = document.createElement('small');

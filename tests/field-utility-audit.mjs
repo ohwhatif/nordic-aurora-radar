@@ -112,7 +112,7 @@ const SPACE_REGIMES = [
 ];
 
 const t0Ms = Date.now();
-const N = 10000;
+const N = 100000;
 const rng = mulberry32(20261207);
 
 const pains = {
@@ -148,7 +148,7 @@ function record(key, applicable, failed, sampleMsg) {
 }
 
 // =========================================================================
-// PILLAR 1: 10,000 DEMAND-WEIGHTED COUPLED-CLIMATOLOGY GLOBAL SESSIONS
+// PILLAR 1: 100,000 DEMAND-WEIGHTED COUPLED-CLIMATOLOGY GLOBAL SESSIONS
 // =========================================================================
 for (let i = 0; i < N; i++) {
   const hub = pickWeighted(rng, HUBS);
@@ -506,17 +506,20 @@ for (const s of DEM_SPOTS) {
 }
 
 // 2G. Real-Earth Rolling Ledger Replay (replays actual recent global airport METAR cloud transitions & L1/GFZ Hp30 solar wind from verification/ledger.json)
-const LEDGER_AIRPORTS = {
-  ENTC: { name: 'Tromsø',      lat: 69.683, lon: 18.919,  tz: 'Europe/Oslo' },
-  ENAT: { name: 'Alta',        lat: 69.976, lon: 23.372,  tz: 'Europe/Oslo' },
-  ESNQ: { name: 'Kiruna',      lat: 67.822, lon: 20.337,  tz: 'Europe/Stockholm' },
-  EFRO: { name: 'Rovaniemi',   lat: 66.565, lon: 25.830,  tz: 'Europe/Helsinki' },
-  BIRK: { name: 'Reykjavik',   lat: 64.130, lon: -21.941, tz: 'Atlantic/Reykjavik' },
-  PAFA: { name: 'Fairbanks',   lat: 64.815, lon: -147.856, tz: 'America/Anchorage' },
-  CYZF: { name: 'Yellowknife', lat: 62.463, lon: -114.440, tz: 'America/Yellowknife' },
-  NZQN: { name: 'Queenstown',  lat: -45.021, lon: 168.739, tz: 'Pacific/Auckland' },
-  YMHB: { name: 'Hobart',      lat: -42.836, lon: 147.510, tz: 'Australia/Hobart' }
+const TZ_BY_ICAO = {
+  ENTC: 'Europe/Oslo', ENAT: 'Europe/Oslo', ENSH: 'Europe/Oslo', ENSB: 'Arctic/Longyearbyen', ENKR: 'Europe/Oslo', ENGM: 'Europe/Oslo',
+  ESNQ: 'Europe/Stockholm', EFRO: 'Europe/Helsinki', EFIV: 'Europe/Helsinki', EFKT: 'Europe/Helsinki',
+  BIRK: 'Atlantic/Reykjavik', BIAR: 'Atlantic/Reykjavik', BGGH: 'America/Nuuk',
+  PAFA: 'America/Anchorage', PANC: 'America/Anchorage',
+  CYZF: 'America/Yellowknife', CYXY: 'America/Whitehorse', CYYQ: 'America/Winnipeg', CYYC: 'America/Edmonton',
+  EGPH: 'Europe/London', RJCC: 'Asia/Tokyo',
+  NZQN: 'Pacific/Auckland', YMHB: 'Australia/Hobart', SAWH: 'America/Argentina/Ushuaia'
 };
+const LEDGER_AIRPORTS = Object.fromEntries(
+  (api.METAR_STATIONS || [])
+    .filter(s => TZ_BY_ICAO[s.icao])
+    .map(s => [s.icao, { name: s.name, lat: s.lat, lon: s.lon, tz: TZ_BY_ICAO[s.icao] }])
+);
 const ledgerPath = path.join(ROOT, 'verification', 'ledger.json');
 journeys.realEarthReplay = { n: 0, fail: 0 };
 if (fs.existsSync(ledgerPath)) {
@@ -593,7 +596,7 @@ console.log('\n  Top Remaining Pain Points (Ranked by Global User Impact %):');
 for (const r of ranked.filter(x => x.failed > 0)) {
   console.log(`    - ${r.key.padEnd(25)} | Global: ${r.globalPct.toFixed(2).padStart(5)}% (${String(r.failed).padStart(3)}/${N}) | Within-Slice: ${r.condPct.toFixed(1).padStart(5)}% (n=${r.applicable})`);
 }
-if (!ranked.some(x => x.failed > 0)) console.log('    (0 unsolved pain points across all 10,000 sessions!)');
+if (!ranked.some(x => x.failed > 0)) console.log(`    (0 unsolved pain points across all ${N.toLocaleString()} sessions!)`);
 
 console.log('\n  Cohort Utility Floors:');
 const cohortFailures = [];

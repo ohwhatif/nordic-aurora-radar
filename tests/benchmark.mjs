@@ -25,6 +25,7 @@ try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HIST_PATH = path.join(__dirname, 'fixtures', 'historical-events.json');
+const OMNI2_STORM_PATH = path.join(__dirname, 'fixtures', 'omni2-historical-storms.json');
 const ASTRO_PATH = path.join(__dirname, 'fixtures', 'astronomy-reference.json');
 
 function pct(num, den) {
@@ -215,6 +216,89 @@ export function evaluateHistoricalBenchmark() {
     visMisses,
     alertMisses,
     count: N
+  };
+}
+
+/**
+ * Evaluate Pure-L1 geomagnetic storm detection across 30 YEARS (1996–2025, 3 full solar cycles)
+ * of REAL NASA GSFC SPDF OMNI2 independent historical geomagnetic storms + matched quiet/northward-Bz controls.
+ * Strictly strips ground Kp & Dst (kp: 0, dst: null) — zero circular leakage!
+ */
+export function evaluateOmni2StormCatalog() {
+  if (!fs.existsSync(OMNI2_STORM_PATH)) return null;
+  const data = JSON.parse(fs.readFileSync(OMNI2_STORM_PATH, 'utf8'));
+  const events = Array.isArray(data.events) ? data.events : [];
+  const engPos = [], engNeg = [], nwPos = [], nwNeg = [];
+  const byCycle = {};
+  const byClass = {};
+  let trapTotal = 0, trapRejected = 0;
+
+  for (const ev of events) {
+    // Pure L1 solar wind ONLY at Alta Arctic Oval clear dark night (strictly zero Kp/Dst/OVATION input!)
+    const sc = api.computeAuroraScore({
+      lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20,
+      bz: ev.bz, speed: ev.v, kp: 0, ovation: null, hpiGw: null,
+      newell: ev.nw,
+      preconditionedNewell60: ev.p120,
+      preconditionedNewell360: ev.p360,
+      preconditionedNewell720: ev.p720,
+      sigmaB: ev.sigB, pdyn: ev.pdyn, dst: null, estDstStar: ev.dstS,
+      mlt: 0, effMoonPct: 0
+    });
+    const sEng = sc.total;
+    const sNw = ev.nw;
+    if (ev.y === 1) { engPos.push(sEng); nwPos.push(sNw); }
+    else { engNeg.push(sEng); nwNeg.push(sNw); }
+
+    if (!byCycle[ev.sc]) byCycle[ev.sc] = { ep: [], en: [], np: [], nn: [], storms: 0, controls: 0 };
+    const cy = byCycle[ev.sc];
+    if (ev.y === 1) { cy.ep.push(sEng); cy.np.push(sNw); cy.storms++; }
+    else { cy.en.push(sEng); cy.nn.push(sNw); cy.controls++; }
+
+    if (!byClass[ev.cls]) byClass[ev.cls] = { n: 0, detected: 0, sumScore: 0 };
+    const cl = byClass[ev.cls];
+    cl.n++;
+    cl.sumScore += sEng;
+    if (ev.y === 1 && sEng >= 40) cl.detected++;
+    if (ev.y === 0 && sEng < 40) cl.detected++;
+
+    if (ev.cls === 'NorthBz-Trap') {
+      trapTotal++;
+      if (sEng < 40) trapRejected++;
+    }
+  }
+
+  const rocEng = +calcRocAuc(engPos, engNeg).toFixed(4);
+  const rocNw = +calcRocAuc(nwPos, nwNeg).toFixed(4);
+  const cycles = Object.entries(byCycle).map(([sc, c]) => ({
+    cycle: sc,
+    storms: c.storms,
+    controls: c.controls,
+    engAuc: +calcRocAuc(c.ep, c.en).toFixed(4),
+    rawNwAuc: +calcRocAuc(c.np, c.nn).toFixed(4),
+    deltaAuc: +(calcRocAuc(c.ep, c.en) - calcRocAuc(c.np, c.nn)).toFixed(4)
+  }));
+  const severeClasses = ['G3', 'G4', 'G5'];
+  const sevTotal = severeClasses.reduce((s, k) => s + (byClass[k]?.n || 0), 0);
+  const sevDetected = severeClasses.reduce((s, k) => s + (byClass[k]?.detected || 0), 0);
+
+  return {
+    source: data.source,
+    yearsCovered: data.summary?.yearsCovered || '1996-2025',
+    scannedHours: data.totalArchiveHoursScanned || 0,
+    storms: engPos.length,
+    controls: engNeg.length,
+    rocEng,
+    rocNw,
+    deltaAuc: +(rocEng - rocNw).toFixed(4),
+    cycles,
+    byClass,
+    severeRecall: sevTotal ? sevDetected / sevTotal : 1,
+    sevDetected,
+    sevTotal,
+    trapSpecificity: trapTotal ? trapRejected / trapTotal : 1,
+    trapRejected,
+    trapTotal
   };
 }
 
@@ -538,13 +622,14 @@ export function evaluatePhysicsMonteCarloFuzzer(trials = 5000) {
 // CLI Runner
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const hist = evaluateHistoricalBenchmark();
+  const omni30 = evaluateOmni2StormCatalog();
   const astro = evaluateAstronomyBenchmark();
 
   console.log('\n====================================================================');
   console.log('  NORDIC AURORA RADAR — REGRESSION & EPHEMERIS SANITY REPORT');
   console.log('====================================================================\n');
 
-  console.log(`[1] Curated/Synthetic Scenario Regression Guardrails (${hist.count} Cases — NOT Real-World Accuracy)`);
+  console.log(`[1A] Curated Multi-Hazard Edge-Case Scenarios (${hist.count} Cases — Trap & Boundary Guardrails)`);
   const v = hist.visibility;
   const cal = hist.calibration;
   console.log(`  Visibility Confusion Matrix : TP=${v.tp}  FN=${v.fn}  TN=${v.tn}  FP=${v.fp}`);
@@ -589,6 +674,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(
       `  ${s.name.padEnd(24)} | ${String(s.total).padStart(2)} | ${mat.padStart(11)} | ${rec.padStart(6)} | ${spec.padStart(6)} | ${String(s.meanPos ?? '--').padStart(7)} | ${String(s.meanNeg ?? '--').padStart(7)}`
     );
+  }
+
+  if (omni30) {
+    console.log(`\n[1B] 30-Year Real NASA OMNI2 Historical Storm Catalog (${omni30.yearsCovered}, ${omni30.scannedHours.toLocaleString()}h scanned — Pure-L1 Blind, Zero Kp/Dst Input)`);
+    console.log(`  Independent Real Storms     : ${omni30.storms} storms (G1–G5) vs ${omni30.controls} matched quiet/NorthBz-trap controls`);
+    console.log(`  Pure-L1 Storm ROC-AUC       : Engine=${omni30.rocEng.toFixed(4)} vs Raw Instant Newell=${omni30.rocNw.toFixed(4)} (Δ=+${omni30.deltaAuc.toFixed(4)})`);
+    console.log(`  G3–G5 Severe Storm Recall   : ${pct(omni30.sevDetected, omni30.sevTotal)} (${omni30.sevDetected}/${omni30.sevTotal}) | High-Speed NorthBz-Trap Rejection: ${pct(omni30.trapRejected, omni30.trapTotal)} (${omni30.trapRejected}/${omni30.trapTotal})`);
+    for (const c of omni30.cycles) {
+      console.log(`    Solar Cycle ${c.cycle} (${String(c.storms).padStart(3)} storms) : Engine AUC=${c.engAuc.toFixed(4)} vs Raw Newell=${c.rawNwAuc.toFixed(4)} (Δ=${c.deltaAuc >= 0 ? '+' : ''}${c.deltaAuc.toFixed(4)})`);
+    }
   }
 
   console.log(`\n[2] Independent Astronomy Ephemeris Audit (${astro.count} NASA JPL Horizons DE441 Checkpoints)`);
@@ -654,6 +749,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   for (const s of hist.slices) {
     if (s.fn > 0) failed.push(`Slice "${s.name}" has ${s.fn} false negative(s)`);
     if (s.accuracy < 0.90) failed.push(`Slice "${s.name}" accuracy ${(s.accuracy * 100).toFixed(1)}% < 90%`);
+  }
+  if (!omni30 || omni30.storms < 500) {
+    failed.push(`30-year NASA OMNI2 storm catalog missing or < 500 independent storms (got ${omni30?.storms ?? 0})`);
+  } else {
+    if (omni30.rocEng < 0.95) failed.push(`30-yr OMNI2 Pure-L1 Storm ROC-AUC ${omni30.rocEng} < 0.95`);
+    if (omni30.deltaAuc <= 0.01) failed.push(`30-yr OMNI2 engine did not materially beat Raw Instant Newell (Δ=${omni30.deltaAuc})`);
+    for (const c of omni30.cycles) {
+      if (c.engAuc <= c.rawNwAuc) failed.push(`Solar Cycle ${c.cycle} Pure-L1 AUC (${c.engAuc}) did not beat Raw Newell (${c.rawNwAuc})`);
+    }
+    if (omni30.severeRecall < 0.95) failed.push(`30-yr G3–G5 Severe Storm Recall ${(omni30.severeRecall * 100).toFixed(1)}% < 95%`);
+    if (omni30.trapSpecificity < 0.85) failed.push(`30-yr High-Speed NorthBz-Trap Rejection ${(omni30.trapSpecificity * 100).toFixed(1)}% < 85%`);
   }
   if (astro.sunAlt.max > 0.15) failed.push(`Solar elevation max error ${astro.sunAlt.max}° > 0.15°`);
   if (astro.moonAlt.max > 2.0) failed.push(`Lunar elevation max error ${astro.moonAlt.max}° > 2.0°`);

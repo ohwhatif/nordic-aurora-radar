@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -31,12 +33,16 @@ jobs:
         run: node --test tests/aurora.test.mjs tests/data-client.test.mjs tests/storage.test.mjs tests/charts-sharecard.test.mjs tests/standby-gps.test.mjs
       - name: Run systematic 20-invariant number-to-copy & cross-card semantic contract suite
         run: node tests/copy-contract.mjs
-      - name: Run quantitative calibration (72 storms), 5,000-trial physics fuzzer & NASA JPL DE441 (22 checkpoints) benchmark
+      - name: Run quantitative calibration (734 real 30-yr NASA OMNI2 storms + 72 traps), 5,000-trial physics fuzzer & NASA JPL DE441 benchmark
         run: node tests/benchmark.mjs
-      - name: Run Anti-Overfit Data Lab Gate D (4D monotonicity, CME shock responsiveness & live ledger non-regression)
+      - name: Run Anti-Overfit Data Lab Gate D (9D monotonicity, CME shock responsiveness & live ledger non-regression)
         run: node tests/anti-overfit-protocol.mjs --offline
-      - name: Run Decision-Policy, Multi-Step Safety & Real-Earth Ledger Replay CI Gate (10,000 policy sweeps + unique safety journeys + live ledger replay)
+      - name: Run Decision-Policy, Multi-Step Safety & Real-Earth Ledger Replay CI Gate (100,000 policy sweeps + safety journeys + 24-airport ledger replay)
         run: node tests/field-utility-audit.mjs
+      - name: Run Gate 10 MiroFish 1,000-agent × multi-hour crowd psychology, trust & Share-Card INV-13 regression suite
+        run: node tests/mirofish-crowd.test.mjs
+      - name: Run Gate 11 Governance, 3-Bucket Dead-Code, Complexity Ratchets & Immutable-Judge PR Guard
+        run: node tests/governance-guard.mjs --pr-guard
       - name: Run 27-case real-iPhone (Portrait + Safe-Area Landscape), iPad Mini/Air, Desktop (1024/1280 ZH+EN), multi-font & red-mode UI QA gate
         run: node tests/ui-qa.mjs
       - name: Run 27-scenario real-app E2E suite (global regions + Desktop/iPad/iPhone Landscape, Offline Fjord, Non-Cam Tab 3, Inert Modals & OLED HUD)

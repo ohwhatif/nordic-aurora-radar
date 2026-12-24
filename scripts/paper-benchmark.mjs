@@ -153,12 +153,15 @@ function contingencyAtThreshold(scores, labels, thr) {
   return { tp, fp, fn, tn, n, pod, pofd, tss, csi, hss };
 }
 
-/** Pick optimal HSS threshold strictly on DEV data (zero threshold snooping on blind set!) */
+/** Pick optimal HSS threshold strictly on DEV data (includes fine upper-tail quantiles for rare 0.2% storms) */
 function fitDevThreshold(devScores, devLabels) {
   const sorted = [...devScores].sort((a, b) => a - b);
+  const quantiles = [];
+  for (let q = 2; q <= 99; q++) quantiles.push(q / 100);
+  for (const q of [0.991, 0.992, 0.993, 0.994, 0.995, 0.996, 0.997, 0.998, 0.999, 0.9995]) quantiles.push(q);
   let bestThr = sorted[Math.floor(sorted.length * 0.9)], bestHss = -Infinity;
-  for (let q = 2; q <= 99; q++) {
-    const thr = sorted[Math.min(sorted.length - 1, Math.floor((sorted.length * q) / 100))];
+  for (const q of quantiles) {
+    const thr = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))];
     const c = contingencyAtThreshold(devScores, devLabels, thr);
     if (c.hss > bestHss) { bestHss = c.hss; bestThr = thr; }
   }
@@ -481,7 +484,7 @@ function extractSpaceFeatures(rows) {
 
   const out = [];
   for (const r of rows) {
-    const absHr = (r.yr - 2014) * 8784 + r.doy * 24 + r.hr;
+    const absHr = Math.floor(Date.UTC(r.yr, 0, 1) / 3600000) + (r.doy - 1) * 24 + r.hr;
     const gap = absHr - prevAbsHr;
     const nw = api.computeNewellCoupling(r.v, r.by, r.bz);
     const nwLag1 = (gap === 1 && prevNw !== null) ? prevNw : nw;
@@ -498,7 +501,7 @@ function extractSpaceFeatures(rows) {
     }
     const burtonScore = -(burtonDst + 7.26 * Math.sqrt(Math.max(0, r.pdyn)) - 11); // higher = more disturbed
 
-    // Production v85 computeAuroraScore (Pure L1, ZERO Kp/Dst/OVATION, exact 1h r.sigB + O'Brien-McPherron Dst* ODE)
+    // Live production computeAuroraScore (Pure L1, ZERO Kp/Dst/OVATION, exact 1h r.sigB + O'Brien-McPherron Dst* ODE)
     const v83Alta = api.computeAuroraScore({
       lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20, bz: r.bz, speed: r.v, kp: 0,
       ovation: null, hpiGw: null, newell: nw, preconditionedNewell60: pre120,
@@ -512,12 +515,15 @@ function extractSpaceFeatures(rows) {
       pdyn: r.pdyn, dst: null, estDstStar: burtonDst, mlt: 0, effMoonPct: 0
     }).total;
 
+    // Full 7-feature parity Ridge GLM (includes pre360 and O'Brien-McPherron burtonDst ODE for strictly fair comparison)
     const glmFeat = [
       Math.log1p(nw),
       Math.log1p(pre120),
+      Math.log1p(pre360),
       Math.log1p(pre720),
       Math.sqrt(Math.max(0, r.pdyn)) * r.v / 1000,
-      r.sigB * r.v / 1000
+      r.sigB * r.v / 1000,
+      -burtonDst / 50
     ];
 
     out.push({
@@ -553,6 +559,7 @@ function extractSpaceFeatures(rows) {
 }
 
 async function runTrack1SpaceWeather() {
+  const engVer = api.ENGINE_VERSION || 'v94';
   console.log('\n================================================================================');
   console.log('  TRACK 1 — 10-YEAR MULTI-SOLAR-CYCLE UNTOUCHED BLIND VAULT (OMNI2 2014–2023)');
   console.log('  Strictly Pure-L1 (zero Kp/Dst/OVATION) | 5 Baselines | 7-Day Circ. Bootstrap');
@@ -599,15 +606,15 @@ async function runTrack1SpaceWeather() {
     const blindY = blindSub.map(tgt.yFn);
     const basePct = ((blindY.filter(Boolean).length / blindY.length) * 100).toFixed(2);
 
-    // Fit 5-feature Ridge GLM strictly on 2024 DEV
+    // Fit 7-feature parity Ridge GLM strictly on 2024 DEV
     const glm = fitRidgeGlm(devSub.map(r => r.glmFeat), devY, 1.0);
     const models = [
       { id: 'persist',   name: 'Persistence (t-1h)',  fn: r => r.persist },
       { id: 'rawNewell', name: 'Raw Newell (2007)',   fn: r => r.rawNewell },
       { id: 'ovation4h', name: 'OVATION-4h (2009)',   fn: r => r.ovation4h },
       { id: 'burtonOde', name: 'Burton/OBM Dst ODE',  fn: r => r.burtonOde },
-      { id: 'ridgeGlm',  name: '5-Feat Ridge GLM',    fn: r => glm.predictScore(r.glmFeat) },
-      { id: 'v83',       name: 'Nordic Radar v85',    fn: r => r[tgt.v83Key] }
+      { id: 'ridgeGlm',  name: '7-Feat Ridge GLM',    fn: r => glm.predictScore(r.glmFeat) },
+      { id: 'v83',       name: `Nordic Radar ${engVer}`, fn: r => r[tgt.v83Key] }
     ];
 
     console.log(`\n  --- Target: ${tgt.label} (Untouched 2014–2023 N=${blindSub.length.toLocaleString()}, Base=${basePct}%) ---`);
@@ -643,7 +650,7 @@ async function runTrack1SpaceWeather() {
       );
     }
 
-    // 7-day circular block bootstrap (B=2,000) & Diebold-Mariano HAC (lag=72h): v83 vs Raw Newell, OVATION-4h, Burton ODE, Ridge GLM
+    // 7-day circular block bootstrap (B=2,000) & Diebold-Mariano HAC (lag=72h)
     const comparisons = {};
     const blindDays = blindSub.map(r => r.dayKey);
     for (const baseId of ['rawNewell', 'ovation4h', 'burtonOde', 'ridgeGlm']) {
@@ -659,7 +666,7 @@ async function runTrack1SpaceWeather() {
       );
     }
 
-    // Solar-cycle phase stratification for v83 vs Raw Newell & Burton ODE
+    // Solar-cycle phase stratification
     const phaseStats = {};
     if (tgt.id === 'kp4' || tgt.id === 'dst50' || tgt.id === 'ae500') {
       console.log('    Solar-Cycle Phase Breakdown (ROC / PR-AUC):');
@@ -680,7 +687,7 @@ async function runTrack1SpaceWeather() {
         };
         phaseStats[ph.id] = st;
         console.log(
-          `      ${ph.label.padEnd(24)} (N=${String(st.n).padStart(5)}, base=${String(st.basePct).padStart(5)}%): Raw ${st.rawNewell.roc}/${st.rawNewell.pr} | OV4h ${st.ovation4h.roc}/${st.ovation4h.pr} | Burton ${st.burtonOde.roc}/${st.burtonOde.pr} | v83 ${st.v83.roc}/${st.v83.pr}`
+          `      ${ph.label.padEnd(24)} (N=${String(st.n).padStart(5)}, base=${String(st.basePct).padStart(5)}%): Raw ${st.rawNewell.roc}/${st.rawNewell.pr} | OV4h ${st.ovation4h.roc}/${st.ovation4h.pr} | Burton ${st.burtonOde.roc}/${st.burtonOde.pr} | ${engVer} ${st.v83.roc}/${st.v83.pr}`
         );
       }
     }
@@ -694,6 +701,8 @@ async function runTrack1SpaceWeather() {
 // ===========================================================================
 // TRACK 2: TRUE INITIALIZED NWP CLOUD BENCHMARK (OPEN-METEO PREVIOUS RUNS API)
 // ===========================================================================
+
+const toFiniteVal = (v) => (v === null || v === undefined || v === '') ? NaN : Number(v);
 
 async function fetchInitializedAirport(st, pastDays = 45) {
   const vars = [
@@ -717,38 +726,51 @@ async function fetchInitializedAirport(st, pastDays = 45) {
     const hrKey = Math.floor(ts / 3600000);
     const dayKey = times[i].slice(0, 10);
     for (const [rk, suf] of Object.entries(suffixMap)) {
-      const total = h[`cloud_cover${suf}`]?.[i];
+      const total = toFiniteVal(h[`cloud_cover${suf}`]?.[i]);
       if (!Number.isFinite(total)) continue;
-      const low = Number(h[`cloud_cover_low${suf}`]?.[i] ?? total);
-      const mid = Number(h[`cloud_cover_mid${suf}`]?.[i] ?? total * 0.5);
-      const high = Number(h[`cloud_cover_high${suf}`]?.[i] ?? 0);
-      const precip = Math.max(0, Number(h[`precipitation${suf}`]?.[i] ?? 0));
-      const eff = api.computeEffectiveCloud(low, mid, high, 0, total, precip);
+      const rawLow = toFiniteVal(h[`cloud_cover_low${suf}`]?.[i]);
+      const rawMid = toFiniteVal(h[`cloud_cover_mid${suf}`]?.[i]);
+      const rawHigh = toFiniteVal(h[`cloud_cover_high${suf}`]?.[i]);
+      const hasLayers = Number.isFinite(rawLow) || Number.isFinite(rawMid) || Number.isFinite(rawHigh);
+      const precip = Math.max(0, toFiniteVal(h[`precipitation${suf}`]?.[i]) || 0);
+      const eff = hasLayers
+        ? api.computeEffectiveCloud(
+            Number.isFinite(rawLow) ? rawLow : total,
+            Number.isFinite(rawMid) ? rawMid : 0,
+            Number.isFinite(rawHigh) ? rawHigh : 0,
+            0, total, precip
+          )
+        : Math.round(Math.max(0, Math.min(100, total)));
+      // Match production aurora-engine.js: preserve null layers when unavailable so resolveScopeAdjustedObs never hallucinates mid-cloud!
       runs[rk].set(hrKey, {
         hrKey, dayKey, rawTotal: Math.round(total), block: eff, clear: 100 - eff,
-        cloudLow: low, cloudMid: mid, cloudHigh: high, precip, isDay: false, temp: 0, windMs: 4
+        cloudLow: Number.isFinite(rawLow) ? Math.round(rawLow) : null,
+        cloudMid: Number.isFinite(rawMid) ? Math.round(rawMid) : null,
+        cloudHigh: Number.isFinite(rawHigh) ? Math.round(rawHigh) : null,
+        precip, isDay: false, temp: 0, windMs: 4
       });
     }
   }
 
+  // Strictly causal METAR bucketing for t0 (obs strictly <= hrKey, within [hrKey - 35m, hrKey])
   const metarByHr = new Map();
   for (const line of csv.split('\n').slice(1)) {
     const cols = line.split(',');
     if (cols.length < 12) continue;
     const ts = Date.parse(cols[1].replace(' ', 'T') + ':00Z');
     if (!Number.isFinite(ts)) continue;
-    const nearestHr = Math.round(ts / 3600000);
-    const diffMin = Math.abs(ts - nearestHr * 3600000) / 60000;
-    if (diffMin > 20) continue;
+    const hrKey = Math.ceil(ts / 3600000);
+    const ageMin = (hrKey * 3600000 - ts) / 60000;
+    if (ageMin < 0 || ageMin > 35) continue;
     const skyc = [cols[2], cols[3], cols[4], cols[5]].filter(s => s && s !== 'M');
     const skyl = [cols[6], cols[7], cols[8], cols[9]].map(v => (v && v !== 'M' && Number.isFinite(Number(v))) ? Number(v) : null);
     const wx = cols[10] && cols[10] !== 'M' ? cols[10] : '';
     const raw = cols.slice(11).join(',');
     const obs = api.parseMetarSkyCover(skyc, skyl, wx, raw);
     if (!obs) continue;
-    const prev = metarByHr.get(nearestHr);
-    if (!prev || diffMin < prev.diffMin) {
-      metarByHr.set(nearestHr, { ...obs, diffMin, ageMin: Math.round(diffMin), source: 'IEM' });
+    const prev = metarByHr.get(hrKey);
+    if (!prev || ageMin < prev.ageMin) {
+      metarByHr.set(hrKey, { ...obs, obsMs: ts, diffMin: ageMin, ageMin: Math.round(ageMin), source: 'IEM' });
     }
   }
   return { st, runs, metarByHr };
@@ -833,7 +855,7 @@ async function runTrack2InitializedClouds() {
     let allN = 0, allNwp = 0, allOi = 0, allPers = 0;
     let fcNwpNum = 0, fcNwpDen = 0, fcOiNum = 0, fcOiDen = 0;
     const dayMap = new Map();
-    const nwpClr = [], oiClr = [], yClr = [];
+    const clrRows = [];
 
     for (const ds of datasets) {
       for (const [hr0, obs0] of ds.metarByHr.entries()) {
@@ -864,9 +886,7 @@ async function runTrack2InitializedClouds() {
         if (fOi[lead].block <= 35) { fcOiDen++; if (target >= 75) fcOiNum++; }
         if (obsL.clearScope === 'all-sky') {
           allN++; allNwp += eNwp; allOi += eOi; allPers += ePers;
-          nwpClr.push(100 - slice[lead].block);
-          oiClr.push(100 - fOi[lead].block);
-          yClr.push(target <= 30);
+          clrRows.push({ hr0, nwp: 100 - slice[lead].block, oi: 100 - fOi[lead].block, y: target <= 30 });
         }
         const dk = slice[lead].dayKey;
         if (!dayMap.has(dk)) dayMap.set(dk, []);
@@ -878,12 +898,15 @@ async function runTrack2InitializedClouds() {
     const fcNwp = (100 * fcNwpNum) / Math.max(1, fcNwpDen);
     const fcOi = (100 * fcOiNum) / Math.max(1, fcOiDen);
 
-    // Split chronological half to calibrate Platt probabilities for Richardson V(0.20) cleanly (zero in-sample leak)
-    const midIdx = Math.floor(yClr.length / 2);
-    const pNwp = fitPlatt1D(nwpClr.slice(0, midIdx), yClr.slice(0, midIdx));
-    const pOi = fitPlatt1D(oiClr.slice(0, midIdx), yClr.slice(0, midIdx));
-    const vNwp = evalProbabilistic(nwpClr.slice(midIdx).map(s => pNwp.predict(s)), yClr.slice(midIdx), [0.20]);
-    const vOi = evalProbabilistic(oiClr.slice(midIdx).map(s => pOi.predict(s)), yClr.slice(midIdx), [0.20]);
+    // True chronological half split across ALL 9 airports (sorted by hr0 so Nordic hubs are represented in BOTH train and eval!)
+    clrRows.sort((a, b) => a.hr0 - b.hr0);
+    const midHr = clrRows[Math.floor(clrRows.length / 2)]?.hr0 ?? 0;
+    const calRows = clrRows.filter(r => r.hr0 < midHr - lead);
+    const evalRows = clrRows.filter(r => r.hr0 >= midHr);
+    const pNwp = fitPlatt1D(calRows.map(r => r.nwp), calRows.map(r => r.y));
+    const pOi = fitPlatt1D(calRows.map(r => r.oi), calRows.map(r => r.y));
+    const vNwp = evalProbabilistic(evalRows.map(r => pNwp.predict(r.nwp)), evalRows.map(r => r.y), [0.20]);
+    const vOi = evalProbabilistic(evalRows.map(r => pOi.predict(r.oi)), evalRows.map(r => r.y), [0.20]);
 
     oiSummary[`+${lead}h`] = {
       n, nwpMae: +mNwp.toFixed(2), oiMae: +mOi.toFixed(2), dOi: +dOi.toFixed(2), ci5d: ci,
@@ -901,12 +924,12 @@ async function runTrack2InitializedClouds() {
 }
 
 // ===========================================================================
-// TRACK 3: LIVE PRODUCTION `computeBallisticCoupling` & LEDGER HONESTY AUDIT
+// TRACK 3: LIVE PRODUCTION `computeBallisticCoupling` PIPELINE CHECK & LEDGER AUDIT
 // ===========================================================================
 
 async function runTrack3LiveBallisticAndLedger() {
   console.log('\n================================================================================');
-  console.log('  TRACK 3 — PRODUCTION `computeBallisticCoupling` RAW L1 & LEDGER AUDIT');
+  console.log('  TRACK 3 — LIVE `computeBallisticCoupling` PIPELINE CHECK & LEDGER AUDIT');
   console.log('================================================================================');
 
   let liveBallistic = { ok: false };
@@ -918,15 +941,17 @@ async function runTrack3LiveBallisticAndLedger() {
     const mag = api.parseMagSeries(magRaw, 1440);
     const wind = api.parseWindSeries(windRaw, 1440);
     const nowMs = Date.now();
-    const bal = api.computeBallisticCoupling(mag, wind.length ? wind[wind.length - 1].speed : 420, nowMs, wind);
+    // Pass full time-aligned wind series (2nd arg) so medianSmooth3, per-parcel ETA, and pressure shock are exercised end-to-end
+    const bal = api.computeBallisticCoupling(mag, wind, nowMs, null);
     liveBallistic = {
       ok: true,
       magPts: mag.length, windPts: wind.length,
-      etaMin: bal.etaMin, nowBz: bal.nowBz, nowSigmaB: bal.nowSigmaB,
+      etaMin: bal.etaMin, nowBz: bal.nowBz, nowSigmaB: bal.nowSigmaB, nowPdyn: bal.nowPdyn,
       avgNewell60: bal.avgNewell60, avgNewell120: bal.avgNewell120,
-      avgNewell360: bal.avgNewell360, avgNewell720: bal.avgNewell720
+      avgNewell360: bal.avgNewell360, avgNewell720: bal.avgNewell720,
+      nowDstStarL1: bal.nowDstStarL1
     };
-    console.log(`  Live NOAA RTSW 1m -> computeBallisticCoupling: mag=${mag.length}pts, wind=${wind.length}pts, ETA=${bal.etaMin}m, Bz=${bal.nowBz}nT, sigmaB=${bal.nowSigmaB}nT, 120m=${bal.avgNewell120}, 720m=${bal.avgNewell720}`);
+    console.log(`  Live NOAA RTSW 1m -> computeBallisticCoupling: mag=${mag.length}pts, wind=${wind.length}pts, ETA=${bal.etaMin}m, Bz=${bal.nowBz}nT, Pdyn=${bal.nowPdyn}nPa, sigmaB=${bal.nowSigmaB}nT, 120m=${bal.avgNewell120}, 720m=${bal.avgNewell720}`);
   } catch (e) {
     console.log(`  [WARN] Live NOAA RTSW 1m check skipped: ${e.message}`);
   }
@@ -969,7 +994,7 @@ async function main() {
 
   const payload = {
     generatedAt: new Date().toISOString(),
-    engineVersion: 'v83',
+    engineVersion: api.ENGINE_VERSION || 'v94',
     elapsedSec: +((Date.now() - t0) / 1000).toFixed(1),
     track1SpaceWeather2014_2023: track1,
     track2InitializedClouds45d: track2,

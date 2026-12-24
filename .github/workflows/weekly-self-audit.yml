@@ -1,0 +1,86 @@
+name: Weekly Self-Improving Discovery Audit
+
+permissions:
+  contents: read
+  issues: write
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+jobs:
+  self-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Run non-blocking skill-score drift, 3-bucket code hygiene & worst-3 real-earth MiroFish replay
+        run: node scripts/weekly-self-audit.mjs --out-dir /tmp/self-audit
+      - name: Sync single deduplicated rolling SRE audit issue (silent when healthy; auto-close after 2 healthy weeks)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs');
+            const report = JSON.parse(fs.readFileSync('/tmp/self-audit/report.json', 'utf8'));
+            const reportMd = fs.readFileSync('/tmp/self-audit/report.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const LABEL = 'self-audit';
+
+            // Ensure label exists
+            try {
+              await github.rest.issues.getLabel({ owner, repo, name: LABEL });
+            } catch {
+              await github.rest.issues.createLabel({
+                owner, repo, name: LABEL, color: '0e8a16',
+                description: 'Automated weekly skill-drift, dead-code & real-earth MiroFish discovery audit'
+              });
+            }
+
+            const openIssues = await github.rest.issues.listForRepo({
+              owner, repo, labels: LABEL, state: 'open', per_page: 5
+            });
+            const existing = openIssues.data[0] || null;
+
+            if (!report.healthy) {
+              const body = `${reportMd}\n<!-- self-audit-healthy-streak:0 -->\n`;
+              const title = `[Self-Audit] ${report.alertCount} finding(s) detected (${report.metrics.engineVersion || 'main'})`;
+              if (existing) {
+                await github.rest.issues.update({ owner, repo, issue_number: existing.number, title, body });
+                core.info(`Updated existing rolling self-audit issue #${existing.number}`);
+              } else {
+                const created = await github.rest.issues.create({ owner, repo, title, body, labels: [LABEL] });
+                core.info(`Opened single rolling self-audit issue #${created.data.number}`);
+              }
+              return;
+            }
+
+            // Healthy run: stay completely silent if no open issue exists (zero spam!)
+            if (!existing) {
+              core.info('Weekly self-audit is healthy and no open self-audit issue exists. Staying silent.');
+              return;
+            }
+
+            const prevMatch = (existing.body || '').match(/<!--\s*self-audit-healthy-streak:(\d+)\s*-->/);
+            const prevStreak = prevMatch ? Number(prevMatch[1]) : 0;
+            const nextStreak = prevStreak + 1;
+            const updatedBody = `${reportMd}\n<!-- self-audit-healthy-streak:${nextStreak} -->\n`;
+
+            if (nextStreak >= 2) {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: existing.number,
+                body: `Auto-closing after **2 consecutive healthy weekly audits**.\n\n${reportMd}`
+              });
+              await github.rest.issues.update({
+                owner, repo, issue_number: existing.number, state: 'closed', body: updatedBody
+              });
+              core.info(`Auto-closed rolling self-audit issue #${existing.number} after 2 healthy weeks.`);
+            } else {
+              await github.rest.issues.update({
+                owner, repo, issue_number: existing.number, body: updatedBody
+              });
+              core.info(`Recorded healthy streak 1/2 on rolling self-audit issue #${existing.number}.`);
+            }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Independent Verification &amp; Live Daily Audit｜獨立科學驗證與每日實測 · Nordic Aurora Radar</title>
-  <meta name="description" content="Multi-winter 60,693-hour METAR cloud nowcast proof (False-Clear cut 7.5% to 3.2%), 10-year 95.8% Prime optical aurora hit rate, Copernicus GLO-30 mountain-ridge masks, NASA JPL DE441 ephemeris, and daily live automated audit." />
+  <meta name="description" content="10-year NASA OMNI2 (86,718h) untouched solar-cycle validation, 9-airport initialized NWP + METAR cloud nowcast proof (False-Clear 21.6% → 7.6%), Copernicus GLO-30 ridge masks, JPL DE441 ephemeris, and daily live automated audit." />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <meta name="referrer" content="no-referrer" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://ohwhatif.goatcounter.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';" />
@@ -15,7 +15,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://ohwhatif.com/nordic-aurora-radar/verification/" />
   <meta property="og:title" content="Independent Verification &amp; Live Daily Audit · Nordic Aurora Radar" />
-  <meta property="og:description" content="60,693-hour METAR validation (False-Clear 7.5% → 3.2%), 95.8% optical Prime hit rate, JPL DE441 0.004° &amp; daily automated open scorecard." />
+  <meta property="og:description" content="10-year NASA OMNI2 (86,718h) solar-cycle validation, 9-airport METAR nowcast (False-Clear 21.6% → 7.6%), JPL DE441 0.004° &amp; daily automated open scorecard." />
   <meta property="og:image" content="https://ohwhatif.com/nordic-aurora-radar/og-cover.png?v=2" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="../styles.css" />
@@ -52,28 +52,28 @@
       <a href="./latest.json" target="_blank" rel="noopener noreferrer">Raw latest.json ↗</a>
     </nav>
 
-    <!-- 1. FULL-SCALE MULTI-YEAR INDEPENDENT VALIDATION (v85 UNTOUCHED VAULT) -->
+    <!-- 1. FULL-SCALE MULTI-YEAR INDEPENDENT VALIDATION (v85 UNTOUCHED VAULT; v94 VERIFIED ACROSS 5 SOLAR-CYCLE YEARS) -->
     <section class="card">
-      <h1 class="v-h1">Independent Multi-Year Verification<br/><span style="font-size:1rem;color:var(--text-soft);font-weight:700;">跨太陽週期十年獨立盲測與每日實測成績單（v85）</span></h1>
+      <h1 class="v-h1">Independent Multi-Year Verification<br/><span style="font-size:1rem;color:var(--text-soft);font-weight:700;">跨太陽週期十年獨立盲測與每日實測成績單</span></h1>
       <p class="v-sub">
-        Physically constrained, DEV-calibrated operational model audited single-shot on an untouched 10-year solar-cycle vault (NASA OMNI2 2014–2023, N = 86,718h) and true initialized NWP runs (Open-Meteo Previous Runs, N = 9,711h). All baselines, bootstrap CIs, and caveats are published openly in <a href="https://github.com/ohwhatif/nordic-aurora-radar/blob/main/VALIDATION.md" target="_blank" rel="noopener noreferrer" style="color:var(--green);">VALIDATION.md ↗</a>.<br/>
-        本系統採物理約束與開發集校準之半經驗模型，並於完全未觸碰的 10 年太陽週期盲測（86,718 小時）與真實初始化數值預報上單次驗證；所有對照基線與已知限制皆完整公開於上方報告：
+        Physically constrained, DEV-calibrated operational model audited single-shot on an untouched 10-year solar-cycle vault (NASA OMNI2 2014–2023, N = 86,718h, clear dark midnight geomagnetic core) and true initialized NWP runs (Open-Meteo Previous Runs, N = 9,711h). All baselines, bootstrap CIs, and caveats are published openly in <a href="https://github.com/ohwhatif/nordic-aurora-radar/blob/main/VALIDATION.md" target="_blank" rel="noopener noreferrer" style="color:var(--green);">VALIDATION.md ↗</a>.<br/>
+        本系統採物理約束與開發集校準之半經驗模型，並於完全未觸碰的 10 年太陽週期盲測（86,718 小時，假設晴朗暗夜以純檢驗地磁核心）與真實初始化數值預報上單次驗證；所有對照基線與已知限制皆完整公開於上方報告：
       </p>
       <div class="v-grid">
         <div class="v-kv">
           <span>Initialized Cloud Nowcast (+1h)</span>
           <strong class="ok">False-Clear 7.6%</strong>
-          <small>Cut -65% from 21.6% raw 24–48h NWP · All-sky MAE 21.7% → <strong>13.1%</strong> · V(0.20) 0.25 → 0.60 (N = 9,692h)</small>
+          <small>Assimilated onto 24–48h NWP (previous_day1): cut -65% from 21.6% · All-sky MAE 21.7% → <strong>13.1%</strong> (N = 9,692h; see live +1h ledger below)</small>
         </div>
         <div class="v-kv">
-          <span>10-Yr Pure-L1 Space Weather (v85)</span>
+          <span>10-Yr Pure-L1 Geomag Core (v85)</span>
           <strong class="ok">ROC 0.964 / 0.998</strong>
-          <small>Untouched OMNI2 2014–2023 (N = 86,718h): AE≥500 <strong>0.9641</strong> · AE≥300 <strong>0.9483</strong> (PR 0.813) · Dst≤-100 <strong>0.9979</strong></small>
+          <small>Untouched OMNI2 2014–2023 (N = 86,718h, clear midnight): AE≥500 <strong>0.9641</strong> · AE≥300 <strong>0.9483</strong> (PR 0.813) · Dst≤-100 <strong>0.9979</strong></small>
         </div>
         <div class="v-kv">
           <span>10-Yr Optical Camera (557.7 nm)</span>
           <strong class="ok">95.8% Hit Rate</strong>
-          <small>Clear-sky optical aurora when score ≥ 65 (Prime) · FMI/MIRACLE N = 44,870h</small>
+          <small>Clear-sky subset (N = 16,272h of 44,870h all-weather FMI/MIRACLE archive; base 39.9%) when score ≥ 65 (Prime)</small>
         </div>
         <div class="v-kv">
           <span>Astronomy &amp; Geomagnetic Grid</span>
@@ -83,10 +83,10 @@
       </div>
 
       <table class="v-tbl" style="margin-top:12px;">
-        <thead><tr><th>True Initialized 24–48h NWP (9 Global Hubs, N = 9,692h)｜真實初始化預報對照</th><th>All-Sky MAE <span style="font-weight:400;opacity:.75;">(lower is better)</span></th><th>False-Clear 假晴空</th><th>Economic Value V(0.20)</th></tr></thead>
+        <thead><tr><th>True Initialized 24–48h NWP (9 Global Hubs, N = 9,692h)｜真實 24–48h 初始化預報對照</th><th>All-Sky MAE <span style="font-weight:400;opacity:.75;">(lower is better)</span></th><th>False-Clear 假晴空</th><th>Economic Value V(0.20)</th></tr></thead>
         <tbody>
-          <tr><td>Ordinary Weather App (Raw 24–48h NWP)｜一般氣象原始預報</td><td class="num">21.7%</td><td class="num">21.6%</td><td class="num">0.253</td></tr>
-          <tr><td><strong>Nordic Aurora Radar (+1h Causal METAR OI)｜本雷達即時實測融合</strong></td><td class="num"><strong style="color:var(--green-text);">13.1%</strong></td><td class="num"><strong style="color:var(--green-text);">7.6%</strong></td><td class="num"><strong style="color:var(--green-text);">0.604</strong></td></tr>
+          <tr><td>Raw 24–48h Initialized NWP (previous_day1)｜原始 24–48h 數值預報</td><td class="num">21.7%</td><td class="num">21.6%</td><td class="num">0.253</td></tr>
+          <tr><td><strong>Nordic Aurora Radar (+1h Causal METAR OI)｜融合即時 METAR 同化</strong></td><td class="num"><strong style="color:var(--green-text);">13.1%</strong></td><td class="num"><strong style="color:var(--green-text);">7.6%</strong></td><td class="num"><strong style="color:var(--green-text);">0.604</strong></td></tr>
         </tbody>
       </table>
     </section>
@@ -95,18 +95,18 @@
     <section class="card">
       <h2>Live Daily Prospective Monitor (Pre- &amp; Post-OI)｜每日自動化前瞻驗證</h2>
       <p class="v-sub">
-        Runs automatically every 6 hours via GitHub Actions against 9 live Arctic/Nordic/NA/Southern METAR ceilometers and 30-day GFZ Potsdam Hp30. Locks forecasts ahead of time (+1/+3/+6/+12h) and grades strictly matched cohorts.<br/>
-        每 6 小時由 GitHub Actions 提前鎖定未來 +1/+3/+6/+12 小時預報，事後再對照 9 座機場雷射測雲儀與 GFZ Hp30 獨立評分，完全杜絕事後諸葛或資料外洩。
+        Runs automatically every 6 hours via GitHub Actions against 24 live global aurora-belt METAR ceilometers (10 Nordic MEPS hubs, Iceland/Greenland, Alaska/Canada, UK/Japan &amp; Southern Hemisphere) and 30-day GFZ Potsdam Hp30. Locks forecasts ahead of time (+1/+3/+6/+12h) and grades strictly matched cohorts.<br/>
+        每 6 小時由 GitHub Actions 提前鎖定未來 +1/+3/+6/+12 小時預報，事後再對照全球 24 座極光帶機場雷射測雲儀與 GFZ Hp30 獨立評分，完全杜絕事後諸葛或資料外洩。
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-        <span id="vStatusPill" class="v-pill ok">LIVE · v94 · 6h Audit Active</span>
-        <span id="vUpdatedAt" class="v-pill">Updated: 2026-12-24 06:27 UTC</span>
+        <span id="vStatusPill" class="v-pill ok">LIVE · v95 · 6h Audit Active</span>
+        <span id="vUpdatedAt" class="v-pill">Updated: 2026-12-24 09:20 UTC</span>
       </div>
       <div class="v-grid" id="vSummaryGrid">
         <div class="v-kv"><span>Raw Layered Cloud MAE · lower is better｜原始分層雲量誤差（越低越準）</span><strong id="vLayeredMae">23.3%</strong><small id="vCloudBase">4.9 pts less error than raw total (28.2%) · False-clear 15.2%</small></div>
-        <div class="v-kv"><span>Daily Rolling Sample｜滾動樣本進度</span><strong id="vStations">1610 checks (9 live)</strong><small id="vProspCount">Prospective +1/+3/+6/+12h: 1610 graded · 45 locked · v79+: 1314 graded / 45 locked</small></div>
-        <div class="v-kv"><span>30d GFZ Hp30 Bins｜近 30 天地磁</span><strong id="vHp30Bins">1,440</strong><small id="vHp30Events">Active (≥4): 41 · Storm (≥5): 9</small></div>
-        <div class="v-kv"><span>Rolling Pure-L1 AUC｜滾動太陽風驗證</span><strong id="vL1Auc">Accumulating</strong><small id="vL1Note">1310 bins (8/10 independent Hp30≥4 episodes) · unlocks at ≥10 episodes</small></div>
+        <div class="v-kv"><span>Daily Rolling Sample｜滾動樣本進度</span><strong id="vStations">1614 checks (24/24 live)</strong><small id="vProspCount">Prospective +1/+3/+6/+12h: 1614 graded · 137 locked · v79+: 1318 graded / 137 locked</small></div>
+        <div class="v-kv"><span>30d GFZ Hp30 Bins｜近 30 天地磁</span><strong id="vHp30Bins">1,439</strong><small id="vHp30Events">Active (≥4): 46 · Storm (≥5): 14</small></div>
+        <div class="v-kv"><span>Rolling Pure-L1 AUC｜滾動太陽風驗證</span><strong id="vL1Auc">Accumulating</strong><small id="vL1Note">1315 bins (8/10 independent Hp30≥4 episodes) · unlocks at ≥10 episodes</small></div>
       </div>
       <div id="vLeadRow" class="v-grid" style="display:none;margin-top:8px;"></div>
       <div id="vStationWrap" style="display:none;margin-top:10px;overflow-x:auto;">
@@ -120,7 +120,7 @@
         (1) Raw Arctic NWP misses localized fjord clouds &amp; marine stratus; our live app fuses real-time METAR/SMHI/FMI sky sensors within 55 km, cutting <code>+1h</code> all-sky MAE from 21.7% → 13.1% and False-Clear from 21.6% → 7.6% on true initialized 24–48h runs. (2) Automated airport laser ceilometers (<code>NCD</code>/<code>CAVOK</code>) also cannot detect thin cirrus above ~12,500 ft, which inflates raw-NWP apparent error when high clouds are present.<br/>
         <strong>為何原始數值預報誤差約 25–33%，但融合實測後大幅下降？</strong> 因為上表首格呈現未校正原始數值預報；線上 App 會結合 55 km 內氣象站實測與同模型 6 小時偏差修正（可見上方分時段 Matched OI 資料），將真實初始化預報的假晴空率砍掉 65%。
       </div>
-      <p id="vDisclaimer" class="v-disc">Verifies raw NWP &amp; causal METAR-assimilated cloud forecasts (matched-cohort same-model bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 (unlocks AUC/PR-AUC at &gt;=10 independent episodes); not a local naked-eye visibility guarantee. / 僅驗證數值預報與當地氣象觀測站同化雲量（含同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照當地氣象觀測站雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。</p>
+      <p id="vDisclaimer" class="v-disc">Verifies raw NWP &amp; causal METAR-assimilated cloud forecasts (24 global aurora-belt airports, matched-cohort same-model bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 (unlocks AUC/PR-AUC at &gt;=10 independent episodes); not a local naked-eye visibility guarantee. / 僅驗證數值預報與當地氣象觀測站同化雲量（全球 24 座極光帶氣象觀測站、同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。</p>
     </section>
 
     <!-- 3. COPERNICUS GLO-30 SATELLITE MOUNTAIN-RIDGE HORIZON MASKS -->

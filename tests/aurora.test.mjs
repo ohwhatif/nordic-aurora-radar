@@ -5460,7 +5460,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v94');
+  assert.equal(api.ENGINE_VERSION, 'v95');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5621,3 +5621,39 @@ test('97. v94 Physics-First Single-Channel C0 Engine & MiroFish Crowd-Audit Guar
   const overcastDaySvg = charts.buildSkyFactorIcon(15, true);
   assert.ok(!overcastDaySvg.includes('<circle cx="8" cy="8" r="3.1"'), 'Daylight heavy overcast must render cloud icon instead of bright sun');
 });
+
+test('98. v95 Validation Cleanliness, 24-Airport Prospective Audit, 30-Yr 734-Storm OMNI2 Catalog, 100k Sessions & Self-Improving Governance Loop', () => {
+  // (a) Daily prospective verification scorecard tracks >= 24 diverse global aurora-belt airports & uses null-safe toFinite + matched-cohort L1 baselines
+  const scSrc = fs.readFileSync(path.join(ROOT, 'scripts/generate-verification-scorecard.mjs'), 'utf8');
+  const airportMatches = scSrc.match(/\{\s*icao:\s*'[A-Z0-9]{4}'/g) || [];
+  assert.ok(airportMatches.length >= 24, `Daily verification must track >= 24 global aurora airports, got ${airportMatches.length}`);
+  assert.ok(scSrc.includes('function toFinite(') && scSrc.includes('l1CompleteInstRocAuc') && scSrc.includes('oiMatchedLayeredBrierClr'),
+    'Scorecard must guard null-zeroing, compute matched-cohort Brier, and export matched complete-cohort L1 baselines');
+  assert.ok(scSrc.includes('obsMs: obs.obsMs') && scSrc.includes('effectiveLeadMin'),
+    'Scorecard must anchor prospective lead time to obs.obsMs and record honest effectiveLeadMin');
+  assert.ok(!scSrc.includes("engineVersion: 'v90'"), 'Scorecard must never hardcode stale engineVersion v90');
+
+  // (b) 30-year NASA OMNI2 real historical storm catalog exists with >= 500 independent storms across 3 solar cycles
+  const omniPath = path.join(ROOT, 'tests/fixtures/omni2-historical-storms.json');
+  assert.ok(fs.existsSync(omniPath), '30-year NASA OMNI2 real historical storm catalog fixture must exist');
+  const omni = JSON.parse(fs.readFileSync(omniPath, 'utf8'));
+  assert.ok((omni.summary?.independentStorms || 0) >= 500, `Expected >= 500 real independent storms, got ${omni.summary?.independentStorms}`);
+  assert.ok(omni.summary?.bySolarCycle?.SC23 > 0 && omni.summary?.bySolarCycle?.SC24 > 0 && omni.summary?.bySolarCycle?.SC25 > 0,
+    '30-year OMNI2 storm catalog must span Solar Cycles 23, 24, and 25');
+
+  // (c) Field utility audit upgraded to 100,000 sessions
+  const fuSrc = fs.readFileSync(path.join(ROOT, 'tests/field-utility-audit.mjs'), 'utf8');
+  assert.ok(/const\s+N\s*=\s*100000\b/.test(fuSrc), 'field-utility-audit.mjs must run N = 100000 global sessions');
+
+  // (d) Canonical Self-Improving Architecture artifacts wired cleanly
+  const agentsMd = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8');
+  assert.ok(agentsMd.split('\n').length <= 85, `AGENTS.md constitution must stay concise (<= 85 lines), got ${agentsMd.split('\n').length}`);
+  assert.ok(fs.existsSync(path.join(ROOT, 'tests/mirofish-crowd.test.mjs')), 'Gate 10 mirofish-crowd.test.mjs must exist');
+  assert.ok(fs.existsSync(path.join(ROOT, 'tests/governance-guard.mjs')), 'Gate 11 governance-guard.mjs must exist');
+  assert.ok(fs.existsSync(path.join(ROOT, 'scripts/weekly-self-audit.mjs')), 'weekly-self-audit.mjs must exist');
+  assert.ok(fs.existsSync(path.join(ROOT, '.github/workflows/weekly-self-audit.yml')), 'weekly-self-audit.yml must exist');
+  const ciYml = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  assert.ok(ciYml.includes('tests/mirofish-crowd.test.mjs') && ciYml.includes('tests/governance-guard.mjs'),
+    'ci.yml must run both Gate 10 (MiroFish) and Gate 11 (Governance Guard)');
+});
+

@@ -115,9 +115,9 @@ function calcSpearman(xs, ys) {
 
 const baseRate = (arr) => (100 * arr.filter(x => x.y).length / Math.max(1, arr.length)).toFixed(1);
 
-/** Convert standard aviation METAR sky cover & weather phenomena to observed optical sky obscuration (0-100%) */
+/** Convert standard aviation METAR sky cover & weather phenomena to observed optical sky obscuration (0-100%, or null if unparseable) */
 function metarObservedCloudPct(m) {
-  if (!m || typeof m !== 'object') return 0;
+  if (!m || typeof m !== 'object') return null;
   const hasClouds = Array.isArray(m.clouds) && m.clouds.length > 0;
   const skyc = hasClouds
     ? m.clouds.map(c => String(c.cover || '').toUpperCase())
@@ -126,7 +126,7 @@ function metarObservedCloudPct(m) {
     ? m.clouds.map(c => (c.base !== null && c.base !== undefined && c.base !== '' && Number.isFinite(Number(c.base))) ? Number(c.base) : null)
     : [null];
   const parsed = api.parseMetarSkyCover(skyc, skyl, String(m.wxString || ''), String(m.rawOb || ''));
-  return parsed ? parsed.effCloud : 0;
+  return parsed ? parsed.effCloud : null;
 }
 
 console.log('\n====================================================================');
@@ -141,7 +141,7 @@ let failed = false;
 console.log('\n[1] NASA CDAWeb OMNI2 Continuous 2024–2025 Regression Check (DEV/Inspected Solar Max)');
 const omniYears = [2024, 2025];
 const omniRows = [];
-const omniByIsoHour = new Map();
+const omniByHourId = new Map();
 let omniArchiveOk = true;
 try {
   for (const yr of omniYears) {
@@ -157,7 +157,7 @@ try {
 if (omniArchiveOk && omniRows.length > 0) {
   const l1Scores = [], fusedScores = [], aes = [], kps = [];
   const l1VsAe300 = [], l1VsAe500 = [], l1VsKp4 = [], fusedVsAe300 = [], fusedVsAe500 = [];
-  const osloAllDst100 = [], hobartAllDst100 = [];
+  const osloPureL1Dst50 = [], osloFusedNoDst100 = [], hobartFusedNoDst100 = [];
   const tierBins = [
     { name: '0–17  (Quiet)', lo: 0, hi: 17, n: 0, ae300: 0, ae500: 0, sumAe: 0, sumKp: 0 },
     { name: '18–39 (Fair) ', lo: 18, hi: 39, n: 0, ae300: 0, ae500: 0, sumAe: 0, sumKp: 0 },
@@ -165,54 +165,97 @@ if (omniArchiveOk && omniRows.length > 0) {
     { name: '65–99 (Prime)', lo: 65, hi: 99, n: 0, ae300: 0, ae500: 0, sumAe: 0, sumKp: 0 }
   ];
 
-  let prevNw = 0;
+  // Strictly causal gap-aware magnetospheric memories (matching production computeBallisticCoupling / anti-overfit Gate A)
+  const decay120 = Math.exp(-60 / 60);
+  const decay360 = Math.exp(-60 / 180);
+  const decay720 = Math.exp(-60 / 420);
+  let mem120 = null, mem360 = null, mem720 = null, dstStar = 0;
+  let prevHourId = -999;
+
   for (const row of omniRows) {
     const [t, by, bz, n, v, p, kp10, dst, ae] = row;
-    if (bz > 900 || by > 900 || v > 9000 || n > 900 || p > 90 || kp10 > 95 || Math.abs(dst) > 9000 || ae > 9000) continue;
+    if (bz > 900 || by > 900 || v > 9000 || n > 900 || p > 90 || kp10 > 95 || Math.abs(dst) > 9000) continue;
+    const hrMs = Date.parse(String(t));
+    if (!Number.isFinite(hrMs)) continue;
+    const hourId = Math.floor(hrMs / 3600000);
+    const gap = hourId - prevHourId;
     const kp = kp10 / 10;
     const nw = api.computeNewellCoupling(v, by, bz);
+    const pre120 = (gap >= 1 && gap <= 2 && mem120 !== null) ? mem120 : nw;
+    const pre360 = (gap >= 1 && gap <= 2 && mem360 !== null) ? mem360 : nw;
+    const pre720 = (gap >= 1 && gap <= 2 && mem720 !== null) ? mem720 : nw;
+    dstStar = (gap === 1 || gap === 2)
+      ? api.computeBurtonDstStep(dstStar, v, bz, gap)
+      : api.computeBurtonDstStep(0, v, bz, 1);
 
     // Pure L1-only (blind: NO Kp, NO Dst, NO OVATION, NO HPI)
     const scL1 = api.computeAuroraScore({
       lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20,
       bz, speed: v, kp: 0, ovation: null, hpiGw: null, newell: nw,
-      preconditionedNewell60: prevNw, pdyn: p, mlt: 0, effMoonPct: 0
+      preconditionedNewell60: pre120, preconditionedNewell360: pre360, preconditionedNewell720: pre720,
+      pdyn: p, estDstStar: dstStar, mlt: 0, effMoonPct: 0
     });
     // Fused (L1 + Kp + Kyoto Dst — concurrent same-hour geomagnetic inputs)
     const scFused = api.computeAuroraScore({
       lat: 69.97, lon: 23.27, cloudNow: 0, sunAlt: -20,
       bz, speed: v, kp, ovation: null, hpiGw: null, newell: nw,
-      preconditionedNewell60: prevNw, pdyn: p, dst, mlt: 0, effMoonPct: 0
+      preconditionedNewell60: pre120, preconditionedNewell360: pre360, preconditionedNewell720: pre720,
+      pdyn: p, dst, estDstStar: dstStar, mlt: 0, effMoonPct: 0
     });
 
-    // Zero-leakage mid-latitude intense storm (Dst <= -100 nT) across ALL continuous hours (NO Dst passed as input!)
+    // Mid-latitude Pure-L1 (ZERO Kp & ZERO Dst input) vs Fused L1+Kp (NO Dst input)
+    const scOsloPureL1 = api.computeAuroraScore({
+      lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20,
+      bz, speed: v, kp: 0, ovation: null, hpiGw: null, newell: nw,
+      preconditionedNewell60: pre120, preconditionedNewell360: pre360, preconditionedNewell720: pre720,
+      pdyn: p, dst: null, estDstStar: dstStar, mlt: 0, effMoonPct: 0
+    });
     const isIntenseStorm = dst <= -100;
     const scOsloNoDst = api.computeAuroraScore({
       lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -20,
       bz, speed: v, kp, ovation: null, hpiGw: null, newell: nw,
-      preconditionedNewell60: prevNw, pdyn: p, dst: null, mlt: 0, effMoonPct: 0
+      preconditionedNewell60: pre120, preconditionedNewell360: pre360, preconditionedNewell720: pre720,
+      pdyn: p, dst: null, estDstStar: dstStar, mlt: 0, effMoonPct: 0
     });
     const scHobartNoDst = api.computeAuroraScore({
       lat: -42.88, lon: 147.33, cloudNow: 0, sunAlt: -20,
       bz, speed: v, kp, ovation: null, hpiGw: null, newell: nw,
-      preconditionedNewell60: prevNw, pdyn: p, dst: null, mlt: 0, effMoonPct: 0
+      preconditionedNewell60: pre120, preconditionedNewell360: pre360, preconditionedNewell720: pre720,
+      pdyn: p, dst: null, estDstStar: dstStar, mlt: 0, effMoonPct: 0
     });
-    osloAllDst100.push({ s: scOsloNoDst.total, y: isIntenseStorm });
-    hobartAllDst100.push({ s: scHobartNoDst.total, y: isIntenseStorm });
+    osloPureL1Dst50.push({ s: scOsloPureL1.total, y: dst <= -50 });
+    osloFusedNoDst100.push({ s: scOsloNoDst.total, y: isIntenseStorm });
+    hobartFusedNoDst100.push({ s: scHobartNoDst.total, y: isIntenseStorm });
 
-    omniByIsoHour.set(String(t).slice(0, 13), { nw, scL1: scL1.total, v, bz, by });
-    prevNw = nw;
+    omniByHourId.set(hourId, { nw, scL1: scL1.total, v, bz, by });
 
-    l1Scores.push(scL1.total); fusedScores.push(scFused.total);
-    aes.push(ae); kps.push(kp);
-    l1VsAe300.push({ s: scL1.total, y: ae >= 300 });
-    l1VsAe500.push({ s: scL1.total, y: ae >= 500 });
+    // Update strictly causal memories AFTER scoring current hour
+    if (gap === 1 && mem120 !== null) {
+      mem120 = (1 - decay120) * nw + decay120 * mem120;
+      mem360 = (1 - decay360) * nw + decay360 * mem360;
+      mem720 = (1 - decay720) * nw + decay720 * mem720;
+    } else if (gap === 2 && mem120 !== null) {
+      const d120 = decay120 ** 2, d360 = decay360 ** 2, d720 = decay720 ** 2;
+      mem120 = (1 - d120) * nw + d120 * mem120;
+      mem360 = (1 - d360) * nw + d360 * mem360;
+      mem720 = (1 - d720) * nw + d720 * mem720;
+    } else {
+      mem120 = nw; mem360 = nw; mem720 = nw;
+    }
+    prevHourId = hourId;
+
     l1VsKp4.push({ s: scL1.total, y: kp >= 4.0 });
-    fusedVsAe300.push({ s: scFused.total, y: ae >= 300 });
-    fusedVsAe500.push({ s: scFused.total, y: ae >= 500 });
-
-    const b = tierBins.find(x => scFused.total >= x.lo && scFused.total <= x.hi);
-    if (b) { b.n++; if (ae >= 300) b.ae300++; if (ae >= 500) b.ae500++; b.sumAe += ae; b.sumKp += kp; }
+    kps.push(kp);
+    if (ae <= 9000) {
+      l1Scores.push(scL1.total); fusedScores.push(scFused.total);
+      aes.push(ae);
+      l1VsAe300.push({ s: scL1.total, y: ae >= 300 });
+      l1VsAe500.push({ s: scL1.total, y: ae >= 500 });
+      fusedVsAe300.push({ s: scFused.total, y: ae >= 300 });
+      fusedVsAe500.push({ s: scFused.total, y: ae >= 500 });
+      const b = tierBins.find(x => scFused.total >= x.lo && scFused.total <= x.hi);
+      if (b) { b.n++; if (ae >= 300) b.ae300++; if (ae >= 500) b.ae500++; b.sumAe += ae; b.sumKp += kp; }
+    }
   }
 
   const aucL1Ae300 = calcRocAuc(l1VsAe300), prL1Ae300 = calcPrAuc(l1VsAe300);
@@ -222,15 +265,17 @@ if (omniArchiveOk && omniRows.length > 0) {
   const aucFusedAe500 = calcRocAuc(fusedVsAe500), prFusedAe500 = calcPrAuc(fusedVsAe500);
   const rhoL1Ae = calcSpearman(l1Scores, aes);
   const rhoFusedAe = calcSpearman(fusedScores, aes);
-  const aucOsloStorm = calcRocAuc(osloAllDst100), prOsloStorm = calcPrAuc(osloAllDst100);
-  const aucHobartStorm = calcRocAuc(hobartAllDst100), prHobartStorm = calcPrAuc(hobartAllDst100);
+  const aucOsloPureL1 = calcRocAuc(osloPureL1Dst50), prOsloPureL1 = calcPrAuc(osloPureL1Dst50);
+  const aucOsloStorm = calcRocAuc(osloFusedNoDst100), prOsloStorm = calcPrAuc(osloFusedNoDst100);
+  const aucHobartStorm = calcRocAuc(hobartFusedNoDst100), prHobartStorm = calcPrAuc(hobartFusedNoDst100);
 
-  console.log(`  Valid Continuous Hours        : N=${l1Scores.length.toLocaleString()} (2024–2025 NASA OMNI2, clear-sky assumed)`);
+  console.log(`  Valid Continuous Hours        : N=${l1VsKp4.length.toLocaleString()} (AE valid=${l1Scores.length.toLocaleString()}, 2024–2025 OMNI2, clear midnight)`);
   console.log(`  Pure L1-only vs AE >= 300nT   : ROC=${aucL1Ae300.toFixed(4)} | PR-AUC=${prL1Ae300.toFixed(4)} (base ${baseRate(l1VsAe300)}%) | ρ=${rhoL1Ae.toFixed(4)}`);
   console.log(`  Pure L1-only vs AE >= 500nT   : ROC=${aucL1Ae500.toFixed(4)} | PR-AUC=${prL1Ae500.toFixed(4)} (base ${baseRate(l1VsAe500)}%) | Kp>=4 ROC=${aucL1Kp4.toFixed(4)} PR=${prL1Kp4.toFixed(4)}`);
   console.log(`  Fused(L1+Kp+Dst) vs AE>=300   : ROC=${aucFusedAe300.toFixed(4)} | PR-AUC=${prFusedAe300.toFixed(4)} | ρ=${rhoFusedAe.toFixed(4)} (same-hour concurrent Kp/Dst)`);
   console.log(`  Fused(L1+Kp+Dst) vs AE>=500   : ROC=${aucFusedAe500.toFixed(4)} | PR-AUC=${prFusedAe500.toFixed(4)}`);
-  console.log(`  Mid-Lat Dst<=-100 (All Hrs, No-Dst Input, base ${baseRate(osloAllDst100)}%): Oslo ROC=${aucOsloStorm.toFixed(4)} PR=${prOsloStorm.toFixed(4)} | Hobart ROC=${aucHobartStorm.toFixed(4)} PR=${prHobartStorm.toFixed(4)}`);
+  console.log(`  Mid-Lat Oslo Pure-L1 Dst<=-50 : ROC=${aucOsloPureL1.toFixed(4)} | PR-AUC=${prOsloPureL1.toFixed(4)} (base ${baseRate(osloPureL1Dst50)}%, zero Kp/Dst input)`);
+  console.log(`  Mid-Lat Fused(L1+Kp, No-Dst) Dst<=-100 (base ${baseRate(osloFusedNoDst100)}%): Oslo ROC=${aucOsloStorm.toFixed(4)} PR=${prOsloStorm.toFixed(4)} | Hobart ROC=${aucHobartStorm.toFixed(4)} PR=${prHobartStorm.toFixed(4)}`);
   console.log('\n  Empirical Ground-Truth Reliability by UI Score Tier (Alta dark clear sky):');
   console.log('  Score Tier    |     N | Mean AE | AE>=300 nT | AE>=500 nT | Mean Kp');
   console.log('  --------------+-------+---------+------------+------------+--------');
@@ -250,10 +295,10 @@ if (omniArchiveOk && omniRows.length > 0) {
 }
 
 // ---------------------------------------------------------------------------
-// [2] GFZ Potsdam Hp30 (30-min High-Res Geomagnetic Index — 2024 Storm + Quiet)
+// [2] GFZ Potsdam Hp30 (30-min High-Res Geomagnetic Index — Strictly Causal Preceding-Hour Join)
 // ---------------------------------------------------------------------------
-console.log('\n[2] GFZ Potsdam Hp30 (3-Month Storm-Enriched Live Check: May/Oct 2024 + Feb 2025)');
-if (!omniByIsoHour.size) {
+console.log('\n[2] GFZ Potsdam Hp30 (3-Month Storm-Enriched Causal Check: May/Oct 2024 + Feb 2025)');
+if (!omniByHourId.size) {
   console.log('  [SKIP] Skipped GFZ×OMNI2 historical join because NASA CDAWeb archive was unreachable.');
 } else try {
   // Sample 3 full diverse months: May 2024 (G5 Gannon), Oct 2024 (G4), Feb 2025 (winter quiet/moderate)
@@ -277,10 +322,13 @@ if (!omniByIsoHour.size) {
     if (!j) throw lastGfzErr || new Error('GFZ Hp30 unreachable');
     const dts = j?.datetime || [], vals = j?.Hp30 || [];
     for (let i = 0; i < dts.length; i++) {
-      const hrKey = String(dts[i]).slice(0, 13);
-      const omni = omniByIsoHour.get(hrKey);
+      const binMs = Date.parse(String(dts[i]));
       const hp = Number(vals[i]);
-      if (!omni || !Number.isFinite(hp)) continue;
+      if (!Number.isFinite(binMs) || !Number.isFinite(hp)) continue;
+      // Strict zero-lookahead join: pair each 30m Hp30 bin [t, t+30m) ONLY with the preceding completed OMNI2 hour [t-60m, t)
+      const priorHourId = Math.floor(binMs / 3600000) - 1;
+      const omni = omniByHourId.get(priorHourId);
+      if (!omni) continue;
       hpXs.push(omni.scL1); hpYs.push(hp);
       hpPairs4.push({ s: omni.scL1, y: hp >= 4.0 });
       hpPairs5.push({ s: omni.scL1, y: hp >= 5.0 });
@@ -289,7 +337,7 @@ if (!omniByIsoHour.size) {
   const aucHp4 = calcRocAuc(hpPairs4), prHp4 = calcPrAuc(hpPairs4);
   const aucHp5 = calcRocAuc(hpPairs5), prHp5 = calcPrAuc(hpPairs5);
   const rhoHp = calcSpearman(hpXs, hpYs);
-  console.log(`  Matched 30-min Windows        : N=${hpXs.length.toLocaleString()} (May 2024 + Oct 2024 + Feb 2025)`);
+  console.log(`  Matched 30-min Windows        : N=${hpXs.length.toLocaleString()} (preceding-hour causal join, zero intra-hour lookahead)`);
   console.log(`  Pure L1-only vs Hp30 >= 4.0   : ROC=${aucHp4.toFixed(4)} | PR-AUC=${prHp4.toFixed(4)} (base ${baseRate(hpPairs4)}%) | ρ=${rhoHp.toFixed(4)}`);
   console.log(`  Pure L1-only vs Hp30 >= 5.0   : ROC=${aucHp5.toFixed(4)} | PR-AUC=${prHp5.toFixed(4)} (base ${baseRate(hpPairs5)}%)`);
   if (aucHp5 < 0.80) { console.error('FAIL: Pure L1 vs GFZ Hp30>=5.0 ROC-AUC below 0.80!'); failed = true; }
@@ -355,6 +403,7 @@ try {
   const metarByIcao = new Map((Array.isArray(metars) ? metars : []).map(m => [m.icaoId, m]));
   const omList = Array.isArray(omAll) ? omAll : [omAll];
   const now = new Date();
+  const nowMs = now.getTime();
 
   console.log('  ICAO | City        | METAR Obs   | Obs% | App Layered% | Raw Total% | |ΔApp| | |ΔRaw|');
   console.log('  -----+-------------+-------------+------+--------------+------------+--------+-------');
@@ -363,7 +412,10 @@ try {
     const a = AIRPORTS[i];
     const m = metarByIcao.get(a.icao);
     if (!m) continue;
+    const obsMs = Number.isFinite(m.obsTime) ? m.obsTime * 1000 : Date.parse(m.reportTime || '');
+    if (Number.isFinite(obsMs) && Math.abs(nowMs - obsMs) > 90 * 60000) continue;
     const obsPct = metarObservedCloudPct(m);
+    if (!Number.isFinite(obsPct)) continue;
     const metHrs = metRes[i] ? api.parseMetNorwayHourly12(metRes[i], a.lat, a.lon, a.tz, now) : [];
     const omHrs = omList[i]?.hourly ? api.parseOpenMeteoHourly12(omList[i].hourly, a.lat, a.lon, omList[i].timezone || a.tz, now) : [];
     const appHrs = metHrs.length ? metHrs : omHrs;

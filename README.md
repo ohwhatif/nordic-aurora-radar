@@ -31,8 +31,8 @@ Zero build tools, zero npm runtime dependencies (native ES modules):
 - `src/aurora-engine.js` / `src/horizon-data.js` — Pure physics (IGRF-14 Apex-110, JPL DE441, Newell coupling, layered clouds, FMI/USGS magnetometers, Copernicus GLO-30 horizon lower bounds)
 - `src/charts.js` / `src/share-card.js` — Pure SVG visualizations & Retina 4:5 PNG forecast card generator
 - `src/data-client.js` / `src/storage.js` / `src/i18n.js` / `src/copy-formatters.js` / `src/app.js` — Live transport, 150 km offline fjord recovery, bilingual copy contract & UI controller
-- `verification/` & `spots/` — Public live 30-day instrument verification scorecard + 15 live bilingual destination pages
-- `tests/` — `105` automated unit/integration tests (incl. 6-stage real-human chase simulation), `19` copy/semantic invariants (`17,844` checks), `72`-case `MCC=1.0000` + `22` JPL DE441 benchmark, `10,000`-sweep demand-weighted field utility & `1,418`-step safety journey gate, `27` multi-font real-iPhone/iPad/Desktop UI QA cases, `27` real-app headless Chrome E2E scenarios, and pixel-level Red-Mode RGB guards
+- `verification/` & `spots/` — Public live 30-day instrument verification scorecard (**24 global aurora-belt airports** + 30d GFZ Hp30) + 15 live bilingual destination pages
+- `tests/` — `115` automated unit/integration tests, `20` copy/semantic invariants (`37,314` checks), **734 real independent 30-year NASA OMNI2 geomagnetic storms** (1996–2025, 3 Solar Cycles) + `72` multi-hazard traps + `22` JPL DE441 benchmark, **100,000**-sweep demand-weighted field utility & `3,151`-step safety journey/ledger replay gate, **Gate 10 MiroFish** 1,000-agent crowd regression, **Gate 11 Governance/Dead-Code/Immutable-Judge Guard**, `27` multi-font UI QA cases, `27` real-app headless Chrome E2E scenarios, and pixel-level Red-Mode RGB guards
 
 ## Independent Multi-Year Validation & Known Caveats｜跨太陽週期盲測驗證與限制
 

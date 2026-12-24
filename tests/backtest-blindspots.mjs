@@ -91,11 +91,19 @@ function assimilateMetarV75(hours, metarObs, distKm = 1) {
   });
 }
 
-/** Deterministic 24h day-block bootstrap 95% CI for mean paired difference (a - b) */
-function blockBootstrapDiffCI(dayDeltas, nBoot = 800) {
-  const keys = [...dayDeltas.keys()];
+function toFinite(v) {
+  if (v === null || v === undefined || v === '') return NaN;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+/** Deterministic 5-day (120h) circular UTC-date block bootstrap 95% CI for mean paired difference (a - b) */
+function blockBootstrapDiffCI(dayDeltas, nBoot = 1000, blockDays = 5) {
+  const keys = [...dayDeltas.keys()].sort((a, b) => a - b);
   if (keys.length < 5) return { mean: 0, lo: 0, hi: 0 };
   const blocks = keys.map(k => dayDeltas.get(k));
+  const nDays = blocks.length;
+  const nBlocks = Math.max(1, Math.ceil(nDays / blockDays));
   let seed = 0x12345678;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
   const allVals = blocks.flat();
@@ -103,9 +111,12 @@ function blockBootstrapDiffCI(dayDeltas, nBoot = 800) {
   const samples = [];
   for (let b = 0; b < nBoot; b++) {
     let sum = 0, cnt = 0;
-    for (let i = 0; i < blocks.length; i++) {
-      const blk = blocks[Math.floor(rnd() * blocks.length)];
-      for (const v of blk) { sum += v; cnt++; }
+    for (let i = 0; i < nBlocks; i++) {
+      const start = Math.floor(rnd() * nDays);
+      for (let d = 0; d < blockDays; d++) {
+        const blk = blocks[(start + d) % nDays];
+        for (const v of blk) { sum += v; cnt++; }
+      }
     }
     samples.push(sum / Math.max(1, cnt));
   }
@@ -122,10 +133,12 @@ function blockBootstrapDiffCI(dayDeltas, nBoot = 800) {
 // =========================================================================
 async function runCloudBacktest(pastDays = 60) {
   console.log(`\n[1] 60-Day × 9-Airport Independent METAR vs NWP & Causal Post-OI Backtest`);
+  console.log(`    Caveat: Open-Meteo past_days=${pastDays} is stitched short-lead analysis (not initialized +3h NWP); see scripts/paper-benchmark.mjs for Previous Runs API.`);
   const endDate = new Date();
+  const endPlus1 = new Date(endDate.getTime() + 86400000);
   const startDate = new Date(endDate.getTime() - pastDays * 86400000);
   const stParams = AIRPORTS.map(a => `station=${a.icao}`).join('&');
-  const iemUrl = `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?${stParams}&data=metar&year1=${startDate.getUTCFullYear()}&month1=${startDate.getUTCMonth() + 1}&day1=${startDate.getUTCDate()}&year2=${endDate.getUTCFullYear()}&month2=${endDate.getUTCMonth() + 1}&day2=${endDate.getUTCDate() + 1}&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4`;
+  const iemUrl = `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?${stParams}&data=metar&year1=${startDate.getUTCFullYear()}&month1=${startDate.getUTCMonth() + 1}&day1=${startDate.getUTCDate()}&year2=${endPlus1.getUTCFullYear()}&month2=${endPlus1.getUTCMonth() + 1}&day2=${endPlus1.getUTCDate()}&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4`;
 
   const lats = AIRPORTS.map(a => a.lat.toFixed(4)).join(',');
   const lons = AIRPORTS.map(a => a.lon.toFixed(4)).join(',');
@@ -138,6 +151,7 @@ async function runCloudBacktest(pastDays = 60) {
   const omArr = Array.isArray(omRaw) ? omRaw : [omRaw];
 
   // Parse all historical METARs keyed by icao -> Map<hourKey, { obs, ageMin }>
+  // Strictly causal bucketing: assign obs at dtMs to ceiling hour hrKey ONLY if obs occurred in [hrKey - 35m, hrKey] (zero intra-hour lookahead!).
   const metarBySt = new Map(AIRPORTS.map(a => [a.icao, new Map()]));
   for (const line of iemTxt.split(/\r?\n/).slice(1)) {
     const i1 = line.indexOf(',');
@@ -151,12 +165,12 @@ async function runCloudBacktest(pastDays = 60) {
     if (!Number.isFinite(dtMs)) continue;
     const obs = api.parseMetarSkyCover([], [], '', raw);
     if (!obs) continue;
-    const hrKey = Math.round(dtMs / 3600000);
-    const diffMin = Math.abs(dtMs - hrKey * 3600000) / 60000;
-    if (diffMin > 25) continue;
+    const hrKey = Math.ceil(dtMs / 3600000);
+    const ageMin = (hrKey * 3600000 - dtMs) / 60000;
+    if (ageMin < 0 || ageMin > 35) continue;
     const prev = mp.get(hrKey);
-    if (!prev || diffMin < prev.diffMin) {
-      mp.set(hrKey, { obs, diffMin, dtMs });
+    if (!prev || ageMin < prev.diffMin) {
+      mp.set(hrKey, { obs, diffMin: ageMin, dtMs });
     }
   }
 
@@ -195,12 +209,16 @@ async function runCloudBacktest(pastDays = 60) {
       const hrKey = Math.round(dtMs / 3600000);
       const getModel = (mObj) => {
         if (!mObj) return null;
-        const tot = Number(mObj.cloud_cover?.[i]);
+        const tot = toFinite(mObj.cloud_cover?.[i]);
         if (!Number.isFinite(tot)) return null;
-        const lo = Number.isFinite(Number(mObj.cloud_cover_low?.[i])) ? Number(mObj.cloud_cover_low[i]) : tot;
-        const md = Number.isFinite(Number(mObj.cloud_cover_mid?.[i])) ? Number(mObj.cloud_cover_mid[i]) : tot * 0.5;
-        const hi = Number.isFinite(Number(mObj.cloud_cover_high?.[i])) ? Number(mObj.cloud_cover_high[i]) : 0;
-        const pr = Number.isFinite(Number(mObj.precipitation?.[i])) ? Number(mObj.precipitation[i]) : 0;
+        const rLo = toFinite(mObj.cloud_cover_low?.[i]);
+        const rMd = toFinite(mObj.cloud_cover_mid?.[i]);
+        const rHi = toFinite(mObj.cloud_cover_high?.[i]);
+        const rPr = toFinite(mObj.precipitation?.[i]);
+        const lo = Number.isFinite(rLo) ? rLo : tot;
+        const md = Number.isFinite(rMd) ? rMd : tot * 0.5;
+        const hi = Number.isFinite(rHi) ? rHi : 0;
+        const pr = Number.isFinite(rPr) ? Math.max(0, rPr) : 0;
         return {
           tot: Math.round(tot), lo: Math.round(lo), md: Math.round(md), hi: Math.round(hi), pr,
           v75: computeEffectiveCloudV75(lo, md, hi, 0, tot, pr),
@@ -225,7 +243,8 @@ async function runCloudBacktest(pastDays = 60) {
       const m0 = mp.get(cur.hrKey);
       if (!m0) continue;
       const obsC = m0.obs.effCloud;
-      const dayKey = `${ap.icao}|${Math.floor(cur.hrKey / 24)}`;
+      // Key by UTC day only (not station|day) so spatially correlated stations on the same synoptic day resample together
+      const dayKey = Math.floor(cur.hrKey / 24);
 
       nAll++; stN++;
       const eRaw = Math.abs(cur.tot - obsC);
