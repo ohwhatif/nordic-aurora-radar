@@ -928,9 +928,10 @@ async function run() {
     const gapBins = x.bin30 - prevDstBin;
     if (Number.isFinite(x.speed) && Number.isFinite(x.bz) && typeof api.computeBurtonDstStep === 'function') {
       const dtH = (gapBins >= 1 && gapBins <= 4) ? gapBins * 0.5 : 0.5;
+      const pArg = Number.isFinite(x.pdyn) ? x.pdyn : null;
       causalDstStar = (gapBins >= 1 && gapBins <= 4)
-        ? api.computeBurtonDstStep(causalDstStar, x.speed, x.bz, dtH)
-        : api.computeBurtonDstStep(0, x.speed, x.bz, 0.5);
+        ? api.computeBurtonDstStep(causalDstStar, x.speed, x.bz, dtH, pArg)
+        : api.computeBurtonDstStep(0, x.speed, x.bz, 0.5, pArg);
       prevDstBin = x.bin30;
     } else if (gapBins > 4) {
       causalDstStar = 0;
@@ -981,6 +982,28 @@ async function run() {
   // Statistical independence guard: require >=10 independent storm episodes (>=12h separation) & >=96 matched bins
   const l1SmallSample = l1IndependentEpisodes < 10 || l1PosCount < 15 || l1Pairs.length < 96;
 
+  // Transparent Dark-Hours-Only (sunAlt < -4°) cloud stratification (isolates actual aurora-viewing nights from daytime cumulus)
+  const airportByIcao = new Map(AIRPORTS.map(a => [a.icao, a]));
+  const darkPool = cloudPool.filter(x => {
+    const ap = airportByIcao.get(x?.icao);
+    return ap && Number.isFinite(x?.validMs) && api.computeSolarElevation(new Date(x.validMs), ap.lat, ap.lon) < -4;
+  });
+  const darkAllSky = darkPool.filter(x => (x.obsClearScope || 'all-sky') === 'all-sky');
+  const darkMeanAbs = (arr, k) => {
+    const valid = arr.filter(x => Number.isFinite(x?.[k]) && Number.isFinite(x?.obsCloud));
+    return valid.length ? +(valid.reduce((s, x) => s + Math.abs(x[k] - x.obsCloud), 0) / valid.length).toFixed(1) : null;
+  };
+  const darkByLead = [1, 3, 6].map(lh => {
+    const sub = darkAllSky.filter(x => x.leadH === lh && Number.isFinite(x.oiCloud));
+    return {
+      leadH: lh,
+      samples: sub.length,
+      layeredMaePct: darkMeanAbs(sub, 'effCloud'),
+      oiMaePct: darkMeanAbs(sub, 'oiCloud'),
+      persistMaePct: darkMeanAbs(sub, 'persistCloud')
+    };
+  }).filter(x => x.samples > 0);
+
   // Validate before writing (atomic guardrail: never write corrupted / NaN JSON!)
   const hasValidCloud = Number.isFinite(layeredMae);
   const hasValidGeomag = gfzBins >= 200;
@@ -991,7 +1014,7 @@ async function run() {
 
   const latest = {
     version: 3,
-    engineVersion: api.ENGINE_VERSION || 'v95',
+    engineVersion: api.ENGINE_VERSION || 'v96',
     generatedAt: nowIso,
     windowDays: 30,
     cloudAudit: {
@@ -1002,7 +1025,11 @@ async function run() {
       v79ProspectiveSamples: v79Pool.length,
       v79PendingSamples: ledger.cloudPending.filter(x => isV79Plus(x?.engineVersion)).length,
       airportsTracked: AIRPORTS.length,
+      airportsGraded: byStation.filter(s => s.samples > 0).length,
       airportsCheckedNow,
+      darkSamples: darkPool.length,
+      darkAllSkyLayeredMaePct: darkMeanAbs(darkAllSky, 'effCloud'),
+      ...(darkByLead.length ? { darkAllSkyByLead: darkByLead } : {}),
       layeredMaePct: layeredMae,
       rawTotalMaePct: rawTotalMae,
       persistenceMaePct: persistMae,

@@ -23,7 +23,7 @@ import {
   parseFmiMagnetometerWfs, findNearestUsgsMagStation, parseUsgsMagnetometerJson,
   isInUkMagBox, parseAuroraWatchUkXml,
   findNearestIntermagnetStation, parseIntermagnetIaga2002,
-  parseFmiCloudObs, computeAdaptiveBmaWeight, resolveBmaComparableInputs, computeSubstormPhase,
+  parseFmiCloudObs, computeAdaptiveBmaWeight, computeMultiModelBmaWeights, resolveBmaComparableInputs, computeSubstormPhase,
   matchStationHistory6hToNwp, assimilateMetarNowcast, parseMetNorwayNowcast, parseOpenMeteoCurrent, assimilateLiveGpsNowcast,
   selectOpenMeteoModels, selectNordicSecondaryModels, extractOpenMeteoModelHourly, parseEcmwfCloudEnsemble,
   blendHourlyForecasts, blendMultiModelHourly, blendNordicHourlyForecasts,
@@ -165,9 +165,9 @@ export async function fetchFmiMagnetometerXml(nowMs = Date.now(), signal = null)
     return fmiMagCache.xml;
   }
   try {
-    const start = new Date(nowMs - 180 * 60000).toISOString().slice(0, 19) + 'Z';
+    const start = new Date(nowMs - 120 * 60000).toISOString().slice(0, 19) + 'Z';
     const end = new Date(nowMs).toISOString().slice(0, 19) + 'Z';
-    const u = `https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature&storedquery_id=fmi::observations::magnetometer::simple&starttime=${start}&endtime=${end}&parameters=MAGNX_PT1M_AVG&timestep=5`;
+    const u = `https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature&storedquery_id=fmi::observations::magnetometer::simple&starttime=${start}&endtime=${end}&parameters=MAGNX_PT1M_AVG,MAGNY_PT1M_AVG,MAGNZ_PT1M_AVG&timestep=2`;
     const r = await fetchWithTimeout(u, { timeoutMs: 4200, signal }).catch(() => null);
     const xml = await safeText(r);
     if (xml && xml.includes('BsWfsElement')) {
@@ -307,8 +307,8 @@ export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, fo
       }
 
       const prevRaw = (noaaRawCache && (nowMs - noaaRawCache.ts) <= 60 * 60 * 1000) ? noaaRawCache.raw : null;
-      const freshMag = mJ ? parseMagSeries(mJ, 780) : [];
-      const freshWind = wJ ? parseWindSeries(wJ, 780) : [];
+      const freshMag = mJ ? parseMagSeries(mJ, 1440) : [];
+      const freshWind = wJ ? parseWindSeries(wJ, 1440) : [];
       const freshKfc = kfcJ ? parseKpForecast(kfcJ) : [];
       raw = {
         magSeries: freshMag.length ? freshMag : (prevRaw?.magSeries || []),
@@ -716,10 +716,13 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
             : null;
           const mdLists = extracted.map(h => parseOpenMeteoMultiDay(h, lat, lon, ptTz, now, omObj.utc_offset_seconds)).filter(a => a.length > 0);
           if (hrsLists.length >= 3) {
-            // 3–4 independent centers: equal-weight super-ensemble + optional 51-member ECMWF P10/P90 envelope
+            // 3–4 independent centers: true N-way inverse-variance BMA across all centers + 51-member ECMWF P10/P90 envelope
+            const multiBma = (useObsBma && metarRaw && activeStation)
+              ? computeMultiModelBmaWeights(hrsLists.map(l => l[0]), metarRaw, activeStation.distKm, metarRaw.ageMin)
+              : null;
             const hrs = blendMultiModelHourly(hrsLists, {
               ...(pointEnsHrs ? { ensHrs: pointEnsHrs } : {}),
-              ...(Number.isFinite(bmaW2) ? { bmaWeightPrimary: +(1 - bmaW2).toFixed(3) } : {})
+              ...(Array.isArray(multiBma) ? { bmaWeights: multiBma } : (Number.isFinite(bmaW2) ? { bmaWeightPrimary: +(1 - bmaW2).toFixed(3) } : {}))
             });
             const multiDay = blendMultiModelHourly(mdLists);
             return { hrs, multiDay, hrs1, hrs2, hrsLists, bmaW2, modelCount: hrsLists.length };
@@ -1094,10 +1097,11 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
   const effSubstormJump = Math.max(goesSub ? goesSub.jumpNt : 0, fmiMag?.groundSubstormJumpNt || 0);
   const substormPhase = computeSubstormPhase({ bal, goesSub, fmiMag, geoDst1h, kyotoDst });
 
+  const nowSpeedEff = Number.isFinite(bal.nowSpeed) ? bal.nowSpeed : speed;
   const scored12 = scoreHourlyForecast12(hereHrs, {
     lat: pos.lat, lon: pos.lon,
     kpForecast, fallbackKp: kp ?? 0, ovation, hpiGw,
-    bz: bal.nowBz ?? bz, nextBz: bal.nextBz, speed,
+    bz: bal.nowBz ?? bz, nextBz: bal.nextBz, speed: nowSpeedEff,
     newell: bal.nowNewell, nextNewell: bal.nextNewell,
     predKp1h, preconditionedNewell60: bal.avgNewell60,
     nextPreconditionedNewell60: bal.nextAvgNewell60 ?? bal.avgNewell60,
@@ -1124,7 +1128,7 @@ export function computeLiveSnapshot({ pos, now, noaa, wx, moon = null }) {
   const sc = computeAuroraScore({
     lat: pos.lat, lon: pos.lon,
     cloudNow: c0, sunAlt: sunAltNow,
-    bz: bal.nowBz ?? bz, speed, kp, ovation,
+    bz: bal.nowBz ?? bz, speed: nowSpeedEff, kp, ovation,
     hpiGw, substormJumpNt: effSubstormJump,
     pdyn: bal.nowPdyn, shockJumpNpa: bal.nowShockJumpNpa,
     newell: bal.nowNewell, preconditionedNewell60: bal.avgNewell60,

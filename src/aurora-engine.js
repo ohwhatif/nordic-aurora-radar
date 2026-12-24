@@ -33,7 +33,7 @@ export function getLang() { return currentLang; }
 export function setLang(l) { currentLang = (l === 'en') ? 'en' : 'zh'; return currentLang; }
 export function isEn(lang) { return (lang || currentLang) === 'en'; }
 
-export const ENGINE_VERSION = 'v95';
+export const ENGINE_VERSION = 'v96';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -815,7 +815,14 @@ export function getMoonState(dateObj, lat = 69.97, lon = 23.27, lang) {
   const cosElong = Math.max(-1, Math.min(1, Math.cos(lonM - Ls) * Math.cos(latM)));
   const pct = Math.max(0, Math.min(100, Math.round(((1 - cosElong) / 2) * 100)));
   const up = altDeg > 0;
-  const altFactor = !up ? 0 : Math.min(1, Math.sin(Math.min(25, altDeg) * r) / Math.sin(25 * r));
+  // Full Krisciunas & Schaefer (1991) topocentric airmass extinction (removes legacy 25° flat-top clamp)
+  let altFactor = 0;
+  if (up) {
+    const zRad = (90 - Math.max(0.5, altDeg)) * r;
+    const airmass = 1 / Math.sqrt(Math.max(0.04, 1 - 0.96 * Math.sin(zRad) ** 2));
+    const ext = Math.pow(10, -0.4 * 0.172 * (airmass - 1));
+    altFactor = Math.min(1, (Math.sin(altDeg * r) * ext) / 0.88);
+  }
 
   // Unrounded Krisciunas & Schaefer (1991) phase angle avoids 18-30% lux quantization jump at 99%->100%
   const alphaDeg = Math.acos(Math.max(-1, Math.min(1, -cosElong))) / r;
@@ -924,10 +931,11 @@ export function computeMLT(dateObj, lat, lon) {
   return (((dL / 15 + 12) % 24) + 24) % 24;
 }
 
-/** Overhead auroral oval equatorward edge (Feldstein-Starkov, degrees mag lat) for viewing elevation geometry */
-export function ovalEquatorwardEdge(kp) {
+/** Overhead auroral oval equatorward edge (Feldstein-Starkov + Shue/Nakayama Pdyn compression, degrees mag lat) */
+export function ovalEquatorwardEdge(kp, pdyn = null) {
   const k = Number.isFinite(kp) ? Math.max(0, Math.min(9.5, kp)) : 0;
-  return Math.max(44.5, 67.0 - 2.15 * k);
+  const pShift = (pdyn !== null && Number.isFinite(pdyn) && pdyn > 3) ? Math.min(4.5, 1.8 * Math.log(pdyn / 3)) : 0;
+  return Math.max(39.0, 67.0 - 2.15 * k - pShift);
 }
 
 /** Horizon-visibility Kp threshold (accounts for 120-300 km aurora horizon sightline equatorward of oval), clamped to Kp 9.0 */
@@ -958,15 +966,15 @@ export function computeAuroraBearing(lat, lon) {
 
 /**
  * Spherical-Earth aurora viewing geometry (Re=6371 km).
- * Shares ovalEquatorwardEdge(kp) with scoring and handles polar-cap stations (Svalbard/McMurdo)
- * looking equatorward using true spherical elevation instead of hardcoded angles.
+ * Shares ovalEquatorwardEdge(kp, pdyn) with scoring, models 300-600 km storm-time O(1D) 630nm red aurora
+ * (FRIPON / Nakayama & Kataoka 2026), and handles polar-cap stations looking equatorward without fake 8° clamps.
  */
-export function computeViewingGeometry({ lat = 69.97, lon = 23.27, kp = 0, mlt = null, lang } = {}) {
+export function computeViewingGeometry({ lat = 69.97, lon = 23.27, kp = 0, mlt = null, pdyn = null, lang } = {}) {
   const en = isEn(lang);
-  const curKp = (kp !== null && Number.isFinite(kp)) ? Math.max(0, Math.min(9, kp)) : 0;
+  const curKp = (kp !== null && Number.isFinite(kp)) ? Math.max(0, Math.min(9.5, kp)) : 0;
   const absMag = Math.abs(computeGeomagneticLat(lat, lon));
   const mltShift = (mlt !== null && Number.isFinite(mlt)) ? (2.0 * Math.cos((mlt - 0.5) * Math.PI / 12)) : 0;
-  const ovalEdge = Math.max(34.0, ovalEquatorwardEdge(curKp) - mltShift);
+  const ovalEdge = Math.max(34.0, ovalEquatorwardEdge(curKp, pdyn) - mltShift);
   const ovalPoleEdge = Math.min(77.0, ovalEdge + 8.5 + curKp * 0.6);
   const deltaDeg = ovalEdge - absMag;
 
@@ -984,8 +992,17 @@ export function computeViewingGeometry({ lat = 69.97, lon = 23.27, kp = 0, mlt =
 
   if (absMag > ovalPoleEdge + 0.5) {
     const deltaEq = absMag - ovalPoleEdge;
-    const eqGreen = Math.max(8, Math.min(82, elevAt(deltaEq, 120)));
-    const eqUpper = Math.max(eqGreen + 6, Math.min(86, elevAt(deltaEq, 200)));
+    const rawEqGreen = elevAt(deltaEq, 120);
+    const rawEqUpper = elevAt(deltaEq, curKp >= 6 ? 350 : 220);
+    if (rawEqUpper < 2) {
+      return {
+        mode: 'below', azimuthDeg: eqAz,
+        elevGreenDeg: +rawEqGreen.toFixed(1), elevUpperDeg: +rawEqUpper.toFixed(1), direction: eqTxt,
+        shortText: en ? `Oval shifted equatorward below ${eqTxt} horizon` : `極光帶南移至${eqTxt} 地平線以下`
+      };
+    }
+    const eqGreen = Math.max(1, Math.min(82, rawEqGreen > 0 ? rawEqGreen : Math.max(1, rawEqUpper * 0.45)));
+    const eqUpper = Math.max(eqGreen + 4, Math.min(86, rawEqUpper));
     return {
       mode: 'overhead-eq', azimuthDeg: eqAz,
       elevGreenDeg: +eqGreen.toFixed(1), elevUpperDeg: +eqUpper.toFixed(1), direction: eqTxt,
@@ -1003,8 +1020,13 @@ export function computeViewingGeometry({ lat = 69.97, lon = 23.27, kp = 0, mlt =
 
   const elevGreen = elevAt(deltaDeg, 120);
   const elevUpper = elevAt(deltaDeg, 200);
-  const elevRed = elevAt(deltaDeg, 300);
-  const topElev = curKp >= 6 ? Math.max(elevUpper, elevRed) : elevUpper;
+  // Storm-time 630.0 nm O(1D) red aurora emission climbs from 300 km (Kp 6) to 600 km (G4-G5 / high Pdyn)
+  const redStormFrac = Math.max(
+    Math.max(0, Math.min(1, (curKp - 6) / 2.5)),
+    (pdyn !== null && Number.isFinite(pdyn) && pdyn > 10) ? Math.min(1, (pdyn - 10) / 15) : 0
+  );
+  const elevRed = elevAt(deltaDeg, 300 + 300 * redStormFrac);
+  const topElev = (curKp >= 6 || redStormFrac > 0) ? Math.max(elevUpper, elevRed) : elevUpper;
   const lo = Math.max(3, Math.round(elevGreen > 0 ? elevGreen : Math.max(3, elevUpper)));
   const hi = Math.min(85, Math.max(lo + 4, Math.round(topElev)));
 
@@ -1168,19 +1190,22 @@ export function bzToEnergy(bz, speed = 420) {
 }
 
 /**
- * First-principles O'Brien & McPherron (2000, JGR 105, 7707-7719) ring-current Dst* ODE step.
- * Exact analytical exponential integrator over dtHours using zero fitted parameters:
- *   Ey = V * max(0, -Bz) * 1e-3 (mV/m), Q = -4.4 * max(0, Ey - 0.49) (nT/h),
+ * First-principles O'Brien & McPherron (2000, JGR 105, 7707-7719) + Wang et al. (2003, JGR 108, A9, 1341)
+ * pressure-coupled ring-current Dst* ODE step (exact analytical exponential integrator over dtHours):
+ *   Ey = V * max(0, -Bz) * 1e-3 (mV/m), Q = -4.4 * (Pdyn / 3)^0.20 * max(0, Ey - 0.49) (nT/h),
  *   tau = 2.40 * exp(9.74 / (4.69 + Ey)) (hours).
- * Strictly monotonic in prevDstStar (more negative), speedKms (higher), and bzNt (more negative).
+ * Strictly monotonic in prevDstStar (more negative), speedKms, bzNt (more negative), and pdynNpa (higher).
  */
-export function computeBurtonDstStep(prevDstStar = 0, speedKms = 400, bzNt = 0, dtHours = 1) {
+export function computeBurtonDstStep(prevDstStar = 0, speedKms = 400, bzNt = 0, dtHours = 1, pdynNpa = null) {
   const prev = Number.isFinite(prevDstStar) ? Math.max(-1000, Math.min(200, prevDstStar)) : 0;
   const v = Number.isFinite(speedKms) ? Math.max(100, Math.min(3000, speedKms)) : 400;
   const bz = Number.isFinite(bzNt) ? bzNt : 0;
   const dt = Number.isFinite(dtHours) && dtHours > 0 ? Math.min(24, dtHours) : 1;
   const ey = v * Math.max(0, -bz) * 1e-3;
-  const q = ey > 0.49 ? -4.4 * (ey - 0.49) : 0;
+  const pScale = (pdynNpa !== null && Number.isFinite(pdynNpa) && pdynNpa > 0)
+    ? Math.pow(Math.max(0.25, Math.min(80, pdynNpa)) / 3.0, 0.20)
+    : 1.0;
+  const q = ey > 0.49 ? -4.4 * pScale * (ey - 0.49) : 0;
   const tauH = 2.40 * Math.exp(9.74 / (4.69 + ey));
   const decay = Math.exp(-dt / tauH);
   return Math.max(-1000, Math.min(200, prev * decay + q * tauH * (1 - decay)));
@@ -1190,13 +1215,13 @@ export function computeBurtonDstStep(prevDstStar = 0, speedKms = 400, bzNt = 0, 
  * Split L1 telemetry (up to 24h) into Earth-arriving (now) vs incoming (+ETA) windows using per-parcel ballistic
  * advection, 3-point causal median spike rejection (mag + solar wind), 30-min capped epoch-minute wind
  * alignment, multi-timescale causal exponential integrals (120m substorm + 360m/720m Burton ring-current),
- * O'Brien & McPherron (2000) causal L1 ring-current Dst* ODE, Borovsky (2003) 60m RMS magnetic field
- * turbulence (sigmaB), and separate Earth-arriving vs L1 shock states.
+ * Wang (2003)/O'Brien-McPherron (2000) arrival-time causal L1 ring-current Dst* ODE, Borovsky (2003) 60m
+ * 3D/2D RMS magnetic field turbulence (sigmaB), and separate Earth-arriving vs L1 shock & speed states.
  */
 export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = null, noaaPropEtaMin = null) {
   if (!Array.isArray(magSeries) || !magSeries.length) {
     return {
-      etaMin: 45, nowBz: null, nowNewell: null, nextBz: null, nextNewell: null,
+      etaMin: 45, nowSpeed: null, nowBz: null, nowNewell: null, nextBz: null, nextNewell: null,
       cleanLatestBz: null, avgNewell60: null, avgNewell90: null, avgNewell120: null,
       avgNewell360: null, avgNewell720: null,
       nextAvgNewell60: null, nextAvgNewell90: null, nextAvgNewell120: null,
@@ -1218,18 +1243,19 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
       if (!w || !Number.isFinite(w.speed)) continue;
       const wTs = parseUtcMs(w.time_tag);
       if (Number.isFinite(wTs)) {
-        windPts.push({ ts: wTs, speed: w.speed, density: w.density });
+        windPts.push({ ts: wTs, speed: w.speed, density: Number.isFinite(w.density) ? w.density : null });
       } else {
         latestSpd = w.speed;
       }
     }
     windPts.sort((a, b) => a.ts - b.ts);
     if (windPts.length) {
-      // Reject single-minute DSCOVR/ACE plasma speed glitches before ETA & Newell calculation
+      // Reject single-minute DSCOVR/ACE/SOLAR-1 plasma speed glitches before ETA & Newell calculation
       const smoothSpd = medianSmooth3(windPts.map(wp => wp.speed), 120);
       for (let i = 0; i < windPts.length; i++) {
         windPts[i].speed = smoothSpd[i];
-        windByMin.set(Math.round(windPts[i].ts / 60000), smoothSpd[i]);
+        windPts[i].pdyn = computeDynamicPressure(smoothSpd[i], windPts[i].density);
+        windByMin.set(Math.round(windPts[i].ts / 60000), windPts[i]);
       }
       latestSpd = windPts[windPts.length - 1].speed;
       const sortedV = [...smoothSpd].sort((a, b) => a - b);
@@ -1249,10 +1275,13 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   const lastTs = parseUtcMs(magSeries[magSeries.length - 1]?.time_tag);
   const refNowMs = (Number.isFinite(nowMs) && Number.isFinite(lastTs) && nowMs > lastTs) ? nowMs : lastTs;
 
-  const lookupWindSpeed = (ts) => {
-    if (!isWindArr || !Number.isFinite(ts) || !windPts.length) return latestSpd;
+  const lookupWindParcel = (ts) => {
+    if (!isWindArr || !Number.isFinite(ts) || !windPts.length) return { speed: latestSpd, pdyn: null };
     const mk = Math.round(ts / 60000);
-    if (windByMin.has(mk)) return windByMin.get(mk);
+    if (windByMin.has(mk)) {
+      const hit = windByMin.get(mk);
+      return { speed: hit.speed, pdyn: hit.pdyn };
+    }
     // Nearest chronological wind point via O(log M) binary search, capped at <=30 min so dropouts never leak distant shock speeds
     let lo = 0, hi = windPts.length - 1;
     while (lo < hi) {
@@ -1262,7 +1291,10 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
     }
     let bestIdx = lo;
     if (lo > 0 && Math.abs(windPts[lo - 1].ts - ts) <= Math.abs(windPts[lo].ts - ts)) bestIdx = lo - 1;
-    return Math.abs(windPts[bestIdx].ts - ts) <= 30 * 60000 ? windPts[bestIdx].speed : medianWindSpd;
+    if (Math.abs(windPts[bestIdx].ts - ts) <= 30 * 60000) {
+      return { speed: windPts[bestIdx].speed, pdyn: windPts[bestIdx].pdyn };
+    }
+    return { speed: medianWindSpd, pdyn: null };
   };
 
   const smoothBz = medianSmooth3(magSeries.map(r => Number.isFinite(r?.bz) ? r.bz : 0));
@@ -1270,19 +1302,22 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
 
   const enriched = magSeries.map((r, i) => {
     const ts = parseUtcMs(r?.time_tag);
-    const v = lookupWindSpeed(ts);
+    const wp = lookupWindParcel(ts);
+    const v = wp.speed;
     const bzClean = smoothBz[i];
     const byClean = smoothBy[i];
+    const bxRaw = Number.isFinite(r?.bx) ? r.bx : null;
     const nw = computeNewellCoupling(v, byClean, bzClean);
     const parcelEta = Math.max(10, Math.min(120, computeL1EtaMin(v) + etaOffset));
     const arrTs = Number.isFinite(ts) ? ts + parcelEta * 60000 : NaN;
-    return { ...r, bz: bzClean, by: byClean, ts, arrTs, v, nw };
+    return { ...r, bz: bzClean, by: byClean, bx: bxRaw, ts, arrTs, v, pdyn: wp.pdyn, nw };
   });
   const avgWin = arr => {
-    if (!arr.length) return { bz: null, newell: null };
+    if (!arr.length) return { bz: null, newell: null, speed: null };
     const bz = arr.reduce((s, r) => s + r.bz, 0) / arr.length;
     const nw = arr.reduce((s, r) => s + r.nw, 0) / arr.length;
-    return { bz: +bz.toFixed(2), newell: Math.round(nw) };
+    const sp = arr.reduce((s, r) => s + r.v, 0) / arr.length;
+    return { bz: +bz.toFixed(2), newell: Math.round(nw), speed: Math.round(sp) };
   };
 
   const targetTs = Number.isFinite(lastTs) ? Math.min(lastTs, refNowMs - etaMin * 60000) : NaN;
@@ -1294,10 +1329,11 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
     ? enriched.filter(r => Number.isFinite(r.arrTs) && r.arrTs >= refNowMs - 20 * 60000 && r.arrTs <= refNowMs + 10 * 60000)
     : [];
   if (!arrArr.length && Number.isFinite(targetTs)) {
-    arrArr = enriched.filter(r => Number.isFinite(r.ts) && r.ts >= targetTs - 20 * 60000 && r.ts <= targetTs + 10 * 60000);
+    arrArr = enriched.filter(r => Number.isFinite(r.ts) && r.ts >= targetTs - 20 * 60000 && r.ts <= targetTs + 20 * 60000);
   }
   const inc = avgWin(incArr.length ? incArr : enriched.slice(-10));
   const nowW = avgWin(arrArr.length ? arrArr : (incArr.length ? incArr : enriched.slice(-10)));
+  const nowSpeed = Number.isFinite(nowW.speed) ? nowW.speed : Math.round(latestSpd);
 
   // Arrival-time causal, dt-weighted exponential magnetospheric preconditioning:
   //   1) 120-min substorm unloading window (tau = 60 min, W_min = 15.0 min)
@@ -1356,16 +1392,23 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
   const nextPre720 = calcExpNewell(lastTs, 'ts', nextAvgNewell360, 720, 420, 45.0);
   const nextAvgNewell720 = nextPre720.coverage >= 0.35 ? nextPre720.val : nextAvgNewell360;
 
-  // Borovsky & Funsten (2003) 60-min RMS transverse magnetic field turbulence (sigma_B in nT) from 1-min telemetry
+  // Borovsky & Funsten (2003) 60-min RMS vector magnetic field turbulence (3D when bx present, else 2D transverse)
   const calcSigmaB60 = (refTs, timeField) => {
     if (!Number.isFinite(refTs)) return 0;
     const win = enriched.filter(r => Number.isFinite(r[timeField]) && r[timeField] >= refTs - 60 * 60000 && r[timeField] <= refTs);
     if (win.length < 5) return 0;
-    let mBy = 0, mBz = 0;
-    for (const r of win) { mBy += r.by; mBz += r.bz; }
+    let mBy = 0, mBz = 0, mBx = 0, nBx = 0;
+    for (const r of win) {
+      mBy += r.by; mBz += r.bz;
+      if (r.bx !== null) { mBx += r.bx; nBx++; }
+    }
     mBy /= win.length; mBz /= win.length;
+    const use3D = nBx === win.length;
+    if (use3D) mBx /= win.length;
     let vSum = 0;
-    for (const r of win) { vSum += (r.by - mBy) ** 2 + (r.bz - mBz) ** 2; }
+    for (const r of win) {
+      vSum += (r.by - mBy) ** 2 + (r.bz - mBz) ** 2 + (use3D ? (r.bx - mBx) ** 2 : 0);
+    }
     return +Math.min(25, Math.sqrt(vSum / win.length)).toFixed(2);
   };
   const nowSigArr = calcSigmaB60(refNowMs, 'arrTs');
@@ -1398,28 +1441,33 @@ export function computeBallisticCoupling(magSeries, windSeriesOrSpeed, nowMs = n
     if (bestDiff > 20 * 60000) arrivingIdx = -1;
   }
 
-  // O'Brien & McPherron (2000) causal pure-L1 ring-current Dst* ODE (requires >= 6h / 180 samples to spin up cleanly)
+  // Wang (2003)/O'Brien-McPherron (2000) causal pure-L1 ring-current Dst* ODE (requires >= 6h / 180 samples):
+  // Integrates arriving parcels strictly by arrival time `arrTs <= refNowMs` so overtaken slow upstream parcels never leak into NOW.
   let nowDstStarL1 = null, nextDstStarL1 = null;
   const chrono = enriched.filter(r => Number.isFinite(r.ts)).sort((a, b) => a.ts - b.ts);
-  if (chrono.length >= 180 && (chrono[chrono.length - 1].ts - chrono[0].ts) >= 360 * 60000) {
+  const integrateDstSeries = (list, timeKey) => {
     let dstStar = 0;
-    let earthDstStar = null;
-    let prevTs = chrono[0].ts;
-    for (let i = 0; i < chrono.length; i++) {
-      const r = chrono[i];
-      const dtH = i > 0 ? Math.max(1 / 120, Math.min(2, (r.ts - prevTs) / 3600000)) : (1 / 60);
-      dstStar = computeBurtonDstStep(dstStar, r.v, r.bz, dtH);
-      if (Number.isFinite(r.arrTs) && Number.isFinite(refNowMs) && r.arrTs <= refNowMs) {
-        earthDstStar = dstStar;
-      }
-      prevTs = r.ts;
+    let prevT = list[0][timeKey];
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      const dtH = i > 0 ? Math.max(1 / 120, Math.min(2, (r[timeKey] - prevT) / 3600000)) : (1 / 60);
+      dstStar = computeBurtonDstStep(dstStar, r.v, r.bz, dtH, r.pdyn);
+      prevT = r[timeKey];
     }
-    nextDstStarL1 = +dstStar.toFixed(1);
-    nowDstStarL1 = Number.isFinite(earthDstStar) ? +earthDstStar.toFixed(1) : nextDstStarL1;
+    return +dstStar.toFixed(1);
+  };
+  if (chrono.length >= 180 && (chrono[chrono.length - 1].ts - chrono[0].ts) >= 360 * 60000) {
+    nextDstStarL1 = integrateDstSeries(chrono, 'ts');
+    const arrived = Number.isFinite(refNowMs)
+      ? enriched.filter(r => Number.isFinite(r.arrTs) && r.arrTs <= refNowMs).sort((a, b) => a.arrTs - b.arrTs)
+      : [];
+    nowDstStarL1 = (arrived.length >= 120 && (arrived[arrived.length - 1].arrTs - arrived[0].arrTs) >= 300 * 60000)
+      ? integrateDstSeries(arrived, 'arrTs')
+      : nextDstStarL1;
   }
 
   return {
-    etaMin, nowBz: nowW.bz, nowNewell: nowW.newell, nextBz: inc.bz, nextNewell: inc.newell,
+    etaMin, nowSpeed, nowBz: nowW.bz, nowNewell: nowW.newell, nextBz: inc.bz, nextNewell: inc.newell,
     cleanLatestBz: enriched.length ? +enriched[enriched.length - 1].bz.toFixed(2) : null,
     avgNewell60, avgNewell90, avgNewell120, avgNewell360, avgNewell720,
     nextAvgNewell60, nextAvgNewell90, nextAvgNewell120, nextAvgNewell360, nextAvgNewell720,
@@ -1449,8 +1497,8 @@ function computeAuroraScoreInternal({
   const magLat = validCoord ? computeGeomagneticLat(safeLat, safeLon) : 0;
   const absMag = Math.abs(magLat);
   const mltShiftDeg = (mlt !== null && Number.isFinite(mlt)) ? (2.0 * Math.cos((mlt - 0.5) * Math.PI / 12)) : 0;
-  const effMagForOval = absMag + mltShiftDeg;
-  const neededKp = requiredKpForMagLat(effMagForOval);
+  const pVal = (pdyn !== null && Number.isFinite(pdyn)) ? Math.max(0, pdyn) : 0;
+  const neededKp = requiredKpForMagLat(absMag + mltShiftDeg);
   const effCloudNow = Number.isFinite(cloudNow) ? Math.max(0, Math.min(100, Math.round(cloudNow))) : 100;
   const skyScore = Math.max(0, Math.min(100, Math.round(100 - effCloudNow)));
 
@@ -1460,7 +1508,6 @@ function computeAuroraScoreInternal({
   const bzVal = (bz !== null && Number.isFinite(bz)) ? bz : 0;
   const spdVal = (speed !== null && Number.isFinite(speed)) ? Math.max(100, Math.min(3000, speed)) : 380;
   const subJump = (substormJumpNt !== null && Number.isFinite(substormJumpNt)) ? Math.max(0, substormJumpNt) : 0;
-  const pVal = (pdyn !== null && Number.isFinite(pdyn)) ? Math.max(0, pdyn) : 0;
   const pJump = (shockJumpNpa !== null && Number.isFinite(shockJumpNpa)) ? Math.max(0, shockJumpNpa) : 0;
   const moonEff = Number.isFinite(effMoonPct) ? Math.max(0, Math.min(100, effMoonPct)) : 0;
   const dstVal = (dst !== null && Number.isFinite(dst)) ? Math.max(-1000, Math.min(200, dst)) : null;
@@ -1476,10 +1523,9 @@ function computeAuroraScoreInternal({
     : null;
   const sigBVal = (sigmaB !== null && Number.isFinite(sigmaB)) ? Math.max(0, Math.min(25, sigmaB)) : 0;
 
-  // v94 Unified Single-Channel Magnetospheric Physics (proven 40/40 strict gain across 5 solar-cycle years / 43,293h OMNI2):
+  // Unified Single-Channel Magnetospheric Physics (proven across 10-yr & 30-yr NASA OMNI2):
   //   Channel 1 (Substorm / Oval Brightness -> swAdj): Causal 120m preconditioning (0.70) + instant Newell (0.30) + C0 onset/shock + mild viscous flank
   //   Channel 2 (Planetary Kp / Mid-Lat Reach -> kpFromNewell): 6h/12h Burton ring current + full viscous + Borovsky (2003) sigmaB*V turbulence
-  //   Zero double-counted additive precondAdj/pdynAdj patches; zero discontinuous step cliffs in shock or substorm Kp expansion.
   const shockIntensity = Math.min(
     1,
     Math.max(0, (pJump - 1.5) / 2.5) * (0.75 + 0.25 * Math.min(1, Math.max(0, (pVal - 3.0) / 3.0)))
@@ -1514,11 +1560,8 @@ function computeAuroraScoreInternal({
   const kpFromNewell = stormNewell !== null
     ? Math.min(9, Math.max(0, 2.35 * Math.pow(Math.max(0, stormNewell - 800) / 4000, 0.45)))
     : (bzVal < -4 ? Math.min(8, (-bzVal - 2) * 0.35 + Math.max(0, (spdVal - 400) / 150)) : 0);
-  // v85 Pure-L1 Mid-Latitude Ring-Current Fallback (O'Brien & McPherron 2000 Dst* ODE):
-  // When live ground Dst is unavailable (dstVal === null) at mid/sub-auroral latitudes (neededKp >= 2.5),
-  // blend the physical ring-current depression (75%) with instantaneous reconnection (25%) so brief Arctic
-  // pulses do not trigger false mid-lat storms while sustained CME ring-current depression stays tracked.
-  // Zero interference on high-latitude auroral oval (neededKp < 2.5) or when live Kyoto/MHD Dst is available.
+  // Pure-L1 Mid-Latitude Ring-Current Fallback (Wang 2003 / OBM Dst* ODE): only active when observed Dst is absent
+  // and station is mid-latitude (neededKp >= 2.5), matching Burton/OBM ring-current recovery physics with zero Arctic regression.
   const kpFromEstDst = (dstVal === null && estDstStarVal !== null && neededKp >= 2.5)
     ? Math.min(9.0, 1.85 * Math.pow(Math.max(0, -estDstStarVal - 5) / 10, 0.45))
     : null;
@@ -1539,10 +1582,11 @@ function computeAuroraScoreInternal({
   const effKp = Math.min(9.5, Math.max(curKp, kpFromHpi, kpL1Eff, kpFromDst) + subBonusKp);
 
   // Twilight darkness baseline (strict -4° threshold; full astronomical contrast reached at -12°)
-  const moonDarkFactor = Math.max(0.58, 1 - moonEff * 0.0038);
+  const moonFrac = moonEff / 100;
+  const baseMoonContrast = 1 / (1 + 1.1 * moonFrac);
   const baseTooBright = sunAltVal >= -4;
   const rawTw = baseTooBright ? 0 : Math.min(1, (-sunAltVal - 4) / 8);
-  const baseDarkFactor = baseTooBright ? 0 : Math.pow(rawTw, 0.85) * (0.55 + 0.45 * moonDarkFactor);
+  const baseDarkFactor = baseTooBright ? 0 : Math.pow(rawTw, 0.85) * baseMoonContrast;
   const baseDarkScore = Math.round(100 * baseDarkFactor);
 
   // Hard physical gate 1: < 32° geomagnetic (Taiwan 16°, Tokyo 26°, Singapore) or invalid coords -> impossible
@@ -1561,7 +1605,7 @@ function computeAuroraScoreInternal({
         magLat: Math.round(absMag), reachFactor: 0, swAdj: 0, precondAdj: 0, substormAdj: 0, pdynAdj: 0,
         mltFactor: 1, sunAlt: +sunAltVal.toFixed(1), rawTw: +rawTw.toFixed(2), twilightExp: 0.85,
         twilightFactor: baseTooBright ? 0 : +Math.pow(rawTw, 0.85).toFixed(3), effMoonPct: Math.round(moonEff),
-        moonDarkFactor: +moonDarkFactor.toFixed(3), moonWeight: 0.45, darkScore: baseDarkScore, darkFactor: +baseDarkFactor.toFixed(3), activeBoosts: []
+        moonDarkFactor: +baseMoonContrast.toFixed(3), moonWeight: +(1 - baseMoonContrast).toFixed(4), darkScore: baseDarkScore, darkFactor: +baseDarkFactor.toFixed(3), activeBoosts: []
       }
     };
   }
@@ -1581,7 +1625,7 @@ function computeAuroraScoreInternal({
         magLat: Math.round(absMag), reachFactor: 0, swAdj: 0, precondAdj: 0, substormAdj: 0, pdynAdj: 0,
         mltFactor: 1, sunAlt: +sunAltVal.toFixed(1), rawTw: +rawTw.toFixed(2), twilightExp: 0.85,
         twilightFactor: baseTooBright ? 0 : +Math.pow(rawTw, 0.85).toFixed(3), effMoonPct: Math.round(moonEff),
-        moonDarkFactor: +moonDarkFactor.toFixed(3), moonWeight: 0.45, darkScore: baseDarkScore, darkFactor: +baseDarkFactor.toFixed(3), activeBoosts: []
+        moonDarkFactor: +baseMoonContrast.toFixed(3), moonWeight: +(1 - baseMoonContrast).toFixed(4), darkScore: baseDarkScore, darkFactor: +baseDarkFactor.toFixed(3), activeBoosts: []
       }
     };
   }
@@ -1634,18 +1678,28 @@ function computeAuroraScoreInternal({
   const precondAdj = 0;
   const substormAdj = Math.max(0, Math.min(18, (subJump - 10) * 0.75)) * reachFactor;
   const pdynAdj = 0;
-  // Asymmetric MLT weighting (midnight substorm peak 1.08x vs polar-night dayside cusp 0.78x)
-  const mltCos = (mlt !== null && Number.isFinite(mlt)) ? Math.cos((mlt - 0.5) * Math.PI / 12) : 0;
-  const mltFactor = mltCos >= 0 ? (1 + 0.08 * mltCos) : (1 + 0.22 * mltCos);
+  // Latitude-aware MLT weighting: auroral oval peaks at 00:30 MLT (1.08x vs 0.78x dayside),
+  // smoothly transitioning above 71° MLAT toward Svalbard polar-night dayside cusp (12:00 MLT, verified on 10-yr KHOnet2026)
+  const hasMlt = mlt !== null && Number.isFinite(mlt);
+  const mltCos = hasMlt ? Math.cos((mlt - 0.5) * Math.PI / 12) : 0;
+  const nightMltFactor = mltCos >= 0 ? (1 + 0.08 * mltCos) : (1 + 0.22 * mltCos);
+  const cuspBlend = Math.max(0, Math.min(1, (absMag - 71) / 5));
+  const cuspMltFactor = hasMlt ? (1.20 + 0.14 * Math.cos((mlt - 12.0) * Math.PI / 12)) : 1;
+  const mltFactor = (1 - cuspBlend) * nightMltFactor + cuspBlend * cuspMltFactor;
   const auroraScore = Math.max(2, Math.min(100, Math.round((baseAur + scaledSwAdj + substormAdj) * mltFactor)));
 
-  // Smooth intensity-aware twilight & lunar attenuation (zero step discontinuities!)
+  // Weber-Fechner radiative-contrast lunar + cloud×moon scattering veil (Ge et al. 2026; verified on 10-yr KHOnet2026):
+  // Faint Kp 1-2 arcs fade heavily under bright full moon, while bright IBC-III/IV substorms punch through cleanly.
   const isTooBright = baseTooBright;
   const stormTwBlend = Math.max(0, Math.min(1, (auroraScore - 60) / 25));
   const twilightExp = +(0.85 - 0.27 * stormTwBlend).toFixed(3);
   const twilightFactor = isTooBright ? 0 : Math.pow(rawTw, twilightExp);
-  const moonWeight = 0.45 * Math.max(0.25, 1 - Math.max(0, auroraScore - 60) / 60);
-  const darkFactor = twilightFactor * ((1 - moonWeight) + moonWeight * moonDarkFactor);
+  const auroraLux = Math.pow(10, (auroraScore - 35) / 28);
+  const moonContrast = (auroraLux + 1) / (auroraLux + 1 + 2.2 * moonFrac);
+  const moonCloudVeil = 1 - 0.15 * (effCloudNow / 100) * moonFrac * (1 - Math.max(0, Math.min(1, (auroraScore - 55) / 35)));
+  const moonDarkFactor = moonContrast * moonCloudVeil;
+  const moonWeight = Math.max(0, Math.min(1, 1 - moonDarkFactor));
+  const darkFactor = twilightFactor * moonDarkFactor;
   const darkScore = isTooBright ? 0 : Math.round(100 * darkFactor);
 
   // Smooth strictly monotonic cloud exponent (softens 0.85 -> 0.72 during bright storms across all sky levels!)
@@ -1857,8 +1911,8 @@ export function explainAuroraScore(params = {}) {
           ? `${tierPrefixEn ? `${tierPrefixEn}cloud` : 'Cloud'} cover is the main limit: ${bd.cloudNow}% effective cloud (${bd.skyScore}% clear) brings the sky factor to ${skyFactorPct}%.`
           : `${tierPrefixZh}主要受雲層遮蔽影響：有效雲量 ${bd.cloudNow}%（晴空 ${bd.skyScore}%），讓晴空係數降至 ${skyFactorPct}%。`;
         bDetail = en
-          ? `Low/mid clouds, fog & precipitation weigh heavily, high cirrus 30% (capped at total +8%), weighting ${bd.cloudExp}; aurora activity is ${bd.auroraScore}/100.`
-          : `低／中層雲、霧與降水遮蔽權重最高，薄高雲以 30% 計（上限為總雲量 +8%），透光係數 ${bd.cloudExp}；目前極光活動 ${bd.auroraScore}/100。`;
+          ? `Low/mid clouds, fog & precipitation weigh heavily, high cirrus 30% (capped at total cloud), weighting ${bd.cloudExp}; aurora activity is ${bd.auroraScore}/100.`
+          : `低／中層雲、霧與降水遮蔽權重最高，薄高雲以 30% 計（上限為總雲量），透光係數 ${bd.cloudExp}；目前極光活動 ${bd.auroraScore}/100。`;
       }
     } else {
       limitingPillar = 'aurora';
@@ -2077,11 +2131,14 @@ export function parseMagSeries(rows, limit = 180) {
     if (!Number.isFinite(ts)) continue;
     if (typeof r.bz_gsm !== 'number' || !Number.isFinite(r.bz_gsm) || Math.abs(r.bz_gsm) > 200) continue;
     const by = typeof r.by_gsm === 'number' && Number.isFinite(r.by_gsm) && Math.abs(r.by_gsm) <= 200 ? r.by_gsm : 0;
+    const bx = typeof r.bx_gsm === 'number' && Number.isFinite(r.bx_gsm) && Math.abs(r.bx_gsm) <= 200 ? r.bx_gsm : null;
     const bt = typeof r.bt === 'number' && Number.isFinite(r.bt) && r.bt >= 0 && r.bt <= 300 ? r.bt : null;
-    active.push({ time_tag: String(r.time_tag), ts, bz: r.bz_gsm, by, bt });
+    active.push({ time_tag: String(r.time_tag), ts, bz: r.bz_gsm, by, bx, bt });
   }
   active.sort((a, b) => a.ts - b.ts);
-  return active.slice(-Math.floor(limit)).map(({ time_tag, bz, by, bt }) => ({ time_tag, bz, by, bt }));
+  return active.slice(-Math.floor(limit)).map(({ time_tag, bz, by, bx, bt }) => (
+    bx !== null ? { time_tag, bz, by, bx, bt } : { time_tag, bz, by, bt }
+  ));
 }
 
 export function parseWindSeries(rows, limit = 180) {
@@ -3260,9 +3317,17 @@ export function parseMetarSkyCover(skycArr = [], skylArr = [], wxStr = '', rawMe
   const wxCombined = `${wxStr || ''} ${obsRaw}`;
   const hasPrecipFog = /(?:^|\s)[+-]?(?:FZ|SH|BL)?(?:FG|SN|RA|DZ|SG|PL)+\b/.test(wxCombined);
   const hasHeavyFog = /(?:^|\s)(?:FZ)?FG\b/.test(wxCombined);
-  if (!sawValid && !hasPrecipFog) return null;
-  const effBase = sawValid ? (1 - (1 - lo) * (1 - mid) * (1 - hi * 0.30)) : 1.0;
-  const eff = Math.min(1, hasHeavyFog ? Math.max(effBase, 0.92) : (hasPrecipFog ? Math.max(effBase, 0.85) : effBase));
+  const hasShallowFog = !hasHeavyFog && /(?:^|\s)(?:MI|BC|PR)FG\b/.test(wxCombined);
+  const hasIceCrystals = /(?:^|\s)IC\b/.test(wxCombined);
+  if (!sawValid && !hasPrecipFog && !hasShallowFog && !hasIceCrystals) return null;
+  // WMO/ICAO METAR layers are cumulative summation totals (not independent random decks): take max(lo, mid)
+  const effBase = sawValid ? (1 - (1 - Math.max(lo, mid)) * (1 - hi * 0.30)) : 1.0;
+  let eff = effBase;
+  if (hasHeavyFog) eff = Math.max(eff, 0.92);
+  else if (hasPrecipFog) eff = Math.max(eff, 0.85);
+  else if (hasShallowFog) eff = Math.max(eff, 0.55);
+  else if (hasIceCrystals) eff = Math.max(eff, 0.45);
+  eff = Math.min(1, eff);
   const effCloud = Math.round(eff * 100);
   // WMO / FAA altitude limits: CAVOK & NSC only clear below 5,000 ft; automated NCD & CLR only probe up to ~12,000 ft; only SKC is full all-sky.
   const clearScope = (effCloud === 0 && topCode === 'CLR')
@@ -3517,19 +3582,22 @@ export function parseFmiMagnetometerWfs(xmlText, lat, lon, nowMs = Date.now(), m
   const re = /<gml:pos>([^<]+)<\/gml:pos>[\s\S]*?<BsWfs:Time>([^<]+)<\/BsWfs:Time>[\s\S]*?<BsWfs:ParameterName>([^<]+)<\/BsWfs:ParameterName>[\s\S]*?<BsWfs:ParameterValue>([^<]+)<\/BsWfs:ParameterValue>/g;
   let m;
   while ((m = re.exec(xmlText)) !== null) {
-    if (!m[3].includes('MAGNX')) continue;
+    const pName = m[3];
+    const axis = pName.includes('MAGNX') ? 'x' : (pName.includes('MAGNY') ? 'y' : (pName.includes('MAGNZ') ? 'z' : null));
+    if (!axis) continue;
     const val = Number(m[4].trim());
     if (!Number.isFinite(val)) continue;
     const tMs = Date.parse(m[2].trim());
     if (!Number.isFinite(tMs) || tMs > nowMs + 10 * 60000 || tMs < nowMs - 4 * 3600000) continue;
     const posKey = m[1].trim();
-    if (!byPos.has(posKey)) byPos.set(posKey, []);
-    byPos.get(posKey).push({ tMs, val });
+    if (!byPos.has(posKey)) byPos.set(posKey, { x: [], y: [], z: [] });
+    byPos.get(posKey)[axis].push({ tMs, val });
   }
   if (!byPos.size) return null;
 
   let best = null;
-  for (const [posKey, pts] of byPos) {
+  for (const [posKey, axes] of byPos) {
+    const pts = axes.x;
     const parts = posKey.split(/\s+/).map(Number);
     if (parts.length < 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) continue;
     const [sLat, sLon] = parts;
@@ -3537,11 +3605,13 @@ export function parseFmiMagnetometerWfs(xmlText, lat, lon, nowMs = Date.now(), m
     if (!Number.isFinite(distKm) || distKm > maxDistKm) continue;
     if (pts.length < 4) continue;
     pts.sort((a, b) => a.tMs - b.tMs);
+    axes.y.sort((a, b) => a.tMs - b.tMs);
+    axes.z.sort((a, b) => a.tMs - b.tMs);
     const lastMs = pts[pts.length - 1].tMs;
     const ageMin = Math.round((nowMs - lastMs) / 60000);
     if (ageMin > 25 || ageMin < -10) continue;
     if (!best || distKm < best.distKm) {
-      best = { sLat, sLon, distKm: +distKm.toFixed(1), ageMin: Math.max(0, ageMin), pts };
+      best = { sLat, sLon, distKm: +distKm.toFixed(1), ageMin: Math.max(0, ageMin), pts, yPts: axes.y, zPts: axes.z };
     }
   }
   if (!best) return null;
@@ -3555,12 +3625,12 @@ export function parseFmiMagnetometerWfs(xmlText, lat, lon, nowMs = Date.now(), m
   }
 
   // 3-point median despiker (eliminates isolated 1-sample telemetry spikes)
-  const rawVals = best.pts.map(p => p.val);
-  const smooth = rawVals.map((v, i) => {
-    if (i === 0 || i === rawVals.length - 1) return v;
-    const tri = [rawVals[i - 1], v, rawVals[i + 1]].sort((a, b) => a - b);
+  const despike = (arr) => arr.map((v, i) => {
+    if (i === 0 || i === arr.length - 1) return v;
+    const tri = [arr[i - 1], v, arr[i + 1]].sort((a, b) => a - b);
     return tri[1];
   });
+  const smooth = despike(best.pts.map(p => p.val));
   const latestMs = best.pts[best.pts.length - 1].tMs;
   const last60 = [];
   for (let i = 0; i < best.pts.length; i++) {
@@ -3584,7 +3654,7 @@ export function parseFmiMagnetometerWfs(xmlText, lat, lon, nowMs = Date.now(), m
   // Negative bay drop (positive nT magnitude when westward auroral electrojet depresses Bx)
   const bayDropNt = Math.max(0, Math.round(quietRef - Math.min(latestBx, minLast15)));
 
-  // Peak 5-min downward derivative in the last 25 min (nT/min) for expansion-onset detection
+  // Peak downward derivative in the last 25 min (nT/min) for expansion-onset detection
   let maxDropRate = 0;
   for (let i = 1; i < best.pts.length; i++) {
     if (best.pts[i].tMs < latestMs - 25 * 60000) continue;
@@ -3594,18 +3664,56 @@ export function parseFmiMagnetometerWfs(xmlText, lat, lon, nowMs = Date.now(), m
       if (rate > maxDropRate) maxDropRate = rate;
     }
   }
+
+  // van de Kamp et al. (Oct 2026, JSWSC 16:34) 3-axis local R-index proxy (|dX|+|dY|+|dZ| over last 10m;
+  // full weight on recent 5m + half weight on preceding 5m, catching both dusk eastward arcs & midnight breakups)
+  const calcAxisDeltaSum = (ptsList, vals) => {
+    let sum = 0;
+    for (let i = 1; i < ptsList.length; i++) {
+      const ageM = (latestMs - ptsList[i].tMs) / 60000;
+      if (ageM < 0 || ageM > 10.5) continue;
+      const dtM = (ptsList[i].tMs - ptsList[i - 1].tMs) / 60000;
+      if (dtM < 0.5 || dtM > 10) continue;
+      const w = ageM <= 5.25 ? 1.0 : 0.5;
+      sum += w * Math.abs(vals[i] - vals[i - 1]);
+    }
+    return sum;
+  };
+  const has3Axis = best.yPts.length >= 4 && best.zPts.length >= 4;
+  const smoothY = has3Axis ? despike(best.yPts.map(p => p.val)) : [];
+  const smoothZ = has3Axis ? despike(best.zPts.map(p => p.val)) : [];
+  const rIndex10m = has3Axis
+    ? Math.round(calcAxisDeltaSum(best.pts, smooth) + calcAxisDeltaSum(best.yPts, smoothY) + calcAxisDeltaSum(best.zPts, smoothZ))
+    : null;
+
+  // Biot-Savart ionospheric line-current inversion (h=110 km): y_jet = 110 * (dZ / dX)
+  // Negative dX (westward electrojet) with dZ > 0 -> electrojet poleward; dZ < 0 -> equatorward; |y|<=70 km -> overhead
+  let electrojetPos = null;
+  if (has3Axis && bayDropNt >= 40) {
+    const sortedZ = [...smoothZ].sort((a, b) => a - b);
+    const medZ = sortedZ[Math.floor(0.5 * (sortedZ.length - 1))];
+    const dZ = smoothZ[smoothZ.length - 1] - medZ;
+    const dX = latestBx - quietRef;
+    if (Math.abs(dX) >= 35) {
+      const yKm = 110 * (dZ / Math.abs(dX));
+      electrojetPos = Math.abs(yKm) <= 75 ? 'overhead' : (yKm > 75 ? 'poleward' : 'equatorward');
+    }
+  }
+
   const isSharpRecovery = (reboundFromTrough >= 60 && maxDropRate < 2 && peakBayDrop40 > 0 && reboundFromTrough >= peakBayDrop40 * 0.5)
     || (reboundFromTrough >= 60 && currentDropNt < Math.round(meta.low * 0.75));
+  const rActive = Number.isFinite(rIndex10m) && rIndex10m >= 95;
+  const rHigh = Number.isFinite(rIndex10m) && rIndex10m >= 220;
 
-  const level = (bayDropNt >= meta.high || amp60Nt >= Math.round(meta.high * 1.15))
+  const level = (bayDropNt >= meta.high || amp60Nt >= Math.round(meta.high * 1.15) || rHigh)
     ? 'high'
-    : ((bayDropNt >= meta.low || amp60Nt >= Math.round(meta.low * 1.15)) ? 'moderate' : 'quiet');
-  const active = !isSharpRecovery && (bayDropNt >= meta.low || (amp60Nt >= meta.high && maxDropRate >= 5));
-  // Conservative mapping to equivalent GOES substorm jump nT (0 when quiet; max 55 nT on major overhead substorm)
+    : ((bayDropNt >= meta.low || amp60Nt >= Math.round(meta.low * 1.15) || rActive) ? 'moderate' : 'quiet');
+  const active = !isSharpRecovery && (bayDropNt >= meta.low || (amp60Nt >= meta.high && maxDropRate >= 5) || rActive);
+  // Physical mapping to equivalent substorm jump nT (0 when quiet; unclipped up to 75 nT on major >=300 nT overhead substorms)
   const distAtten = best.distKm <= 300 ? 1 : Math.max(0.4, 1 - (best.distKm - 300) / 500);
-  const groundSubstormJumpNt = active
-    ? Math.min(55, Math.round(bayDropNt * 0.22 * distAtten))
-    : 0;
+  const rJumpEquiv = rActive ? Math.min(60, Math.round(rIndex10m * 0.16 * distAtten)) : 0;
+  const bayJumpEquiv = Math.min(75, Math.round(bayDropNt * 0.22 * distAtten));
+  const groundSubstormJumpNt = active ? Math.max(bayJumpEquiv, rJumpEquiv) : 0;
 
   const series = best.pts.map((p, i) => ({
     tMs: p.tMs,
@@ -3621,6 +3729,8 @@ export function parseFmiMagnetometerWfs(xmlText, lat, lon, nowMs = Date.now(), m
     amp60Nt,
     bayDropNt,
     dBdtMax: +maxDropRate.toFixed(1),
+    rIndex10m,
+    electrojetPos,
     lowThreshold: meta.low,
     highThreshold: meta.high,
     level,
@@ -4183,6 +4293,42 @@ export function computeAdaptiveBmaWeight(m1Block0, m2Block0, obsBlock, distKm = 
 }
 
 /**
+ * True N-Model Inverse-Variance BMA across 2..4 independent NWP centers (fixes 4-model weight inversion).
+ * Uses ceiling-aware comparable cloud fractions for CAVOK/NSC/NCD reports and decays smoothly toward equal weights
+ * with station distance (25..55 km) and observation age. Returns normalized weight vector or null when models agree.
+ */
+export function computeMultiModelBmaWeights(modelHours0, metarObs, distKm = 0, ageMin = 0, {
+  sigma0 = 14, minDivergence = 18
+} = {}) {
+  if (!Array.isArray(modelHours0) || modelHours0.length < 2 || !metarObs || !Number.isFinite(metarObs.effCloud)) return null;
+  if (!Number.isFinite(distKm) || distKm < 0 || distKm > 55) return null;
+  if (!Number.isFinite(ageMin) || ageMin < 0 || ageMin > 90) return null;
+  const scope = metarObs.clearScope || 'all-sky';
+  const useVisibleLayer = metarObs.effCloud === 0 && scope !== 'all-sky';
+  const vals = modelHours0.map(h => {
+    if (!h || !Number.isFinite(h.block)) return null;
+    if (!useVisibleLayer || (!Number.isFinite(h.cloudLow) && !Number.isFinite(h.cloudMid))) return h.block;
+    const lo = Math.max(0, Math.min(100, Number.isFinite(h.cloudLow) ? h.cloudLow : 0)) / 100;
+    const mid = Math.max(0, Math.min(100, Number.isFinite(h.cloudMid) ? h.cloudMid : 0)) / 100;
+    return scope === 'below-5000ft' ? Math.round(lo * 100) : Math.round((1 - (1 - lo) * (1 - 0.65 * mid)) * 100);
+  });
+  if (vals.some(v => !Number.isFinite(v))) return null;
+  const spread = Math.max(...vals) - Math.min(...vals);
+  if (spread < minDivergence) return null;
+  if (useVisibleLayer && Math.max(...vals) < 20) return null;
+  const obs = useVisibleLayer ? 0 : metarObs.effCloud;
+  const s2 = sigma0 * sigma0;
+  const inv = vals.map(m => 1 / ((m - obs) * (m - obs) + s2));
+  const invSum = inv.reduce((a, b) => a + b, 0);
+  const rawW = inv.map(v => v / invSum);
+  const distFactor = distKm <= 25 ? 1 : Math.max(0, 1 - (distKm - 25) / 30);
+  const ageFactor = Math.exp(-ageMin / 120);
+  const strength = distFactor * ageFactor;
+  const eqW = 1 / vals.length;
+  return rawW.map(w => +(eqW + (w - eqW) * strength).toFixed(4));
+}
+
+/**
  * Real-time Magnetospheric Substorm Phase Classifier (Quiet -> Loading -> Active -> Recovery).
  * Synthesizes 1-min L1 Newell coupling integral, GOES Hp dip, live Nordic FMI/IMAGE ground
  * magnetometer bay drop, and Geospace 1h forward MHD Dst.
@@ -4219,8 +4365,8 @@ export function computeSubstormPhase({ bal = null, goesSub = null, fmiMag = null
  * 2 winters (20 hubs): +1h clear-sky AUC 0.81 -> 0.90, MAE -5 to -6 pts, false-clear alarms cut >50%.
  */
 /**
- * Maps a ceiling-limited clear observation (CAVOK/NSC <=5,000ft; NCD/CLR/SMHI/FMI <=12,000ft)
- * onto an altitude-consistent effective cloud observation against a layered NWP hour.
+ * Maps a ceiling-limited observation (CAVOK/NSC <=5,000ft; NCD/CLR/SMHI/FMI <=12,000ft)
+ * onto a strictly monotonic, altitude-consistent effective cloud observation against a layered NWP hour.
  */
 export function resolveScopeAdjustedObs(metarObs, h0) {
   if (!metarObs || !Number.isFinite(metarObs.effCloud)) return null;
@@ -4228,13 +4374,17 @@ export function resolveScopeAdjustedObs(metarObs, h0) {
   let sensorObs = metarObs.effCloud;
   const scope = metarObs.clearScope || 'all-sky';
   const hasMidOrHigh = Number.isFinite(h0?.cloudMid) || Number.isFinite(h0?.cloudHigh);
-  if (sensorObs === 0 && hasMidOrHigh && rawNwpCloud0 !== null) {
+  if (scope !== 'all-sky' && hasMidOrHigh && rawNwpCloud0 !== null) {
     const mid0 = Number.isFinite(h0.cloudMid) ? h0.cloudMid : 0;
     const high0 = Number.isFinite(h0.cloudHigh) ? h0.cloudHigh : 0;
-    if (scope === 'below-5000ft') {
-      sensorObs = Math.min(rawNwpCloud0, computeEffectiveCloud(0, mid0, high0, 0, null, 0));
-    } else if (scope === 'ceilometer-12kft') {
-      sensorObs = Math.min(rawNwpCloud0, computeEffectiveCloud(0, Math.round(mid0 * 0.35), high0, 0, null, 0));
+    const abovePct = scope === 'below-5000ft'
+      ? computeEffectiveCloud(0, mid0, high0, 0, null, 0)
+      : (scope === 'ceilometer-12kft' ? computeEffectiveCloud(0, Math.round(mid0 * 0.35), high0, 0, null, 0) : 0);
+    if (abovePct > 0) {
+      const obsFrac = Math.max(0, Math.min(1, sensorObs / 100));
+      const aboveFrac = Math.max(0, Math.min(1, Math.min(rawNwpCloud0, abovePct) / 100));
+      const combined = Math.round(100 * (1 - (1 - obsFrac) * (1 - aboveFrac)));
+      sensorObs = sensorObs === 0 ? Math.min(rawNwpCloud0, abovePct) : Math.min(100, Math.max(sensorObs, combined));
     }
   }
   return sensorObs;
@@ -4308,7 +4458,7 @@ export function matchStationHistory6hToNwp(history6h, pastNwpHrs) {
   return computeMetarRunningBias6h(pairs);
 }
 
-export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
+export function assimilateMetarNowcast(hereHrs, metarObs, distKm, opts = {}) {
   if (!Array.isArray(hereHrs) || !hereHrs.length || !metarObs || !Number.isFinite(metarObs.effCloud)) {
     return { hours: hereHrs || [], applied: false };
   }
@@ -4322,14 +4472,15 @@ export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
   const delta0 = sensorObs0 - rawNwpCloud0;
   const bias6h = Number.isFinite(metarObs.runningBias6h) ? Math.max(-60, Math.min(60, metarObs.runningBias6h)) : 0;
 
-  // v79 Pruned Pure Unified-Lag Linear Kalman + Front-Gated Asymmetric 6h Running Bias (M2b):
-  //   - Pruned all 3 ablation-proven noise terms (nwpTrend double-counting, 10m surface wind tau(U), frontalPrecip)
-  //   - Pure 2-constant unified elapsed-lag Kalman across the full 6h synoptic correlation scale (+0h..+6h),
-  //     with smooth tail handoff at +7h (0.50x) and +8h (0.25x) -> 0 at +9h (eliminates the legacy +3h->+4h cliff!)
-  //   - Front-gated persistent 6h station bias corrects stationary inversion/lee error while gating negative bias
-  //     against approaching fronts (incoming NWP cloud rise or precip >= 0.1 mm/h) to improve BOTH MAE and Clear-Sky Brier Score.
+  // Unified-Lag Linear Kalman (tau=6.0h, ablation-proven best Brier & False-Clear on dark hours) +
+  // C0 Precipitating-Front Guard (never erases approaching >=0.15 mm/h snow/rain fronts to clear) +
+  // Optional Anisotropic Cross-Basin Guard (decouples coastal stratus from lee-side rain shadows across ridges).
   const peakGain = (metarObs.source === 'SMHI' || metarObs.source === 'FMI') ? 0.86 : 0.94;
-  const spaceW = peakGain * Math.exp(-d / 45);
+  const regimeDiff = (d > 15 && Number.isFinite(opts?.stationNwpCloud0))
+    ? Math.abs(rawNwpCloud0 - opts.stationNwpCloud0)
+    : 0;
+  const anisoFactor = regimeDiff > 0 ? Math.exp(-(regimeDiff * regimeDiff) / (2 * 35 * 35)) : 1.0;
+  const spaceW = peakGain * Math.exp(-d / 45) * anisoFactor;
   const ageH = age / 60;
   // Active local snow/fog/obscured sky at a nearby airport (<=20 km, <=45 min) must not be diluted to 40-50% clear by a 0% NWP miss!
   const activePrecipFloor = (metarObs.hasPrecipFog && d <= 20 && age <= 45)
@@ -4342,8 +4493,7 @@ export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
     // Resolve clearScope per forecast hour so an incoming altostratus deck isn't erased by a t0 CAVOK report
     const sObs = resolveScopeAdjustedObs(metarObs, h) ?? metarObs.effCloud;
     const tailMult = idx <= 6 ? 1.0 : (idx === 7 ? 0.50 : 0.25);
-    const w = spaceW * Math.exp(-(idx + ageH) / 6.0) * tailMult;
-    if (idx === 0) weight0 = w;
+    const baseW = spaceW * Math.exp(-(idx + ageH) / 6.0) * tailMult;
     let nwpBg = h.block;
     if (bias6h !== 0) {
       const incoming = Math.max(0, h.block - rawNwpCloud0);
@@ -4351,12 +4501,18 @@ export function assimilateMetarNowcast(hereHrs, metarObs, distKm) {
       const effBias = (bias6h < 0 ? (0.25 * bias6h * negGate) : (0.50 * bias6h)) * tailMult;
       nwpBg = Math.max(0, Math.min(100, h.block + effBias));
     }
+    const pr = Number(h.precip || 0);
+    // C0 precipitating-front guard: when an incoming storm front brings >=0.15 mm/h snow/rain, do not smear clear t0 over it
+    const frontGuard = (idx >= 1 && pr >= 0.15 && nwpBg > sObs)
+      ? Math.exp(-Math.max(0, pr - 0.15) * 1.6)
+      : 1.0;
+    const w = baseW * frontGuard;
+    if (idx === 0) weight0 = w;
     let block = Math.max(0, Math.min(100, Math.round(w * sObs + (1 - w) * nwpBg)));
     if (idx === 0 && activePrecipFloor > block) block = activePrecipFloor;
     const clear = 100 - block;
     let txt = h.txt;
     if (!h.isDay) {
-      const pr = Number(h.precip || 0);
       const tp = Number(h.temp || 0);
       txt = pr >= 0.1 ? (tp <= 0 ? '❄️ 雪' : '🌧️ 雨雪') : (block <= 25 ? '🌟 晴' : block <= 65 ? '⛅ 縫' : '☁️ 陰');
     }
@@ -4555,23 +4711,30 @@ export function selectNordicSecondaryModels() {
  * computing true inter-model min/max clear-sky spread and optionally integrating the 51-member ECMWF Ensemble
  * P10/P50/P90 envelope. Zero fitted parameters; degrades gracefully if any individual model fails.
  */
-export function blendMultiModelHourly(modelLists, { ensHrs = null, bmaWeightPrimary = null } = {}) {
+export function blendMultiModelHourly(modelLists, { ensHrs = null, bmaWeightPrimary = null, bmaWeights = null } = {}) {
   const validLists = (Array.isArray(modelLists) ? modelLists : []).filter(arr => Array.isArray(arr) && arr.length > 0);
   if (!validLists.length) return [];
   if (validLists.length === 1 && !(Array.isArray(ensHrs) && ensHrs.length)) return validLists[0];
   const base = validLists[0];
   const hasEns = Array.isArray(ensHrs) && ensHrs.length > 0;
+  const hasVecBma = Array.isArray(bmaWeights) && bmaWeights.length === validLists.length && bmaWeights.every(w => Number.isFinite(w) && w >= 0);
   const hasBma = Number.isFinite(bmaWeightPrimary);
 
   return base.map((h, i) => {
     if (!Number.isFinite(h?.block)) return { ...h, cloudSpread: null, clearLow: null, clearHigh: null };
-    const matched = [h];
+    const matched = [];
+    const matchedIdx = [];
+    matched.push(h);
+    matchedIdx.push(0);
     for (let m = 1; m < validLists.length; m++) {
       const list = validLists[m];
       const hit = Number.isFinite(h.dtMs)
         ? list.find(s => s && Number.isFinite(s.dtMs) && Math.abs(s.dtMs - h.dtMs) <= 15 * 60000)
         : list[i];
-      if (hit && Number.isFinite(hit.block)) matched.push(hit);
+      if (hit && Number.isFinite(hit.block)) {
+        matched.push(hit);
+        matchedIdx.push(m);
+      }
     }
     const ensM = (hasEns && Number.isFinite(h.dtMs))
       ? ensHrs.find(e => e && Number.isFinite(e.dtMs) && Math.abs(e.dtMs - h.dtMs) <= 15 * 60000)
@@ -4582,10 +4745,22 @@ export function blendMultiModelHourly(modelLists, { ensHrs = null, bmaWeightPrim
           ensSpread: ensM.ensSpread, ensClearProb: ensM.ensClearProb, ensMembers: ensM.ensMembers
         }
       : {};
-    // Equal weights across independent centers (with gentle BMA decay on primary if live METAR favors/penalizes primary)
+    // True N-way inverse-variance BMA across all independent centers (decays smoothly to equal weights by +6h)
     let block;
     if (matched.length === 1) {
       block = h.block;
+    } else if (hasVecBma && i < 6) {
+      const decay = Math.exp(-i / 3.0);
+      const eqW = 1 / matched.length;
+      const rawWs = matchedIdx.map(idx => bmaWeights[idx]);
+      const rawSum = rawWs.reduce((a, b) => a + b, 0);
+      const normWs = rawSum > 0 ? rawWs.map(w => w / rawSum) : rawWs.map(() => eqW);
+      let bSum = 0;
+      for (let k = 0; k < matched.length; k++) {
+        const wk = eqW + (normWs[k] - eqW) * decay;
+        bSum += wk * matched[k].block;
+      }
+      block = Math.round(bSum);
     } else if (hasBma && i < 6) {
       const decay = Math.exp(-i / 3.0);
       const eqW = 1 / matched.length;
@@ -4607,7 +4782,10 @@ export function blendMultiModelHourly(modelLists, { ensHrs = null, bmaWeightPrim
       const vs = matched.map(x => x[k]).filter(v => Number.isFinite(v));
       return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length) : h[k];
     };
-    const precip = Math.max(...matched.map(x => Number(x.precip || 0)));
+    const precipsDesc = matched.map(x => Number(x.precip || 0)).sort((a, b) => b - a);
+    // Preserve conservative max for real >=0.25 mm/h snow/rain; suppress lone trace <0.25 mm/h drizzle outlier on clear skies
+    const isTraceOutlier = precipsDesc.length >= 3 && precipsDesc[0] < 0.25 && precipsDesc[1] === 0 && block <= 25;
+    const precip = isTraceOutlier ? 0 : precipsDesc[0];
     const txt = h.isDay
       ? h.txt
       : (precip >= 0.1 ? ((h.temp ?? 0) <= 0 ? '❄️ 雪' : '🌧️ 雨雪') : (block <= 25 ? '🌟 晴' : block <= 65 ? '⛅ 縫' : '☁️ 陰'));
@@ -4639,6 +4817,7 @@ export function extractOpenMeteoModelHourly(hourly, modelName) {
     cloud_cover_high: pick('cloud_cover_high'),
     precipitation: pick('precipitation'),
     temperature_2m: pick('temperature_2m'),
+    dew_point_2m: pick('dew_point_2m'),
     wind_speed_10m: pick('wind_speed_10m'),
     weather_code: pick('weather_code'),
     visibility: pick('visibility')

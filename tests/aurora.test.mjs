@@ -5460,7 +5460,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v95');
+  assert.equal(api.ENGINE_VERSION, 'v96');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5656,4 +5656,131 @@ test('98. v95 Validation Cleanliness, 24-Airport Prospective Audit, 30-Yr 734-St
   assert.ok(ciYml.includes('tests/mirofish-crowd.test.mjs') && ciYml.includes('tests/governance-guard.mjs'),
     'ci.yml must run both Gate 10 (MiroFish) and Gate 11 (Governance Guard)');
 });
+
+test('99. v96 Earth-Science First-Principles Upgrades: Wang (2003) Dst*, Weber-Fechner Moon, Cusp MLT, FMI 3-Axis R-Index, Front-Safe OI & 4-Model BMA', () => {
+  // (a) Wang (2003) pressure-coupled Dst* ODE: higher Pdyn amplifies storm main-phase injection while 4-arg default stays intact
+  const dstBase = api.computeBurtonDstStep(-40, 700, -25, 1);
+  const dstNom = api.computeBurtonDstStep(-40, 700, -25, 1, 3.0);
+  const dstGannon = api.computeBurtonDstStep(-40, 700, -25, 1, 48.0);
+  assert.ok(Math.abs(dstBase - dstNom) < 1e-9, 'Wang (2003) Dst* at Pdyn=3.0 nPa must exactly match 4-arg OBM default');
+  assert.ok(dstGannon < dstBase - 30, `High Pdyn=48 nPa must deepen Dst* substantially (${dstGannon} vs ${dstBase})`);
+
+  // (b) Arrival-time causal Dst* ODE & Earth-arriving nowSpeed: fast stream overtaking slow upstream -40 nT parcel must NOT leak into NOW
+  const nowMs = Date.UTC(2026, 11, 24, 22, 0, 0);
+  const magOvertake = Array.from({ length: 400 }, (_, i) => {
+    const tMs = nowMs - (400 - i) * 60000;
+    const isSlowUpstream = i >= 355 && i <= 375; // 25..45m ago at 300 km/s (ETA ~80m -> still 35..55m upstream!)
+    return { time_tag: new Date(tMs).toISOString(), bz: isSlowUpstream ? -40 : 1.0, by: 1.0, bx: i % 2 ? 4 : -4 };
+  });
+  const windOvertake = Array.from({ length: 400 }, (_, i) => {
+    const tMs = nowMs - (400 - i) * 60000;
+    const speed = (i >= 355 && i <= 375) ? 300 : (i > 375 ? 1200 : 400);
+    return { time_tag: new Date(tMs).toISOString(), speed, density: 4 };
+  });
+  const balOver = api.computeBallisticCoupling(magOvertake, windOvertake, nowMs);
+  assert.ok(Number.isFinite(balOver.nowDstStarL1) && balOver.nowDstStarL1 > -10,
+    `Unarrived slow -40 nT upstream parcel must NOT leak into nowDstStarL1, got ${balOver.nowDstStarL1}`);
+  assert.ok(balOver.nextDstStarL1 < balOver.nowDstStarL1 - 10,
+    `Incoming L1 nextDstStarL1 (${balOver.nextDstStarL1}) must still capture the upstream -40 nT storm`);
+  assert.ok(Number.isFinite(balOver.nowSpeed) && balOver.nowSigmaB >= 3.5,
+    `computeBallisticCoupling must expose Earth-arriving nowSpeed (${balOver.nowSpeed}) and 3D sigmaB (${balOver.nowSigmaB})`);
+
+  // (c) Single-channel Wang/OBM Dst* mid-latitude reach: observed-Dst dead recovery stays <18, pure-L1 active storm beats recovery cleanly
+  const deadRecObsDst = api.computeAuroraScore({
+    lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -15, bz: 5, speed: 400, kp: 1.7,
+    ovation: null, newell: 150, preconditionedNewell60: 200, mlt: 0, dst: -120, estDstStar: -120
+  });
+  const deadRecPureL1 = api.computeAuroraScore({
+    lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -15, bz: 5, speed: 400, kp: 0,
+    ovation: null, newell: 150, preconditionedNewell60: 200, mlt: 0, dst: null, estDstStar: -120
+  });
+  const activeStormOslo = api.computeAuroraScore({
+    lat: 59.91, lon: 10.75, cloudNow: 0, sunAlt: -15, bz: -12, speed: 620, kp: 0,
+    ovation: null, newell: 16000, preconditionedNewell60: 14000, mlt: 0, dst: null, estDstStar: -120
+  });
+  assert.ok(deadRecObsDst.total < 18, `Observed-Dst dead northward-Bz recovery at Oslo must stay Quiet (<18), got ${deadRecObsDst.total}`);
+  assert.ok(deadRecPureL1.total < 40 && activeStormOslo.total >= 60 && activeStormOslo.total - deadRecPureL1.total >= 25,
+    `Pure-L1 Dst*=-120 must separate active storm (${activeStormOslo.total}) cleanly above quiet recovery (${deadRecPureL1.total})`);
+
+  // (d) High-Pdyn oval compression + 630nm red-aurora sightline + honest polar-cap equatorward elevation
+  assert.ok(api.ovalEquatorwardEdge(6.7, 22) < api.ovalEquatorwardEdge(6.7) - 3.0,
+    'High Pdyn=22 nPa must compress oval equatorward by >3°');
+  const sapG5 = api.computeViewingGeometry({ lat: 43.06, lon: 141.35, kp: 9.0, pdyn: 25, mlt: 0.5, lang: 'en' });
+  assert.ok(sapG5.elevUpperDeg >= 25, `G5 high-Pdyn red 630nm aurora at Sapporo should exceed 25° elevation, got ${sapG5.elevUpperDeg}°`);
+  const svalG5 = api.computeViewingGeometry({ lat: 78.22, lon: 15.63, kp: 9.0, mlt: 0.5, lang: 'en' });
+  assert.ok(svalG5.elevGreenDeg < 5, `Svalbard at Kp 9 must not clamp fake 8° green elevation, got ${svalG5.elevGreenDeg}°`);
+
+  // (e) Full Krisciunas-Schaefer lunar airmass + Weber-Fechner lunar & cloud×moon contrast
+  const faintDark = api.computeAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 0, sunAlt: -20, bz: 0, speed: 380, kp: 1.5, mlt: 0, effMoonPct: 0 });
+  const faintFullMoon = api.computeAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 0, sunAlt: -20, bz: 0, speed: 380, kp: 1.5, mlt: 0, effMoonPct: 100 });
+  const stormDark = api.computeAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 0, sunAlt: -20, bz: -18, speed: 680, kp: 7, mlt: 0, effMoonPct: 0 });
+  const stormFullMoon = api.computeAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 0, sunAlt: -20, bz: -18, speed: 680, kp: 7, mlt: 0, effMoonPct: 100 });
+  assert.ok(faintFullMoon.total <= faintDark.total * 0.55,
+    `Weber-Fechner must strongly attenuate faint Kp 1.5 under full moon (${faintDark.total} -> ${faintFullMoon.total})`);
+  assert.ok(stormFullMoon.total >= stormDark.total * 0.90,
+    `Bright Kp 7 storm must punch through full moon (${stormDark.total} -> ${stormFullMoon.total})`);
+
+  // (f) High-latitude Polar-Night Dayside Cusp MLT (Svalbard 75.3° MLAT peaks at 12 MLT; Tromsø <71° keeps 00:30 MLT peak)
+  const svalNoon = api.computeAuroraScore({ lat: 78.15, lon: 16.04, cloudNow: 0, sunAlt: -15, bz: -2, speed: 420, kp: 2, ovation: null, mlt: 12.0 });
+  const svalMid = api.computeAuroraScore({ lat: 78.15, lon: 16.04, cloudNow: 0, sunAlt: -15, bz: -2, speed: 420, kp: 2, ovation: null, mlt: 0.5 });
+  assert.ok(svalNoon.auroraScore > svalMid.auroraScore,
+    `Svalbard polar-night dayside cusp (12 MLT: ${svalNoon.auroraScore}) must exceed nightside (0.5 MLT: ${svalMid.auroraScore})`);
+
+  // (g) FMI 3-axis MAGNX/Y/Z parser computes van de Kamp (2026) R-index & Biot-Savart electrojet position
+  const mk3AxisXml = (xVals, yVals, zVals) => {
+    const out = ['<wfs:FeatureCollection>'];
+    const add = (param, vals) => vals.forEach((v, i) => {
+      const t = new Date(nowMs - (vals.length - 1 - i) * 2 * 60000).toISOString();
+      out.push(`<wfs:member><BsWfs:BsWfsElement><BsWfs:Location><gml:Point><gml:pos>69.058 20.775</gml:pos></gml:Point></BsWfs:Location><BsWfs:Time>${t}</BsWfs:Time><BsWfs:ParameterName>${param}</BsWfs:ParameterName><BsWfs:ParameterValue>${v}</BsWfs:ParameterValue></BsWfs:BsWfsElement></wfs:member>`);
+    });
+    add('MAGNX_PT1M_AVG', xVals);
+    add('MAGNY_PT1M_AVG', yVals);
+    add('MAGNZ_PT1M_AVG', zVals);
+    out.push('</wfs:FeatureCollection>');
+    return out.join('');
+  };
+  const xBay = [11000, 11000, 11000, 11000, 10980, 10900, 10820, 10740, 10680];
+  const yBay = [1200, 1200, 1200, 1200, 1210, 1245, 1210, 1260, 1220];
+  const zOverhead = [51000, 51000, 51000, 51000, 51005, 51010, 51000, 51015, 51010];
+  const fmi3 = api.parseFmiMagnetometerWfs(mk3AxisXml(xBay, yBay, zOverhead), 69.05, 20.78, nowMs);
+  assert.ok(fmi3 && fmi3.active && Number.isFinite(fmi3.rIndex10m) && fmi3.rIndex10m >= 95,
+    `3-axis FMI parser must compute active R-index >=95, got ${JSON.stringify(fmi3?.rIndex10m)}`);
+  assert.equal(fmi3.electrojetPos, 'overhead', `Small dZ with -320 nT bay must triangulate overhead electrojet, got ${fmi3.electrojetPos}`);
+
+  // (h) Restored dew_point_2m, true N-model IV-BMA & trace-drizzle outlier guard
+  const omEx = api.extractOpenMeteoModelHourly({
+    time: ['2026-12-24T22:00'],
+    cloud_cover_ecmwf_ifs025: [10], dew_point_2m_ecmwf_ifs025: [-24.2]
+  }, 'ecmwf_ifs025');
+  assert.deepEqual(omEx?.dew_point_2m, [-24.2], 'extractOpenMeteoModelHourly must preserve dew_point_2m for iceFogRisk');
+  const mkH = (b, pr = 0) => [{ dtMs: nowMs, block: b, clear: 100 - b, cloudLow: b, cloudMid: b, cloudHigh: 0, precip: pr, temp: -5, isDay: false, txt: '' }];
+  const bmaW = api.computeMultiModelBmaWeights([mkH(100)[0], mkH(0)[0], mkH(100)[0], mkH(100)[0]], { effCloud: 0, clearScope: 'all-sky' }, 2, 10);
+  const blended4 = api.blendMultiModelHourly([mkH(100), mkH(0), mkH(100), mkH(100)], { bmaWeights: bmaW });
+  assert.ok(Array.isArray(bmaW) && bmaW[1] > 0.7 && blended4[0].block <= 25,
+    `True 4-model IV-BMA must favor hitting ECMWF (<=25%), got ${blended4[0].block}% (w=${JSON.stringify(bmaW)})`);
+  const clearTrace = api.blendMultiModelHourly([mkH(10, 0), mkH(10, 0.1), mkH(10, 0), mkH(10, 0)]);
+  assert.equal(clearTrace[0].precip, 0, 'Lone 0.1 mm/h trace drizzle on clear 10% sky must be suppressed');
+
+  // (i) WMO cumulative METAR layers, MIFG/IC fog, monotonic resolveScopeAdjustedObs & front-safe / anisotropic OI
+  assert.equal(api.parseMetarSkyCover([], [], '', 'METAR ENTC 241000Z 18005KT 9999 SCT020 SCT080')?.effCloud, 44);
+  assert.equal(api.parseMetarSkyCover([], [], '', 'METAR ENTC 241000Z 18005KT 9999 SCT020 BKN080')?.effCloud, 75);
+  assert.equal(api.parseMetarSkyCover(['CLR'], [null], 'MIFG', 'METAR PAFA 241000Z 00000KT 2SM MIFG CLR')?.effCloud, 55);
+  const hMid80 = { block: 76, cloudLow: 0, cloudMid: 80, cloudHigh: 50 };
+  const sClr = api.resolveScopeAdjustedObs({ effCloud: 0, clearScope: 'ceilometer-12kft' }, hMid80);
+  const sFew = api.resolveScopeAdjustedObs({ effCloud: 19, clearScope: 'ceilometer-12kft' }, hMid80);
+  assert.ok(sFew >= sClr, `resolveScopeAdjustedObs must be monotonic (${sClr}% -> ${sFew}%)`);
+  const frontHrs = [0, 95, 100, 100].map((b, i) => ({
+    dtMs: nowMs + i * 3600000, block: b, clear: 100 - b, cloudLow: b, cloudMid: b, cloudHigh: 0, precip: i >= 1 ? 1.5 : 0, temp: -4, isDay: false, txt: '🌟 晴'
+  }));
+  const frontFus = api.assimilateMetarNowcast(frontHrs, { effCloud: 0, clearScope: 'all-sky', ageMin: 10, hasPrecipFog: false }, 2);
+  assert.ok(frontFus.hours[1].block >= 80, `Incoming 1.5 mm/h blizzard must not be erased to clear, got ${frontFus.hours[1].block}%`);
+  const ridgeFus = api.assimilateMetarNowcast(
+    [{ dtMs: nowMs, block: 10, clear: 90, isDay: false, precip: 0, temp: -5 }],
+    { effCloud: 100, clearScope: 'all-sky', ageMin: 10, hasPrecipFog: false },
+    45,
+    { stationNwpCloud0: 95 }
+  );
+  assert.ok(ridgeFus.hours[0].block <= 25, `Anisotropic cross-ridge guard must protect lee-side clear hole from coastal stratus, got ${ridgeFus.hours[0].block}%`);
+});
+
 

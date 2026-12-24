@@ -2451,7 +2451,7 @@ function renderFromState(st) {
 
   const geomNow = computeViewingGeometry({
     lat: pos.lat, lon: pos.lon,
-    kp: Math.max(kp ?? 0, effSc.effKp ?? 0), mlt: mltNow, lang: getLang()
+    kp: Math.max(kp ?? 0, effSc.effKp ?? 0), mlt: mltNow, pdyn: safeBal.nowPdyn ?? null, lang: getLang()
   });
   const urbanGlare = estimateUrbanSkyglow({
     lat: pos.lat, lon: pos.lon, geom: geomNow,
@@ -3660,7 +3660,7 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
     const posLive = stLive?.pos || state.pos;
     const geomLive = computeViewingGeometry({
       lat: posLive.lat, lon: posLive.lon,
-      kp: Math.max(stLive?.kp ?? 0, sc.effKp ?? 0), mlt: stLive?.mltNow ?? null, lang: getLang()
+      kp: Math.max(stLive?.kp ?? 0, sc.effKp ?? 0), mlt: stLive?.mltNow ?? null, pdyn: stLive?.bal?.nowPdyn ?? null, lang: getLang()
     });
     const glareLive = estimateUrbanSkyglow({
       lat: posLive.lat, lon: posLive.lon, geom: geomLive,
