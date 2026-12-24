@@ -209,7 +209,7 @@ html { font-size: ${rootPx}px !important; }
         <button class="icon-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5.5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor"/></svg><span class="hdr-btn-lbl">${en ? 'Settings' : '設定'}</span></button>
       </div>
       <div class="hdr-desk-actions">
-        <button class="hdr-act-btn primary" type="button"><span>${en ? 'Forecast card' : '存成預報圖卡'}</span></button>
+        <button class="hdr-act-btn primary" type="button"><span>${en ? 'Save card' : '存成圖卡'}</span></button>
         <button class="hdr-act-btn" type="button"><span>${en ? 'Share link' : '分享連結'}</span></button>
       </div>
     </header>

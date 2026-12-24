@@ -28,7 +28,7 @@ import {
   selectOpenMeteoModels, selectNordicSecondaryModels, extractOpenMeteoModelHourly, parseEcmwfCloudEnsemble,
   blendHourlyForecasts, blendMultiModelHourly, blendNordicHourlyForecasts,
   scoreHourlyForecast12, findBestDarkWindow, summarize3NightOutlook,
-  normalizeChineseCityQuery, hasCjkChars, matchKnownCity, formatReverseGeo, traditionalRegionName, toTraditionalPlace
+  normalizeChineseCityQuery, hasCjkChars, matchKnownCity, formatReverseGeo, traditionalRegionName, toTraditionalPlace, toSimplifiedPlace
 } from './aurora-engine.js';
 
 const MET_CACHE_MAX = 25;
@@ -1246,6 +1246,16 @@ export async function geocodeCityCandidates(rawQuery, maxCount = 5) {
     { timeoutMs: 4500 }
   );
   let d = await safeJson(r);
+  if (!d?.results?.length && queryLang === 'zh') {
+    const qSimp = toSimplifiedPlace(qNorm);
+    if (qSimp && qSimp !== qNorm) {
+      r = await fetchWithTimeout(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(qSimp)}&count=${count}&language=zh`,
+        { timeoutMs: 4500 }
+      );
+      d = await safeJson(r);
+    }
+  }
   if (!d?.results?.length && queryLang === 'zh') {
     r = await fetchWithTimeout(
       `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(qNorm)}&count=${count}&language=en`,

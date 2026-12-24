@@ -1014,7 +1014,7 @@ async function run() {
 
   const latest = {
     version: 3,
-    engineVersion: api.ENGINE_VERSION || 'v96',
+    engineVersion: api.ENGINE_VERSION || 'v97',
     generatedAt: nowIso,
     windowDays: 30,
     cloudAudit: {

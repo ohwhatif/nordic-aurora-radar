@@ -3361,7 +3361,7 @@ async function shareForecastCard() {
     haptic(8);
     const res = await exportShareCardPng(payload, shareUrl);
     if (res.ok && res.method === 'download') {
-      toast(en ? 'Forecast card PNG downloaded' : '已下載極光預報圖卡（PNG）', 'success');
+      toast(en ? 'Forecast card saved' : '已存下預報圖卡', 'success');
     } else if (res.ok && res.method === 'native-share') {
       toast(en ? 'Forecast card ready to share' : '已開啟圖卡分享選單', 'success');
     } else if (!res.ok) {

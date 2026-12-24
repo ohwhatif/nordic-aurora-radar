@@ -1,7 +1,7 @@
 {
-  "name": "Nordic Aurora Radar｜極光即時雷達",
+  "name": "Aurora Radar｜極光即時雷達",
   "short_name": "Aurora Radar",
-  "description": "Aurora forecast for travelers: clear sky, aurora activity and darkness in one score. Live Yr.no clouds, NOAA solar wind, and nearby clear-sky radar.",
+  "description": "Global real-time aurora forecast for travelers (North & South Hemispheres): clear sky, solar wind activity and darkness in one score. Free, no ads.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

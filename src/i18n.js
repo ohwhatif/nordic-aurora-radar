@@ -142,16 +142,16 @@ export const STATIC_TEXT_MAP = {
     'If GPS is blocked in an in-app browser, open in Safari/Chrome or tap the city name above.'
   ],
   gpsSuggestBtn: ['切換到此處', 'Switch here'],
-  homeShareCardTxt: ['存成預報圖卡（PNG）', 'Save Forecast Card'],
-  homeShareLinkTxt: ['分享連結', 'Share link'],
-  shareCardBtnTxt: ['存成預報圖卡（PNG）', 'Save Forecast Card (PNG)'],
+  homeShareCardTxt: ['存成圖卡', 'Save card'],
+  homeShareLinkTxt: ['分享連結', 'Share'],
+  shareCardBtnTxt: ['存成圖卡', 'Save card'],
   tripLbl: ['我的行程（最多 5 城）', 'My Trip (up to 5 cities)'],
   tripCompareBtn: ['比較今晚晴空', 'Compare tonight'],
   offlineRetryBtn: ['重試', 'Retry'],
   pickerSheetTitle: ['切換觀測地點', 'Choose location'],
   gpsBtnTxt: pair(TERMS.location.useMyLoc),
-  refBtnTxt: ['立即更新', 'Sync now'],
-  shareBtnTxt: ['分享預報', 'Share'],
+  refBtnTxt: ['更新', 'Refresh'],
+  shareBtnTxt: ['分享', 'Share'],
   pickerGrpNordic: ['北歐極光帶', 'Nordic aurora belt'],
   pickerGrpNa: ['北美與冰島', 'North America & Iceland'],
   pickerGrpSouth: ['南半球極光', 'Southern Hemisphere'],
@@ -159,7 +159,7 @@ export const STATIC_TEXT_MAP = {
   ringSubLbl: pair(TERMS.index),
   dtEyeLbl: ['肉眼觀察', 'Naked eye'],
   dtCamLbl: ['手機夜拍', 'Phone Night Mode'],
-  standbyOpenBtnTxt: ['車上／民宿待機模式', 'Car / Cabin Standby'],
+  standbyOpenBtnTxt: ['待機模式', 'Standby'],
   sbRedBtnTxt: ['紅光', 'Red'],
   sbDimBtnTxt: ['極暗', 'Dim'],
   sbMinBtnTxt: ['收合', 'Hide'],
@@ -172,7 +172,7 @@ export const STATIC_TEXT_MAP = {
   sbSensStandard: ['標準 ≥40', 'Standard ≥40'],
   sbSensStrong: ['強爆發 ≥65', 'Strong ≥65'],
   sbTestBtn: ['試聽提示音', 'Test chime'],
-  sbSyncBtn: ['立即更新', 'Sync now'],
+  sbSyncBtn: ['更新', 'Refresh'],
   sbStopBtn: ['關閉監測', 'Stop monitor'],
   sbAckBtn: ['知道了', 'Got it'],
   sbDisclaimer: [
@@ -194,8 +194,8 @@ export const STATIC_TEXT_MAP = {
   railStandbyTxt: ['待機模式', 'Standby'],
   railLangTxt: ['English', '繁體中文'],
   railTrustTxt: ['說明', 'Info'],
-  hdrShareCardTxt: ['存成預報圖卡', 'Forecast card'],
-  hdrShareLinkTxt: ['分享連結', 'Share link'],
+  hdrShareCardTxt: ['存成圖卡', 'Save card'],
+  hdrShareLinkTxt: ['分享連結', 'Share'],
   fSkyLbl: pair(TERMS.clearSky),
   fAurLbl: pair(TERMS.aurora),
   fDarkLbl: pair(TERMS.darkness),
@@ -309,8 +309,8 @@ const ARIA_LABELS = {
   refBtn: ['立即更新', 'Sync now', true],
   gpsBtn: ['使用目前位置', 'Use my location', true],
   shareBtn: ['分享預報連結', 'Share forecast link', true],
-  shareCardBtn: ['存成預報圖卡（PNG）', 'Save forecast card (PNG)', false],
-  standbyOpenBtn: ['開啟車上／民宿待機模式', 'Open Car / Cabin Standby HUD', false],
+  shareCardBtn: ['存成預報圖卡', 'Save forecast card', false],
+  standbyOpenBtn: ['開啟待機模式', 'Open standby mode', false],
   sbRedBtn: ['切換紅光夜視', 'Toggle red-light night vision', true],
   sbDimBtn: ['切換極暗畫面', 'Toggle dim screen', true],
   sbMinBtn: ['收合待機畫面（保持背景監測）', 'Minimize standby HUD (keep monitoring)', true],
@@ -404,7 +404,7 @@ export function renderTrustStatGrid($, pos, en) {
 
 export function applyStaticI18n({ $, en, currentPos, currentCamKey, hasLiveState, onUpdateCamDayNotice }) {
   document.documentElement.lang = en ? 'en' : 'zh-Hant';
-  document.title = en ? 'Nordic Aurora Radar · Live Global Forecast' : '極光即時雷達｜北歐與全球即時預報';
+  document.title = en ? 'Aurora Radar · Global Live Aurora Forecast' : '極光即時雷達｜全球南北半球即時預報';
 
   const applyMap = (map) => {
     for (const [id, [zh, enT]] of Object.entries(map)) {

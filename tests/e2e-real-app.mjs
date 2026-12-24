@@ -576,6 +576,29 @@ function buildInterceptorScript(sc) {
       }
     }
 
+    if (!SC.checkDesktopLayout && !SC.checkOfflineFjord) {
+      const tb = document.getElementById('trustBtn');
+      const ts = document.getElementById('trustSheet');
+      const sb = ts?.querySelector('.sheet-body');
+      const sp = ts?.querySelector('.sheet');
+      if (tb && ts && sb && sp && getComputedStyle(tb).display !== 'none') {
+        tb.click();
+        void sb.offsetHeight;
+        const overflowPx = sb.scrollWidth - sb.clientWidth;
+        const spRect = sp.getBoundingClientRect();
+        const qaBtns = Array.from(ts.querySelectorAll('.sheet-quick-actions .qa-btn'));
+        const badQa = qaBtns.filter(b => {
+          const r = b.getBoundingClientRect();
+          return r.width <= 0 || r.left < spRect.left - 1 || r.right > spRect.right + 1;
+        });
+        const qaTxt = qaBtns.map(b => (b.textContent || '').trim()).join(' | ');
+        if (overflowPx > 1) issues.push('TRUST_SHEET_HOVERFLOW: scrollW=' + sb.scrollWidth + ' clientW=' + sb.clientWidth);
+        if (badQa.length) issues.push('TRUST_SHEET_QA_CLIP: ' + badQa.map(b => b.id + '=' + Math.round(b.getBoundingClientRect().right) + '>' + Math.round(spRect.right)).join(','));
+        if (/PNG/i.test(qaTxt)) issues.push('TRUST_SHEET_PNG_JARGON: ' + qaTxt);
+        document.getElementById('trustCloseBtn')?.click();
+      }
+    }
+
     let skyCamSwitchCheck = null;
     if (SC.checkSkyCamSwitch) {
       const irfBtn = document.getElementById('camBtnIrf');
@@ -1253,7 +1276,7 @@ const SCENARIOS = [
     nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
     kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
     checkDesktopLayout: true,
-    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成預報圖卡', '分享連結'] })
+    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成圖卡', '分享連結'] })
   },
   {
     id: 'desktop-1024-en-tight',
@@ -1263,7 +1286,7 @@ const SCENARIOS = [
     nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
     kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
     checkDesktopLayout: true,
-    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['Forecast card', 'Share link'], checkEnSemicolon: true })
+    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['Save card', 'Share'], checkEnSemicolon: true })
   },
   {
     id: 'desktop-1280-red',
@@ -1273,7 +1296,7 @@ const SCENARIOS = [
     nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
     kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
     checkDesktopLayout: true,
-    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成預報圖卡', '分享連結'], checkRedMode: true })
+    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成圖卡', '分享連結'], checkRedMode: true })
   },
   {
     id: 'tablet-768-ipad',
@@ -1293,7 +1316,7 @@ const SCENARIOS = [
     nowMs: Date.UTC(2026, 10, 25, 20, 5, 0),
     kpNow: 5.0, bz: -8.4, speed: 560, ov: 68, hpi: 68, metCloud: 8, omCloud: 8,
     checkDesktopLayout: true,
-    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成預報圖卡', '分享連結'] })
+    verify: (r) => assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成圖卡', '分享連結'] })
   },
   {
     id: 'iphone-844-landscape',
@@ -1344,9 +1367,25 @@ const SCENARIOS = [
     kpNow: 6.0, bz: -10.5, speed: 620, ov: 55, hpi: 85, metCloud: 10, omCloud: 10,
     checkDesktopLayout: true,
     verify: (r) => {
-      const errs = assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成預報圖卡', '分享連結'], expectNoCam: true });
+      const errs = assertResponsiveLayout(r, { mode: 'desktop', expectedPills: ['存成圖卡', '分享連結'], expectNoCam: true });
       if (!r.desktopCheck?.railActiveCity?.includes('Oslo')) {
         errs.push(`desktop-oslo: Unlisted active city Oslo must appear active in #railCities, got "${r.desktopCheck?.railActiveCity}"`);
+      }
+      return errs;
+    }
+  },
+  {
+    id: 'harbin-east-asia-21px',
+    label: 'Harbin 21px (iOS XL): East Asia 40° MLAT storm-need honesty + zero Nordic roads + zero Trust Sheet overflow',
+    query: '?lat=45.7567&lon=126.6424&name=中國 · 哈爾濱&nameEn=China · Harbin',
+    lat: 45.7567, lon: 126.6424, tz: 'Asia/Shanghai', utcOff: 28800, rootPx: 21, lang: 'zh', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 10, 25, 12, 0, 0),
+    kpNow: 3.7, bz: -4.5, speed: 580, ov: 0, hpi: 35, metCloud: 15, omCloud: 15,
+    verify(r) {
+      const errs = [];
+      if (r.roadVisible) errs.push(`Harbin must NOT show Nordic/NA road links, got "${r.roadText}"`);
+      if (!/8\.\d/.test(r.vLead) && !/8\.\d/.test(r.fAurSub)) {
+        errs.push(`Harbin (40° MLAT) must show Kp ~8.x requirement, got lead="${r.vLead}" aurSub="${r.fAurSub}"`);
       }
       return errs;
     }

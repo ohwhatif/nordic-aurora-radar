@@ -4206,8 +4206,8 @@ test('77. v74 Apple 1P Multi-Orientation Observatory, Zero Undefined CSS Vars, S
     ['railLangTxt', 'English', '繁體中文'],
     ['railTrustTxt', '說明', 'Info'],
     ['railMoreTxt', '更多地點與我的行程…', 'All 18 hubs & my trip…'],
-    ['hdrShareCardTxt', '存成預報圖卡', 'Forecast card'],
-    ['hdrShareLinkTxt', '分享連結', 'Share link']
+    ['hdrShareCardTxt', '存成圖卡', 'Save card'],
+    ['hdrShareLinkTxt', '分享連結', 'Share']
   ];
   for (const [id, zh, en] of expectedBilingualIds) {
     assert.ok(htmlSrc.includes(`id="${id}"`), `index.html missing #${id}`);
@@ -5460,7 +5460,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v96');
+  assert.equal(api.ENGINE_VERSION, 'v97');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5782,5 +5782,73 @@ test('99. v96 Earth-Science First-Principles Upgrades: Wang (2003) Dst*, Weber-F
   );
   assert.ok(ridgeFus.hours[0].block <= 25, `Anisotropic cross-ridge guard must protect lee-side clear hole from coastal stratus, got ${ridgeFus.hours[0].block}%`);
 });
+
+test('100. v97 Global Aurora-Zone Accuracy (Harbin/East Asia/Siberia/Global METAR & Glare), Trad->Simp Search, BKN/// + FU/HZ METAR, Global Brand & Zero-PNG Trust Sheet Containment', () => {
+  // (a) Traditional Chinese search normalization + universal toSimplifiedPlace / toTraditionalPlace
+  assert.equal(api.normalizeChineseCityQuery('哈爾濱'), 'Harbin');
+  assert.equal(api.normalizeChineseCityQuery('漠河'), 'Mohe');
+  assert.equal(api.normalizeChineseCityQuery('長春'), 'Changchun');
+  assert.equal(api.normalizeChineseCityQuery('瀋陽'), 'Shenyang');
+  assert.equal(api.normalizeChineseCityQuery('烏魯木齊'), 'Urumqi');
+  assert.equal(api.normalizeChineseCityQuery('摩爾曼斯克'), 'Murmansk');
+  assert.equal(api.toSimplifiedPlace('哈爾濱市'), '哈尔滨市');
+  assert.equal(api.toSimplifiedPlace('滿洲里'), '满洲里');
+  assert.equal(api.toTraditionalPlace('哈尔滨太平国际机场'), '哈爾濱太平國際機場');
+
+  // (b) Global aurora-capable live METAR coverage across all 6 bands (>=120 verified airports)
+  assert.ok(api.METAR_STATIONS.length >= 120, `Expected >=120 global METAR airports, got ${api.METAR_STATIONS.length}`);
+  for (const [label, lat, lon, expectedIcao] of [
+    ['Harbin', 45.75, 126.65, 'ZYHB'],
+    ['Changchun', 43.89, 125.32, 'ZYCC'],
+    ['Shenyang', 41.80, 123.43, 'ZYTX'],
+    ['Urumqi', 43.83, 87.62, 'ZWWW'],
+    ['Beijing', 39.90, 116.41, 'ZBAA'],
+    ['Asahikawa', 43.77, 142.37, 'RJEC'],
+    ['Murmansk', 68.96, 33.08, 'ULMM'],
+    ['Yakutsk', 62.03, 129.68, 'UEEE'],
+    ['Montreal', 45.50, -73.57, 'CYUL'],
+    ['Chicago', 41.88, -87.63, 'KORD'],
+    ['Berlin', 52.52, 13.41, 'EDDB'],
+    ['Melbourne', -37.81, 144.96, 'YMML']
+  ]) {
+    const st = api.findNearestMetarStation(lat, lon);
+    assert.equal(st?.icao, expectedIcao, `${label} must match live METAR ${expectedIcao}, got ${st?.icao}`);
+  }
+
+  // (c) Global METAR parser fixes: unknown-height BKN/// recovery, wildfire smoke FU, dense winter haze HZ <= 3000m
+  const sapporoUnk = api.parseMetarSkyCover(['FEW', 'SCT'], [1000, 5000], '', 'METAR RJCC 241330Z 03004KT 9999 FEW010 SCT050 BKN/// M03/M06 Q1021');
+  assert.equal(sapporoUnk?.effCloud, 75, `BKN/// omitted from JSON skyc must still resolve to 75% BKN, got ${sapporoUnk?.effCloud}`);
+  const harbinSnow = api.parseMetarSkyCover(['CLR'], [null], '-SN', 'METAR ZYHB 241100Z 35004MPS 9999 -SN NSC M21/M24 Q1031 NOSIG');
+  assert.equal(harbinSnow?.effCloud, 85, `Harbin -SN NSC must resolve to 85% precip occlusion, got ${harbinSnow?.effCloud}`);
+  const harbinHaze = api.parseMetarSkyCover([], [], 'HZ', 'METAR ZYHB 241100Z 35004MPS 3000 HZ NSC M18/M22 Q1031 NOSIG');
+  assert.equal(harbinHaze?.effCloud, 45, `Dense winter smog 3000 HZ must attenuate clear sky to >=45%, got ${harbinHaze?.effCloud}`);
+  const mildHaze = api.parseMetarSkyCover([], [], 'HZ', 'METAR ZYHB 241100Z 35004MPS 9999 HZ NSC M18/M22 Q1031 NOSIG');
+  assert.equal(mildHaze?.effCloud, 0, `High-visibility 9999 HZ must stay clear (0%), got ${mildHaze?.effCloud}`);
+  const wildfireSmoke = api.parseMetarSkyCover(['CLR'], [null], 'FU', 'METAR PAFA 150653Z 00000KT 2SM FU CLR 14/08 A2992');
+  assert.equal(wildfireSmoke?.effCloud, 55, `Wildfire smoke FU must attenuate sky to >=55%, got ${wildfireSmoke?.effCloud}`);
+
+  // (d) Harbin 10M-metro urban skyglow + geomagnetic storm calibration (Quiet/G1 blocked; G4/G5 strong)
+  const hrbGlare = api.estimateUrbanSkyglow({ lat: 45.7567, lon: 126.6424, auroraScore: 68, lang: 'zh' });
+  assert.equal(hrbGlare.level, 'strong', `Downtown Harbin must report strong urban skyglow, got ${hrbGlare.level}`);
+  assert.equal(hrbGlare.cityName, '哈爾濱');
+  const hrbQuiet = api.computeAuroraScore({ lat: 45.75, lon: 126.65, cloudNow: 10, sunAlt: -25, bz: 1, speed: 380, kp: 3.7, ovation: 0, mlt: 20.5 });
+  assert.equal(hrbQuiet.outOfZone, 'need-storm', 'Harbin at Kp 3.7 must honestly report need-storm');
+  const hrbG5 = api.computeAuroraScore({ lat: 45.75, lon: 126.65, cloudNow: 10, sunAlt: -25, bz: -35, speed: 850, kp: 9.0, ovation: 40, pdyn: 25, dst: -412, mlt: 0.5 });
+  assert.ok(hrbG5.total >= 75 && !hrbG5.outOfZone, `Harbin G5 superstorm must score >=75, got ${hrbG5.total}`);
+
+  // (e) Option A global brand (preserving /nordic-aurora-radar/ URL), zero-PNG button copy & Trust Sheet overflow containment
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const manifestJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const i18nJs = fs.readFileSync(path.join(ROOT, 'src/i18n.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
+  assert.ok(indexHtml.includes('<title>Aurora Radar｜極光即時雷達'), 'index.html title must use global Aurora Radar brand');
+  assert.ok(indexHtml.includes('https://ohwhatif.com/nordic-aurora-radar/'), 'Canonical URL must stay /nordic-aurora-radar/ for zero broken links');
+  assert.equal(manifestJson.name, 'Aurora Radar｜極光即時雷達');
+  assert.ok(!indexHtml.includes('（PNG）') && !i18nJs.includes('PNG'), 'User-facing button labels must never contain technical PNG jargon');
+  assert.ok(cssSrc.includes('.sheet-quick-actions {\n  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))'),
+    '.sheet-quick-actions must use minmax(0, 1fr) to prevent mobile horizontal blowout');
+  assert.ok(cssSrc.includes('overflow-x: hidden; overflow-y: auto;'), '.sheet-body must lock overflow-x: hidden');
+});
+
 
 

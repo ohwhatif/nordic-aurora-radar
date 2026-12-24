@@ -7,7 +7,11 @@
 
 import { TERMS, term } from './glossary.js';
 import { HORIZON_LOWER_BOUNDS } from './horizon-data.js';
-export { TERMS, term, HORIZON_LOWER_BOUNDS };
+import {
+  SIMP_TO_TRAD_GEO, TRAD_TO_SIMP_GEO, CN_TO_TW_PLACES,
+  ZH_CITY_ALIASES, METAR_STATIONS, URBAN_GLARE_CENTERS
+} from './geo-catalog.js';
+export { TERMS, term, HORIZON_LOWER_BOUNDS, METAR_STATIONS, URBAN_GLARE_CENTERS };
 
 // ====== Bilingual Formatting State & Helpers ======
 let currentLang = 'zh';
@@ -33,7 +37,7 @@ export function getLang() { return currentLang; }
 export function setLang(l) { currentLang = (l === 'en') ? 'en' : 'zh'; return currentLang; }
 export function isEn(lang) { return (lang || currentLang) === 'en'; }
 
-export const ENGINE_VERSION = 'v96';
+export const ENGINE_VERSION = 'v97';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -461,51 +465,6 @@ export function resolveCityDisplayName(pos, lang = currentLang) {
   return (name || nameEn || '').replace(/\s*\u30fb\s*/g, ' · ');
 }
 
-const SIMP_TO_TRAD_GEO = {
-  '萨': '薩', '兰': '蘭', '岛': '島', '国': '國', '尔': '爾', '亚': '亞', '罗': '羅', '苏': '蘇',
-  '伦': '倫', '纳': '納', '维': '維', '达': '達', '东': '東', '湾': '灣', '区': '區', '县': '縣',
-  '镇': '鎮', '马': '馬', '圣': '聖', '约': '約', '汉': '漢', '奥': '奧', '乌': '烏', '库': '庫',
-  '莱': '萊', '凯': '凱', '卢': '盧', '麦': '麥', '温': '溫', '华': '華', '纽': '紐', '爱': '愛',
-  '诺': '諾', '泽': '澤', '图': '圖', '宁': '寧', '龙': '龍', '门': '門', '头': '頭', '长': '長',
-  '广': '廣', '阳': '陽', '阴': '陰', '岭': '嶺', '峡': '峽', '边': '邊', '铁': '鐵', '银': '銀',
-  '铜': '銅', '锡': '錫', '万': '萬', '与': '與', '丰': '豐', '临': '臨', '义': '義', '乐': '樂',
-  '乔': '喬', '云': '雲', '兴': '興', '关': '關', '内': '內', '冈': '岡', '别': '別', '剑': '劍',
-  '劳': '勞', '勋': '勳', '双': '雙', '发': '發', '叶': '葉', '吴': '吳', '启': '啟', '坝': '壩',
-  '寿': '壽', '岗': '崗', '庄': '莊', '庆': '慶', '开': '開', '张': '張', '归': '歸', '当': '當',
-  '录': '錄', '怀': '懷', '态': '態', '恒': '恆', '扬': '揚', '无': '無', '时': '時', '晋': '晉',
-  '晓': '曉', '术': '術', '机': '機', '来': '來', '杨': '楊', '桥': '橋', '梦': '夢', '欧': '歐',
-  '汇': '匯', '汤': '湯', '沟': '溝', '沧': '滄', '济': '濟', '润': '潤', '淀': '澱', '渔': '漁',
-  '滨': '濱', '滩': '灘', '灵': '靈', '灿': '燦', '环': '環', '现': '現', '玛': '瑪', '瑶': '瑤',
-  '电': '電', '畅': '暢', '盐': '鹽', '盘': '盤', '离': '離', '积': '積', '红': '紅', '纬': '緯',
-  '纯': '純', '纲': '綱', '绿': '綠', '联': '聯', '肃': '肅', '胜': '勝', '腾': '騰', '荣': '榮',
-  '莲': '蓮', '蓝': '藍', '观': '觀', '贝': '貝', '贵': '貴', '费': '費', '贺': '賀', '赞': '贊',
-  '车': '車', '轮': '輪', '软': '軟', '辉': '輝', '辽': '遼', '迈': '邁', '运': '運', '连': '連',
-  '邓': '鄧', '郑': '鄭', '镜': '鏡', '闪': '閃', '闽': '閩', '阁': '閣', '陆': '陸', '陈': '陳',
-  '险': '險', '陕': '陝', '随': '隨', '雾': '霧', '静': '靜', '韩': '韓', '风': '風', '飞': '飛',
-  '驰': '馳', '鲁': '魯', '黄': '黃', '齐': '齊'
-};
-
-const CN_TO_TW_PLACES = [
-  ['雷克雅未克', '雷克雅維克'],
-  ['霍巴特', '荷巴特'],
-  ['安克雷奇', '安克拉治'],
-  ['卡尔加里', '卡加利'],
-  ['卡爾加里', '卡加利'],
-  ['埃德蒙顿', '艾德蒙頓'],
-  ['埃德蒙頓', '艾德蒙頓'],
-  ['特罗姆瑟', '特羅姆瑟'],
-  ['罗瓦涅米', '羅瓦涅米'],
-  ['费尔班克斯', '費爾班克斯'],
-  ['阿克雷里', '阿克雷里'],
-  ['基律纳', '基律納'],
-  ['阿比斯库', '阿比斯庫'],
-  ['纳尔维克', '納爾維克'],
-  ['斯德哥尔摩', '斯德哥爾摩'],
-  ['赫尔辛基', '赫爾辛基'],
-  ['奥斯陆', '奧斯陸'],
-  ['温哥华', '溫哥華']
-];
-
 export function toTraditionalPlace(str) {
   if (!str || typeof str !== 'string') return '';
   let out = str;
@@ -513,6 +472,12 @@ export function toTraditionalPlace(str) {
     if (out.includes(src)) out = out.replaceAll(src, dst);
   }
   return out.replace(/[\u4e00-\u9fff]/g, ch => SIMP_TO_TRAD_GEO[ch] || ch);
+}
+
+/** Convert Traditional Chinese city query to Simplified Chinese fallback for Open-Meteo geocoding */
+export function toSimplifiedPlace(str) {
+  if (!str || typeof str !== 'string') return '';
+  return str.replace(/[\u4e00-\u9fff]/g, ch => TRAD_TO_SIMP_GEO[ch] || ch);
 }
 
 let zhRegionNames = null;
@@ -637,49 +602,6 @@ export function computeDistanceKm(lat1, lon1, lat2, lon2) {
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
 }
-
-const ZH_CITY_ALIASES = [
-  [/冰島|冰岛|雷克雅維克|雷克雅未克/, 'Reykjavik'],
-  [/阿克雷里|阿庫雷里|阿库雷里/, 'Akureyri'],
-  [/維克|维克|黑沙灘|黑沙滩/, 'Vik'],
-  [/米湖|米瓦頓|米瓦顿/, 'Myvatn'],
-  [/赫本|冰河湖|傑古沙龍|杰古沙龙/, 'Hofn'],
-  [/特羅姆瑟|特罗姆瑟|特龍索/, 'Tromso'],
-  [/阿爾塔|阿尔塔/, 'Alta'],
-  [/羅浮敦|罗浮敦|羅弗敦|斯沃爾韋爾/, 'Svolvaer'],
-  [/塞尼亞|塞尼亚/, 'Senja'],
-  [/納爾維克|纳尔维克/, 'Narvik'],
-  [/博德|博徳/, 'Bodo'],
-  [/阿比斯庫|阿比斯库/, 'Abisko'],
-  [/基律納|基律纳/, 'Kiruna'],
-  [/希爾克內斯|希尔克内斯|基爾克內斯/, 'Kirkenes'],
-  [/羅瓦涅米|罗瓦涅米|聖誕老人村|圣诞老人村/, 'Rovaniemi'],
-  [/萊維|莱维/, 'Levi'],
-  [/薩利色爾卡|萨利色尔卡|玻璃屋/, 'Saariselka'],
-  [/伊納里|伊纳里/, 'Inari'],
-  [/斯瓦巴|斯瓦爾巴|朗伊爾城|朗伊尔城/, 'Longyearbyen'],
-  [/奧斯陸|奥斯陆/, 'Oslo'],
-  [/卑爾根|卑尔根/, 'Bergen'],
-  [/斯德哥爾摩|斯德哥尔摩/, 'Stockholm'],
-  [/赫爾辛基|赫尔辛基/, 'Helsinki'],
-  [/哥本哈根/, 'Copenhagen'],
-  [/安克拉治|安克雷奇/, 'Anchorage'],
-  [/費爾班克斯|费尔班克斯|阿拉斯加/, 'Fairbanks'],
-  [/黃刀|黄刀/, 'Yellowknife'],
-  [/白馬市|白马市/, 'Whitehorse'],
-  [/班夫|班芙/, 'Banff'],
-  [/卡加利|卡爾加里|卡尔加里/, 'Calgary'],
-  [/艾德蒙頓|愛民頓|埃德蒙顿/, 'Edmonton'],
-  [/溫哥華|温哥华/, 'Vancouver'],
-  [/皇后鎮|皇后镇/, 'Queenstown'],
-  [/蒂卡波|特卡波|提卡波/, 'Lake Tekapo'],
-  [/但尼丁|達尼丁|达尼丁/, 'Dunedin'],
-  [/荷巴特|霍巴特|塔斯馬尼亞|塔斯马尼亚/, 'Hobart'],
-  [/札幌|北海道/, 'Sapporo'],
-  [/愛丁堡|爱丁堡|蘇格蘭|苏格兰/, 'Edinburgh'],
-  [/台北|臺北/, 'Taipei'],
-  [/東京|东京/, 'Tokyo']
-];
 
 /** Map common Traditional/Simplified Chinese travel city names to geocodable Latin names */
 export function normalizeChineseCityQuery(rawQuery) {
@@ -3143,104 +3065,7 @@ export function evaluateMultiModelConsensus(hrsLists) {
 
 // ====== Global Dual-Model NWP Routing & Airport METAR Laser Ceilometer Assimilation ======
 
-/**
- * Curated global aurora-belt airport laser ceilometer registry (METAR/ASOS).
- * iemId uses 3-letter FAA ID for CONUS US stations on IEM and 4-letter ICAO elsewhere.
- */
-export const METAR_STATIONS = [
-  // Norway (dual-source: MET Norway tafmetar + IEM)
-  { icao: 'ENTC', iemId: 'ENTC', name: 'Tromsø',        lat: 69.683, lon: 18.919 },
-  { icao: 'ENAT', iemId: 'ENAT', name: 'Alta',          lat: 69.976, lon: 23.372 },
-  { icao: 'ENEV', iemId: 'ENEV', name: 'Narvik/Evenes', lat: 68.491, lon: 16.678 },
-  { icao: 'ENSH', iemId: 'ENSH', name: 'Svolvær',       lat: 68.243, lon: 14.669 },
-  { icao: 'ENLK', iemId: 'ENLK', name: 'Leknes',        lat: 68.153, lon: 13.609 },
-  { icao: 'ENBO', iemId: 'ENBO', name: 'Bodø',          lat: 67.269, lon: 14.365 },
-  { icao: 'ENDU', iemId: 'ENDU', name: 'Bardufoss',     lat: 69.056, lon: 18.540 },
-  { icao: 'ENKR', iemId: 'ENKR', name: 'Kirkenes',      lat: 69.726, lon: 29.891 },
-  { icao: 'ENSB', iemId: 'ENSB', name: 'Svalbard',      lat: 78.246, lon: 15.466 },
-  { icao: 'ENGM', iemId: 'ENGM', name: 'Oslo',          lat: 60.194, lon: 11.100 },
-  { icao: 'ENBR', iemId: 'ENBR', name: 'Bergen',        lat: 60.293, lon: 5.218 },
-  { icao: 'ENVA', iemId: 'ENVA', name: 'Trondheim',     lat: 63.458, lon: 10.924 },
-  // Sweden
-  { icao: 'ESNQ', iemId: 'ESNQ', name: 'Kiruna',        lat: 67.822, lon: 20.337 },
-  { icao: 'ESPA', iemId: 'ESPA', name: 'Luleå',         lat: 65.544, lon: 22.122 },
-  { icao: 'ESNU', iemId: 'ESNU', name: 'Umeå',          lat: 63.792, lon: 20.283 },
-  { icao: 'ESNZ', iemId: 'ESNZ', name: 'Östersund',     lat: 63.194, lon: 14.502 },
-  { icao: 'ESSA', iemId: 'ESSA', name: 'Stockholm',     lat: 59.652, lon: 17.919 },
-  // Finland
-  { icao: 'EFRO', iemId: 'EFRO', name: 'Rovaniemi',     lat: 66.565, lon: 25.830 },
-  { icao: 'EFIV', iemId: 'EFIV', name: 'Ivalo',         lat: 68.607, lon: 27.405 },
-  { icao: 'EFKT', iemId: 'EFKT', name: 'Kittilä',       lat: 67.701, lon: 24.847 },
-  { icao: 'EFKS', iemId: 'EFKS', name: 'Kuusamo',       lat: 65.988, lon: 29.239 },
-  { icao: 'EFOU', iemId: 'EFOU', name: 'Oulu',          lat: 64.930, lon: 25.355 },
-  { icao: 'EFHK', iemId: 'EFHK', name: 'Helsinki',      lat: 60.317, lon: 24.963 },
-  // Iceland & Greenland
-  { icao: 'BIRK', iemId: 'BIRK', name: 'Reykjavik',     lat: 64.130, lon: -21.941 },
-  { icao: 'BIKF', iemId: 'BIKF', name: 'Keflavik',      lat: 63.985, lon: -22.606 },
-  { icao: 'BIAR', iemId: 'BIAR', name: 'Akureyri',      lat: 65.660, lon: -18.073 },
-  { icao: 'BIEG', iemId: 'BIEG', name: 'Egilsstaðir',   lat: 65.283, lon: -14.401 },
-  { icao: 'BIVM', iemId: 'BIVM', name: 'Vestmannaeyjar', lat: 63.424, lon: -20.279 },
-  { icao: 'BIHN', iemId: 'BIHN', name: 'Höfn',          lat: 64.296, lon: -15.227 },
-  { icao: 'BIIS', iemId: 'BIIS', name: 'Ísafjörður',    lat: 66.058, lon: -23.135 },
-  { icao: 'BGGH', iemId: 'BGGH', name: 'Nuuk',          lat: 64.191, lon: -51.678 },
-  { icao: 'BGSF', iemId: 'BGSF', name: 'Kangerlussuaq', lat: 67.012, lon: -50.712 },
-  // Alaska & Canada (all verified live via IEM currents.json)
-  { icao: 'PAFA', iemId: 'PAFA', name: 'Fairbanks',     lat: 64.815, lon: -147.856 },
-  { icao: 'PAFB', iemId: 'PAFB', name: 'Fort Wainwright', lat: 64.838, lon: -147.614 },
-  { icao: 'PAEI', iemId: 'PAEI', name: 'Eielson',       lat: 64.666, lon: -147.102 },
-  { icao: 'PABI', iemId: 'PABI', name: 'Delta Junction', lat: 63.995, lon: -145.718 },
-  { icao: 'PATK', iemId: 'PATK', name: 'Talkeetna',     lat: 62.320, lon: -150.095 },
-  { icao: 'PANC', iemId: 'PANC', name: 'Anchorage',     lat: 61.174, lon: -149.996 },
-  { icao: 'PAEN', iemId: 'PAEN', name: 'Kenai',         lat: 60.580, lon: -151.239 },
-  { icao: 'PAWD', iemId: 'PAWD', name: 'Seward',        lat: 60.127, lon: -149.419 },
-  { icao: 'PAJN', iemId: 'PAJN', name: 'Juneau',        lat: 58.355, lon: -134.576 },
-  { icao: 'PAOM', iemId: 'PAOM', name: 'Nome',          lat: 64.512, lon: -165.445 },
-  { icao: 'PABR', iemId: 'PABR', name: 'Utqiaġvik',     lat: 71.283, lon: -156.792 },
-  { icao: 'PASC', iemId: 'PASC', name: 'Deadhorse',     lat: 70.195, lon: -148.465 },
-  { icao: 'PAOR', iemId: 'PAOR', name: 'Northway',      lat: 62.961, lon: -141.929 },
-  { icao: 'CYZF', iemId: 'CYZF', name: 'Yellowknife',   lat: 62.463, lon: -114.440 },
-  { icao: 'CYHY', iemId: 'CYHY', name: 'Hay River',     lat: 60.840, lon: -115.783 },
-  { icao: 'CYSM', iemId: 'CYSM', name: 'Fort Smith',    lat: 60.026, lon: -111.929 },
-  { icao: 'CYFS', iemId: 'CYFS', name: 'Fort Simpson',  lat: 61.760, lon: -121.237 },
-  { icao: 'CYEV', iemId: 'CYEV', name: 'Inuvik',        lat: 68.304, lon: -133.483 },
-  { icao: 'CYDA', iemId: 'CYDA', name: 'Dawson City',   lat: 64.043, lon: -139.128 },
-  { icao: 'CYXY', iemId: 'CYXY', name: 'Whitehorse',    lat: 60.710, lon: -135.067 },
-  { icao: 'CYQH', iemId: 'CYQH', name: 'Watson Lake',   lat: 60.116, lon: -128.823 },
-  { icao: 'CYMM', iemId: 'CYMM', name: 'Fort McMurray', lat: 56.653, lon: -111.222 },
-  { icao: 'CYQU', iemId: 'CYQU', name: 'Grande Prairie', lat: 55.180, lon: -118.885 },
-  { icao: 'CYYQ', iemId: 'CYYQ', name: 'Churchill',     lat: 58.739, lon: -94.065 },
-  { icao: 'CYRT', iemId: 'CYRT', name: 'Rankin Inlet',  lat: 62.811, lon: -92.116 },
-  { icao: 'CYFB', iemId: 'CYFB', name: 'Iqaluit',       lat: 63.756, lon: -68.556 },
-  { icao: 'CYWG', iemId: 'CYWG', name: 'Winnipeg',      lat: 49.910, lon: -97.240 },
-  { icao: 'CYEG', iemId: 'CYEG', name: 'Edmonton',      lat: 53.310, lon: -113.580 },
-  { icao: 'CYBW', iemId: 'CYBW', name: 'Springbank',    lat: 51.103, lon: -114.374 },
-  { icao: 'CYYC', iemId: 'CYYC', name: 'Calgary',       lat: 51.114, lon: -114.020 },
-  { icao: 'CYQT', iemId: 'CYQT', name: 'Thunder Bay',   lat: 48.372, lon: -89.324 },
-  // Northern CONUS US (IEM 3-letter FAA IDs)
-  { icao: 'KDLH', iemId: 'DLH',  name: 'Duluth',        lat: 46.842, lon: -92.194 },
-  { icao: 'KMSP', iemId: 'MSP',  name: 'Minneapolis',   lat: 44.882, lon: -93.222 },
-  { icao: 'KGFK', iemId: 'GFK',  name: 'Grand Forks',   lat: 47.949, lon: -97.176 },
-  { icao: 'KGTF', iemId: 'GTF',  name: 'Great Falls',   lat: 47.482, lon: -111.371 },
-  { icao: 'KSEA', iemId: 'SEA',  name: 'Seattle',       lat: 47.449, lon: -122.309 },
-  { icao: 'KBTV', iemId: 'BTV',  name: 'Burlington',    lat: 44.472, lon: -73.153 },
-  // UK / Ireland / Northern Europe
-  { icao: 'EGPH', iemId: 'EGPH', name: 'Edinburgh',     lat: 55.950, lon: -3.373 },
-  { icao: 'EGPE', iemId: 'EGPE', name: 'Inverness',     lat: 57.543, lon: -4.048 },
-  { icao: 'EGPD', iemId: 'EGPD', name: 'Aberdeen',      lat: 57.202, lon: -2.198 },
-  { icao: 'EGPB', iemId: 'EGPB', name: 'Shetland',      lat: 59.879, lon: -1.296 },
-  { icao: 'EGAA', iemId: 'EGAA', name: 'Belfast',       lat: 54.658, lon: -6.216 },
-  { icao: 'EKCH', iemId: 'EKCH', name: 'Copenhagen',    lat: 55.618, lon: 12.656 },
-  // Southern Hemisphere (NZ, Tasmania, Patagonia) & Hokkaido
-  { icao: 'NZQN', iemId: 'NZQN', name: 'Queenstown',    lat: -45.021, lon: 168.739 },
-  { icao: 'NZDN', iemId: 'NZDN', name: 'Dunedin',       lat: -45.928, lon: 170.198 },
-  { icao: 'NZNV', iemId: 'NZNV', name: 'Invercargill',  lat: -46.412, lon: 168.313 },
-  { icao: 'NZCH', iemId: 'NZCH', name: 'Christchurch',  lat: -43.489, lon: 172.532 },
-  { icao: 'YMHB', iemId: 'YMHB', name: 'Hobart',        lat: -42.836, lon: 147.510 },
-  { icao: 'YMLT', iemId: 'YMLT', name: 'Launceston',    lat: -41.545, lon: 147.214 },
-  { icao: 'SAWH', iemId: 'SAWH', name: 'Ushuaia',       lat: -54.843, lon: -68.296 },
-  { icao: 'SCCI', iemId: 'SCCI', name: 'Punta Arenas',  lat: -53.003, lon: -70.855 },
-  { icao: 'RJCC', iemId: 'RJCC', name: 'Sapporo',       lat: 42.775, lon: 141.692 }
-];
+// METAR_STATIONS (120+ live global aurora-capable airports) imported & re-exported from ./geo-catalog.js
 
 export function findNearestMetarStation(lat, lon, maxKm = 55) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
@@ -3258,7 +3083,7 @@ export function findNearestMetarStation(lat, lon, maxKm = 55) {
  * Converts METAR laser ceilometer sky-cover layers + weather codes to physical effective cloud (0..100%).
  * Standard WMO oktas (CLR/NCD=0, FEW=18.75%, SCT=43.75%, BKN=75%, OVC/VV=100%) weighted by altitude
  * using the exact same optical operator as `computeEffectiveCloud`:
- * low (<=6500 ft) 1.00, mid (6500-20000 ft) 1.00, high (>20000 ft) 0.30, plus fog/precip >=85%.
+ * low (<=6500 ft) 1.00, mid (6500-20000 ft) 1.00, high (>20000 ft) 0.30, plus fog/precip/smoke/dense-haze.
  */
 export function parseMetarSkyCover(skycArr = [], skylArr = [], wxStr = '', rawMetar = '') {
   const codeToFrac = (c) => {
@@ -3287,6 +3112,14 @@ export function parseMetarSkyCover(skycArr = [], skylArr = [], wxStr = '', rawMe
     }
     if (!sc.some(c => codeToFrac(c) !== null) && inferredClearCode) {
       sc.push(inferredClearCode);
+      sl.push(null);
+    }
+  } else if (obsRaw) {
+    // Recover unknown-height BKN///, OVC///, VV/// decks often omitted from JSON skyc1..4 (e.g., Japan/Europe AUTO METARs)
+    const unkRe = /\b(BKN|OVC|VV)\/\/\/(?:CB|TCU)?(?=\s|$|=)/g;
+    let m;
+    while ((m = unkRe.exec(obsRaw)) !== null) {
+      sc.push(m[1]);
       sl.push(null);
     }
   }
@@ -3319,14 +3152,17 @@ export function parseMetarSkyCover(skycArr = [], skylArr = [], wxStr = '', rawMe
   const hasHeavyFog = /(?:^|\s)(?:FZ)?FG\b/.test(wxCombined);
   const hasShallowFog = !hasHeavyFog && /(?:^|\s)(?:MI|BC|PR)FG\b/.test(wxCombined);
   const hasIceCrystals = /(?:^|\s)IC\b/.test(wxCombined);
-  if (!sawValid && !hasPrecipFog && !hasShallowFog && !hasIceCrystals) return null;
+  const hasSmoke = /(?:^|\s)FU\b/.test(wxCombined);
+  const hasLowVis = /(?:^|\s)(?:0\d{3}|[12]\d{3}|3000)(?=\s)|(?:^|\s)(?:[01](?:\s+\d\/\d)?|2|\d\/\d)SM\b/.test(obsRaw);
+  const hasDenseHaze = /(?:^|\s)HZ\b/.test(wxCombined) && hasLowVis;
+  if (!sawValid && !hasPrecipFog && !hasShallowFog && !hasIceCrystals && !hasSmoke && !hasDenseHaze) return null;
   // WMO/ICAO METAR layers are cumulative summation totals (not independent random decks): take max(lo, mid)
   const effBase = sawValid ? (1 - (1 - Math.max(lo, mid)) * (1 - hi * 0.30)) : 1.0;
   let eff = effBase;
   if (hasHeavyFog) eff = Math.max(eff, 0.92);
   else if (hasPrecipFog) eff = Math.max(eff, 0.85);
-  else if (hasShallowFog) eff = Math.max(eff, 0.55);
-  else if (hasIceCrystals) eff = Math.max(eff, 0.45);
+  else if (hasShallowFog || hasSmoke) eff = Math.max(eff, 0.55);
+  else if (hasIceCrystals || hasDenseHaze) eff = Math.max(eff, 0.45);
   eff = Math.min(1, eff);
   const effCloud = Math.round(eff * 100);
   // WMO / FAA altitude limits: CAVOK & NSC only clear below 5,000 ft; automated NCD & CLR only probe up to ~12,000 ft; only SKC is full all-sky.
@@ -6328,57 +6164,7 @@ export function evaluateSilentGpsDecision({
 // ====== Urban Artificial Skyglow Advisory Model (Additive Luminance + Azimuthal Dome) ======
 // Strictly advisory & qualitative — NEVER fabricates Bortle integers, NEVER claims "dark sky"
 // for unmapped coordinates, and NEVER alters astronomical darkScore or regional 0-99 scores.
-export const URBAN_GLARE_CENTERS = Object.freeze([
-  // Nordic & Iceland metros / aurora hubs
-  { id: 'oslo',         name: '奧斯陸',     nameEn: 'Oslo',         lat: 59.9127, lon: 10.7461,  coreKm: 9,  domeKm: 32, peakL: 24 },
-  { id: 'stockholm',    name: '斯德哥爾摩', nameEn: 'Stockholm',    lat: 59.3293, lon: 18.0686,  coreKm: 12, domeKm: 38, peakL: 28 },
-  { id: 'uppsala',      name: '烏普薩拉',   nameEn: 'Uppsala',      lat: 59.8586, lon: 17.6389,  coreKm: 5,  domeKm: 18, peakL: 10 },
-  { id: 'helsinki',     name: '赫爾辛基',   nameEn: 'Helsinki',     lat: 60.1699, lon: 24.9384,  coreKm: 11, domeKm: 34, peakL: 24 },
-  { id: 'tallinn',      name: '塔林',       nameEn: 'Tallinn',      lat: 59.4370, lon: 24.7536,  coreKm: 7,  domeKm: 22, peakL: 16 },
-  { id: 'copenhagen',   name: '哥本哈根',   nameEn: 'Copenhagen',   lat: 55.6761, lon: 12.5683,  coreKm: 12, domeKm: 36, peakL: 28 },
-  { id: 'gothenburg',   name: '哥德堡',     nameEn: 'Gothenburg',   lat: 57.7089, lon: 11.9746,  coreKm: 8,  domeKm: 26, peakL: 16 },
-  { id: 'malmo',        name: '馬爾默',     nameEn: 'Malmö',        lat: 55.6050, lon: 13.0038,  coreKm: 7,  domeKm: 22, peakL: 14 },
-  { id: 'bergen',       name: '卑爾根',     nameEn: 'Bergen',       lat: 60.3913, lon: 5.3221,   coreKm: 6,  domeKm: 20, peakL: 12 },
-  { id: 'trondheim',    name: '特隆赫姆',   nameEn: 'Trondheim',    lat: 63.4305, lon: 10.3951,  coreKm: 5,  domeKm: 18, peakL: 12 },
-  { id: 'stavanger',    name: '斯塔萬格',   nameEn: 'Stavanger',    lat: 58.9700, lon: 5.7331,   coreKm: 6,  domeKm: 20, peakL: 12 },
-  { id: 'tampere',      name: '坦佩雷',     nameEn: 'Tampere',      lat: 61.4978, lon: 23.7610,  coreKm: 6,  domeKm: 20, peakL: 12 },
-  { id: 'oulu',         name: '奧盧',       nameEn: 'Oulu',         lat: 65.0121, lon: 25.4651,  coreKm: 5,  domeKm: 18, peakL: 9  },
-  { id: 'aarhus',       name: '奧胡斯',     nameEn: 'Aarhus',       lat: 56.1629, lon: 10.2039,  coreKm: 6,  domeKm: 20, peakL: 12 },
-  { id: 'reykjavik',    name: '雷克雅維克', nameEn: 'Reykjavik',    lat: 64.1466, lon: -21.9426, coreKm: 5,  domeKm: 18, peakL: 12 },
-  { id: 'tromso',       name: 'Tromsø',     nameEn: 'Tromsø',       lat: 69.6492, lon: 18.9553,  coreKm: 3,  domeKm: 10, peakL: 4.5 },
-  { id: 'rovaniemi',    name: 'Rovaniemi',  nameEn: 'Rovaniemi',    lat: 66.5039, lon: 25.7294,  coreKm: 3,  domeKm: 10, peakL: 4.0 },
-  { id: 'murmansk',     name: '摩爾曼斯克', nameEn: 'Murmansk',     lat: 68.9585, lon: 33.0827,  coreKm: 6,  domeKm: 20, peakL: 13 },
-  // UK, Ireland & Continental Europe
-  { id: 'london',       name: '倫敦',       nameEn: 'London',       lat: 51.5074, lon: -0.1278,  coreKm: 22, domeKm: 55, peakL: 36 },
-  { id: 'berlin',       name: '柏林',       nameEn: 'Berlin',       lat: 52.5200, lon: 13.4050,  coreKm: 16, domeKm: 45, peakL: 30 },
-  { id: 'edinburgh',    name: '愛丁堡',     nameEn: 'Edinburgh',    lat: 55.9533, lon: -3.1883,  coreKm: 8,  domeKm: 26, peakL: 16 },
-  { id: 'glasgow',      name: '格拉斯哥',   nameEn: 'Glasgow',      lat: 55.8642, lon: -4.2518,  coreKm: 10, domeKm: 30, peakL: 20 },
-  { id: 'manchester',   name: '曼徹斯特',   nameEn: 'Manchester',   lat: 53.4808, lon: -2.2426,  coreKm: 14, domeKm: 38, peakL: 26 },
-  { id: 'aberdeen',     name: '亞伯丁',     nameEn: 'Aberdeen',     lat: 57.1497, lon: -2.0943,  coreKm: 6,  domeKm: 20, peakL: 12 },
-  { id: 'dublin',       name: '都柏林',     nameEn: 'Dublin',       lat: 53.3498, lon: -6.2603,  coreKm: 12, domeKm: 34, peakL: 24 },
-  { id: 'belfast',      name: '貝爾法斯特', nameEn: 'Belfast',      lat: 54.5973, lon: -5.9301,  coreKm: 8,  domeKm: 24, peakL: 16 },
-  // North America
-  { id: 'anchorage',    name: '安克拉治',   nameEn: 'Anchorage',    lat: 61.2181, lon: -149.9003,coreKm: 7,  domeKm: 24, peakL: 14 },
-  { id: 'fairbanks',    name: '費爾班克斯', nameEn: 'Fairbanks',    lat: 64.8378, lon: -147.7164,coreKm: 3.5,domeKm: 12, peakL: 4.5 },
-  { id: 'calgary',      name: '卡加利',     nameEn: 'Calgary',      lat: 51.0447, lon: -114.0719,coreKm: 13, domeKm: 38, peakL: 26 },
-  { id: 'edmonton',     name: '艾德蒙頓',   nameEn: 'Edmonton',     lat: 53.5461, lon: -113.4938,coreKm: 12, domeKm: 36, peakL: 24 },
-  { id: 'winnipeg',     name: '溫尼伯',     nameEn: 'Winnipeg',     lat: 49.8951, lon: -97.1384, coreKm: 11, domeKm: 34, peakL: 22 },
-  { id: 'saskatoon',    name: '薩斯卡通',   nameEn: 'Saskatoon',    lat: 52.1332, lon: -106.6700,coreKm: 7,  domeKm: 22, peakL: 14 },
-  { id: 'vancouver',    name: '溫哥華',     nameEn: 'Vancouver',    lat: 49.2827, lon: -123.1207,coreKm: 15, domeKm: 42, peakL: 28 },
-  { id: 'seattle',      name: '西雅圖',     nameEn: 'Seattle',      lat: 47.6062, lon: -122.3321,coreKm: 16, domeKm: 45, peakL: 30 },
-  { id: 'minneapolis',  name: '明尼阿波利斯', nameEn: 'Minneapolis',lat: 44.9778, lon: -93.2650, coreKm: 16, domeKm: 45, peakL: 28 },
-  { id: 'toronto',      name: '多倫多',     nameEn: 'Toronto',      lat: 43.6532, lon: -79.3832, coreKm: 20, domeKm: 55, peakL: 36 },
-  { id: 'ottawa',       name: '渥太華',     nameEn: 'Ottawa',       lat: 45.4215, lon: -75.6972, coreKm: 12, domeKm: 36, peakL: 24 },
-  { id: 'montreal',     name: '蒙特婁',     nameEn: 'Montreal',     lat: 45.5017, lon: -73.5673, coreKm: 16, domeKm: 45, peakL: 30 },
-  { id: 'quebec',       name: '魁北克市',   nameEn: 'Quebec City',  lat: 46.8139, lon: -71.2080, coreKm: 10, domeKm: 30, peakL: 20 },
-  // East Asia & Southern Hemisphere
-  { id: 'sapporo',      name: '札幌',       nameEn: 'Sapporo',      lat: 43.0618, lon: 141.3545, coreKm: 13, domeKm: 38, peakL: 28 },
-  { id: 'melbourne',    name: '墨爾本',     nameEn: 'Melbourne',    lat: -37.8136,lon: 144.9631, coreKm: 18, domeKm: 50, peakL: 32 },
-  { id: 'christchurch', name: '基督城',     nameEn: 'Christchurch', lat: -43.5321,lon: 172.6362, coreKm: 8,  domeKm: 24, peakL: 14 },
-  { id: 'hobart',       name: '荷巴特',     nameEn: 'Hobart',       lat: -42.8821,lon: 147.3272, coreKm: 6,  domeKm: 20, peakL: 12 },
-  { id: 'dunedin',      name: '但尼丁',     nameEn: 'Dunedin',      lat: -45.8788,lon: 170.5028, coreKm: 5,  domeKm: 16, peakL: 8  },
-  { id: 'capetown',     name: '開普敦',     nameEn: 'Cape Town',    lat: -33.9249,lon: 18.4241,  coreKm: 14, domeKm: 40, peakL: 26 }
-]);
+// URBAN_GLARE_CENTERS (64 global aurora-capable metros) imported & re-exported from ./geo-catalog.js
 
 function computeBearingDeg(lat1, lon1, lat2, lon2) {
   const toRad = Math.PI / 180;

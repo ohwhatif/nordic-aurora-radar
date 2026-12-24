@@ -347,7 +347,7 @@ for (const s of spotRecords) {
         url: canonical,
         inLanguage: ['en', 'zh-Hant'],
         dateModified: LASTMOD,
-        isPartOf: { '@type': 'WebApplication', name: 'Nordic Aurora Radar', url: `${BASE_URL}/` },
+        isPartOf: { '@type': 'WebApplication', name: 'Aurora Radar', alternateName: 'Nordic Aurora Radar', url: `${BASE_URL}/` },
         about: {
           '@type': 'Place',
           name: `${s.cityEn}, ${s.countryEn}`,
@@ -370,7 +370,7 @@ for (const s of spotRecords) {
             name: `How do I check live clouds and aurora in ${s.cityEn} tonight?`,
             acceptedAnswer: {
               '@type': 'Answer',
-              text: `Nordic Aurora Radar combines ${s.weatherModelEn}${s.metar ? ` and live ${s.metar.icao} weather station ceilometer readings` : ''} with 15 NOAA SWPC live solar wind feeds into a single 0–99 hourly viewing score and an ETA arrival-time 360° clear-sky driving radar.`
+              text: `Aurora Radar combines ${s.weatherModelEn}${s.metar ? ` and live ${s.metar.icao} weather station ceilometer readings` : ''} with 15 NOAA SWPC live solar wind feeds into a single 0–99 hourly viewing score and an ETA arrival-time 360° clear-sky driving radar.`
             }
           },
           {
@@ -391,7 +391,7 @@ for (const s of spotRecords) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>${esc(s.cityEn)} Aurora Forecast Tonight｜${esc(s.cityZh)}${auroraTypeZh}即時預報 · Nordic Aurora Radar</title>
+  <title>${esc(s.cityEn)} Aurora Forecast Tonight｜${esc(s.cityZh)}${auroraTypeZh}即時預報 · Aurora Radar</title>
   <meta name="description" content="Live ${esc(s.cityEn)}, ${esc(s.countryEn)} ${auroraTypeEn} forecast: 24-hour viewing score, layered cloud cover, 360° clear-sky driving radar &amp; 15 NOAA solar wind feeds. ${esc(s.cityZh)}${auroraTypeZh}即時晴空與太陽風預報。" />
   <meta name="keywords" content="${esc(s.keywords)}" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
@@ -453,7 +453,7 @@ for (const s of spotRecords) {
 <body>
   <div class="spot-wrap">
     <nav class="spot-nav" aria-label="Breadcrumb">
-      <a href="../../">← Nordic Aurora Radar｜極光即時雷達</a>
+      <a href="../../">← Aurora Radar｜極光即時雷達</a>
       <a href="${esc(s.roadUrl)}" target="_blank" rel="noopener noreferrer">${esc(s.roadNameEn)} ↗</a>
     </nav>
 
