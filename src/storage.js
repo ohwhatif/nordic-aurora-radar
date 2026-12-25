@@ -306,6 +306,10 @@ export function hydrateOfflineState(cached, pos, nowMs = Date.now()) {
   const selectedHourIdx = effectiveBest
     ? Math.max(0, cachedScored.hours.findIndex(h => (Number.isFinite(effectiveBest.dtMs) && Number.isFinite(h.dtMs)) ? h.dtMs === effectiveBest.dtMs : h.time === effectiveBest.time))
     : 0;
+  const rawBal = cached.bal || { etaMin: 45, energy120: [], arrivingIdx: -1 };
+  const hydratedBal = (minsAgo >= 45 || crossedIntoDaylight)
+    ? { ...rawBal, shockActive: false, shockJumpNpa: 0, nowShockJumpNpa: 0 }
+    : rawBal;
   return {
     scoredHours: cachedScored.hours,
     bestAurora: cachedScored.bestAurora,
@@ -314,7 +318,7 @@ export function hydrateOfflineState(cached, pos, nowMs = Date.now()) {
       pos: cachedPos, magSeries: [], chartSeries: [], speed: cached.speed ?? null, bz: cached.bz ?? null,
       kp: cached.kp ?? null, ovation: cached.ovation ?? null, hpiGw: cached.hpiGw ?? null,
       goesSub: null, noaaScales: null, noaaAlert: null, kyotoDst: cached.kyotoDst ?? null,
-      enlilForecast: null, predKp1h: cached.predKp1h ?? null, bal: cached.bal || { etaMin: 45, energy120: [], arrivingIdx: -1 },
+      enlilForecast: null, predKp1h: cached.predKp1h ?? null, bal: hydratedBal,
       noaaOk: false, noaaLagMin: minsAgo, offlineAgeMin: minsAgo, hereHrs: activeHereHrs, dirResults: cached.dirResults || [],
       weatherSourceLabel: cached.weatherSourceLabel || 'Cached', usedMet: Boolean(cached.usedMet),
       cloudConsensus: cached.cloudConsensus || null, sunAltNow: liveSunAlt, mltNow: liveMlt,

@@ -42,7 +42,7 @@ export function getLang() { return currentLang; }
 export function setLang(l) { currentLang = (l === 'en') ? 'en' : 'zh'; return currentLang; }
 export function isEn(lang) { return (lang || currentLang) === 'en'; }
 
-export const ENGINE_VERSION = 'v100';
+export const ENGINE_VERSION = 'v101';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -2213,9 +2213,39 @@ function parseSwpcValidToMs(msg) {
   return Date.UTC(parseInt(m[1], 10), mo, parseInt(m[3], 10), parseInt(m[4], 10), parseInt(m[5], 10));
 }
 
+/** Parse SWPC "Synoptic Period: 1800-2100" end timestamp anchored to Threshold Reached or issueTime (with UTC midnight wrap) */
+function parseSwpcSynopticEndMs(msg, issueTs) {
+  if (typeof msg !== 'string') return NaN;
+  const sm = msg.match(/Synoptic\s+Period\s*:\s*(\d{2})(\d{2})\s*[-–]\s*(\d{2})(\d{2})/i);
+  if (!sm) return NaN;
+  const startMin = parseInt(sm[1], 10) * 60 + parseInt(sm[2], 10);
+  const endMin = parseInt(sm[3], 10) * 60 + parseInt(sm[4], 10);
+  if (startMin > 1440 || endMin > 1440) return NaN;
+  const months = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  let anchorMs = issueTs;
+  const tm = msg.match(/Threshold\s+Reached\s*:\s*(\d{4})\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{2})(\d{2})\s*UTC/i);
+  if (tm) {
+    const mo = months[tm[2].toLowerCase()];
+    if (mo !== undefined) {
+      anchorMs = Date.UTC(parseInt(tm[1], 10), mo, parseInt(tm[3], 10), parseInt(tm[4], 10), parseInt(tm[5], 10));
+    }
+  }
+  if (!Number.isFinite(anchorMs)) return NaN;
+  const d = new Date(anchorMs);
+  const dayStartMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0);
+  let startMs = dayStartMs + startMin * 60000;
+  let endMs = dayStartMs + (endMin <= startMin ? endMin + 1440 : endMin) * 60000;
+  if (startMs > anchorMs + 2 * 3600000) {
+    startMs -= 86400000;
+    endMs -= 86400000;
+  }
+  return endMs;
+}
+
 /**
  * Parse official NOAA SWPC geomagnetic warnings/alerts (Sudden Impulse CME shocks & K4-K9 alerts).
- * Respects CANCEL WARNING/WATCH messages and Valid To expiration timestamps.
+ * Respects CANCEL WARNING/WATCH messages, Valid To expiration, and Synoptic Period end times.
+ * Strictly ignores non-geomagnetic SWPC products (e.g. EF3A 2 MeV radiation-belt electron flux, TIIA/TIVA radio bursts).
  */
 export function parseNoaaAlerts(rows, nowMs = Date.now(), maxAgeHours = 3) {
   const empty = { active: false, kind: null, kLevel: 0, gScale: 0, isWarning: false, code: null, issueTime: null };
@@ -2242,6 +2272,7 @@ export function parseNoaaAlerts(rows, nowMs = Date.now(), maxAgeHours = 3) {
 
   const cutoffMs = nowMs - maxAgeHours * 3600000;
   let best = { ...empty };
+  let bestTs = -Infinity;
   for (const { r, ts } of validRows) {
     const pid = String(r.product_id || '').toUpperCase();
     const msg = String(r.message || '');
@@ -2249,12 +2280,22 @@ export function parseNoaaAlerts(rows, nowMs = Date.now(), maxAgeHours = 3) {
     const cancelTs = cancelledPids.get(pid);
     if (cancelTs !== undefined && cancelTs >= ts) continue;
 
+    // Never misclassify radiation-belt electron flux (EF3A/ALTEF3), proton (PX*), X-ray (X*), or Type II/IV radio bursts as CME shocks
+    const isNonGeomagPid = /^(?:EF\d|PX\d|T[IV]+A|X\d|A20)/i.test(pid) || /\bELECTRON\s+2\s*MEV\b|\bTYPE\s+(?:II|IV)\s+RADIO\b|\bPROTON\s+\d+\s*MEV\b/i.test(msg);
+    const isSuddenImpulse = !isNonGeomagPid && (/\bSUDDEN\s+IMPULSE\b/i.test(msg) || /^(?:WAR|SUM)?SUD[WS]?$/i.test(pid));
+
     let kind = null, kLevel = 0, gScale = 0, isWarning = false;
-    if (/SUDDEN IMPULSE/i.test(msg) || pid === 'EF3A' || pid.includes('SUD')) {
+    if (isSuddenImpulse) {
       kind = 'cme-shock'; kLevel = 6; gScale = 2;
       isWarning = /\bWARNING\b/i.test(msg) || pid.startsWith('WAR') || pid.endsWith('W');
-      if (ts < nowMs - 90 * 60000) continue; // Cap CME impulse banner to 90 min
-    } else {
+      const validToMs = parseSwpcValidToMs(msg);
+      if (isWarning && Number.isFinite(validToMs)) {
+        if (nowMs > validToMs || ts < nowMs - 120 * 60000) continue;
+      } else {
+        const capMin = isWarning ? 90 : 60;
+        if (ts < nowMs - capMin * 60000) continue;
+      }
+    } else if (!isNonGeomagPid) {
       const m = pid.match(/^K0([4-9])([AW])$/);
       if (m) {
         kLevel = parseInt(m[1], 10);
@@ -2262,8 +2303,12 @@ export function parseNoaaAlerts(rows, nowMs = Date.now(), maxAgeHours = 3) {
         isWarning = m[2] === 'W';
         kind = kLevel >= 5 ? 'k-storm' : 'k4-active';
         const validToMs = parseSwpcValidToMs(msg);
+        const synopticEndMs = !isWarning ? parseSwpcSynopticEndMs(msg, ts) : NaN;
         if (Number.isFinite(validToMs)) {
           if (nowMs > validToMs) continue;
+        } else if (Number.isFinite(synopticEndMs)) {
+          // Allow 20m synoptic-reporting grace past period end, still bounded by maxAgeHours
+          if (nowMs > synopticEndMs + 20 * 60000 || ts < cutoffMs) continue;
         } else if (ts < cutoffMs) {
           continue;
         }
@@ -2272,8 +2317,9 @@ export function parseNoaaAlerts(rows, nowMs = Date.now(), maxAgeHours = 3) {
     if (!kind) continue;
     const rank = kLevel + (kind === 'cme-shock' ? 0.5 : (isWarning ? -0.1 : 0));
     const bestRank = best.kLevel + (best.kind === 'cme-shock' ? 0.5 : (best.isWarning ? -0.1 : 0));
-    if (rank > bestRank) {
+    if (rank > bestRank || (rank === bestRank && ts > bestTs)) {
       best = { active: kLevel >= 5 || kind === 'cme-shock', kind, kLevel, gScale, isWarning, code: pid, issueTime: String(r.issue_datetime) };
+      bestTs = ts;
     }
   }
   return best;
@@ -3972,11 +4018,11 @@ export function computeMultiModelBmaWeights(modelHours0, metarObs, distKm = 0, a
 export function computeSubstormPhase({ bal = null, goesSub = null, fmiMag = null, geoDst1h = null, kyotoDst = null } = {}) {
   const groundActive = Boolean(fmiMag?.active);
   const goesActive = Boolean(goesSub?.active);
-  const shockActive = Boolean(bal?.shockActive);
-  const nextEnergy = (bal && Array.isArray(bal.energy120) && bal.energy120.length)
-    ? bal.energy120[bal.energy120.length - 1]
-    : 0;
+  const hasEnergySeries = Boolean(bal && Array.isArray(bal.energy120) && bal.energy120.length > 0);
+  const nextEnergy = hasEnergySeries ? bal.energy120[bal.energy120.length - 1] : 0;
   const avgNewell60 = Number(bal?.avgNewell60) || 0;
+  const northwardShockOnly = Number.isFinite(bal?.nextBz) && bal.nextBz > 1.5 && nextEnergy < 20 && avgNewell60 < 3200;
+  const shockActive = Boolean(bal?.shockActive) && !northwardShockOnly;
   const effDst = Number.isFinite(geoDst1h?.nowDst) ? geoDst1h.nowDst : (Number.isFinite(kyotoDst?.dst) ? kyotoDst.dst : 0);
 
   if (groundActive) {
@@ -3985,7 +4031,12 @@ export function computeSubstormPhase({ bal = null, goesSub = null, fmiMag = null
   if (goesActive || shockActive) {
     return { phase: 'active', groundTriggered: false, labelZh: '可能爆發', labelEn: 'Burst active' };
   }
-  if (nextEnergy >= 25 || avgNewell60 >= 3200) {
+  const incomingShutoff = Number.isFinite(bal?.nextBz) && bal.nextBz >= 0 && (!hasEnergySeries || nextEnergy < 25);
+  const activeLoading = !incomingShutoff && (
+    nextEnergy >= 25 ||
+    (avgNewell60 >= 3200 && (!hasEnergySeries || nextEnergy >= 20))
+  );
+  if (activeLoading) {
     return { phase: 'loading', groundTriggered: false, labelZh: '能量累積', labelEn: 'Energy loading' };
   }
   if ((fmiMag && fmiMag.level !== 'quiet') || effDst <= -45) {
@@ -5180,11 +5231,15 @@ export function isCorridorHazard(d) {
 /** Single Source of Truth: is aurora currently active, imminent, or worth going out / chasing clear skies for? */
 export function isAuroraWorthViewing({ sc, scNext = null, bal = null, goesSub = null, fmiMag = null } = {}) {
   if (!sc || sc.isTooBright || sc.outOfZone) return false;
+  const coupledShock = Boolean(
+    bal?.shockActive &&
+    !(Number.isFinite(bal?.nextBz) && bal.nextBz > 1.5 && (scNext?.auroraScore ?? sc.auroraScore ?? 0) < 30)
+  );
   return Boolean(
     (sc.total ?? 0) >= 40 ||
     (sc.auroraScore ?? 0) >= 30 ||
     (scNext && !scNext.isTooBright && !scNext.outOfZone && (scNext.auroraScore ?? 0) >= 40) ||
-    bal?.shockActive || goesSub?.active || fmiMag?.active
+    coupledShock || goesSub?.active || fmiMag?.active
   );
 }
 
@@ -5407,8 +5462,12 @@ export function synthesizeTonightAction({
   }
 
   // 4. WAIT (incoming solar wind surge/shock OR twilight darkening OR clouds/activity improving later tonight)
+  const coupledShock = Boolean(
+    bal?.shockActive &&
+    !(Number.isFinite(bal?.nextBz) && bal.nextBz > 1.5 && (scNext?.auroraScore ?? 0) < 30)
+  );
   const risingEnough = Boolean(scNext && !scNext.outOfZone && !scNext.isTooBright && scNext.total >= Math.max(20, sc.total + 5));
-  const incomingStrong = Boolean(scNext && !scNext.outOfZone && !scNext.isTooBright && (scNext.total >= 35 || (bal?.shockActive && risingEnough)));
+  const incomingStrong = Boolean(scNext && !scNext.outOfZone && !scNext.isTooBright && (scNext.total >= 35 || (coupledShock && risingEnough)));
   if (incomingStrong && bal?.etaMin) {
     const arrHM = fmtClockOffset(bal.etaMin);
     const holdHM = fmtClockOffset(bal.etaMin + 20);
@@ -5420,11 +5479,18 @@ export function synthesizeTonightAction({
       : `太陽風正在增強（指數預估升到 ${scNext.total}/99），建議原地稍等並開啟「待機模式」。`;
     return { ...base, title, lead, preserveCue: true, actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: '' };
   }
-  if (bal?.shockActive && bal?.etaMin && scNext && !scNext.outOfZone && !scNext.isTooBright && sc.skyScore < 45) {
+  if (coupledShock && bal?.etaMin && scNext && !scNext.outOfZone && !scNext.isTooBright && sc.skyScore < 45) {
     const arrHM = fmtClockOffset(bal.etaMin);
     const title = arrHM
       ? (en ? `Solar storm arrives around ${arrHM}` : `太陽風暴預計約 ${arrHM} 抵達`)
       : (en ? `Solar storm arrives in about ${bal.etaMin} min` : `太陽風暴約 ${bal.etaMin} 分鐘後抵達`);
+    const noDrive = isFootMode || Boolean(getRoadlessRegion(lat, lon));
+    if (noDrive) {
+      const lead = en
+        ? `Heavy clouds here (score may reach only ${scNext.total}/99). Stay local for cloud gaps or check guided tours.`
+        : `但原地雲層偏厚（指數預估僅 ${scNext.total}/99），建議就近留意雲縫或洽當地追光團。`;
+      return { ...base, title, lead, preserveCue: true, actionType: 'wait', auroraWorthDriving: true, ctaView: null, ctaLabel: '' };
+    }
     const lead = en
       ? `Heavy clouds here (score may reach only ${scNext.total}/99); try Find clear skies for nearby gaps.`
       : `但原地雲層偏厚（指數預估僅 ${scNext.total}/99），建議先用「找晴空」看看周邊雲縫。`;

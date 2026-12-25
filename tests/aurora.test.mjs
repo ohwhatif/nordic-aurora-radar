@@ -679,7 +679,7 @@ test('27. Geospace 1h MHD Kp, NOAA SWPC Alerts, dual GOES merger, +1h L1 sync & 
 
   // 2. NOAA SWPC official alerts (Sudden Impulse CME shock, K5 storm, and stale expiry)
   const alertShock = api.parseNoaaAlerts([
-    { product_id: 'EF3A', issue_datetime: '2026-11-24 21:30:00.000', message: 'SUMMARY: Geomagnetic Sudden Impulse' },
+    { product_id: 'SUMSUD', issue_datetime: '2026-11-24 21:30:00.000', message: 'SUMMARY: Geomagnetic Sudden Impulse' },
     { product_id: 'K05A', issue_datetime: '2026-11-24 21:45:00.000', message: 'ALERT: Geomagnetic K-index of 5' }
   ], nowMs);
   assert.equal(alertShock.active, true);
@@ -1806,10 +1806,10 @@ test('45. Gate 0B parity & edge-case regressions (hour[0] Hero match, BR mist, C
   assert.equal(cmeWarn.kind, 'cme-shock');
   assert.equal(cmeWarn.isWarning, true, 'WARSUD warning must set isWarning=true');
   const cmeArr = api.parseNoaaAlerts([
-    { product_id: 'EF3A', issue_datetime: '2026-03-20 17:40:00.000', message: 'SUMMARY: Geomagnetic Sudden Impulse 24 nT' }
+    { product_id: 'SUMSUD', issue_datetime: '2026-03-20 17:40:00.000', message: 'SUMMARY: Geomagnetic Sudden Impulse 24 nT' }
   ], tNow);
   assert.equal(cmeArr.kind, 'cme-shock');
-  assert.equal(cmeArr.isWarning, false, 'EF3A arrival summary must set isWarning=false');
+  assert.equal(cmeArr.isWarning, false, 'SUMSUD arrival summary must set isWarning=false');
 
   // 4. parseMetNorwayMultiDay preserves 6h step duration & next_6_hours precipitation; 3-Night sums real hours & avoids false mid-lat Kp gate when Kp missing
   const met6h = {
@@ -5461,7 +5461,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v100');
+  assert.equal(api.ENGINE_VERSION, 'v101');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5868,7 +5868,7 @@ test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Gl
     'Standby HUD header must wrap cleanly under a11y-large so city name never truncates to ellipsis');
   assert.ok(cssSrc.includes('body.a11y-large .fc-conf-btn { white-space: normal;'),
     '#fcConfBtn must allow clean wrapping under a11y-large/xlarge to prevent 24px XXL horizontal overflow');
-  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v100'"), 'sw.js CACHE_NAME must match v100');
+  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v101'"), 'sw.js CACHE_NAME must match v101');
 
   // (b) Zero NWP/ENS/MHD/Hp30/AUC jargon in traveler-facing Trust Sheet stat grid, verification card & confidence copy
   const { renderTrustStatGrid } = await import('../src/i18n.js');
@@ -6133,6 +6133,207 @@ test('103. v100 Global Accuracy Upgrade & Physics-First Carpet-Sweep Refactor: J
   assert.equal(audit.trueDead.length, 0, `TRUE_DEAD_CODE must be 0, got ${JSON.stringify(audit.trueDead)}`);
   assert.equal(audit.unnecessaryExport.length, 0, `UNNECESSARY_EXPORT must be 0 after v100 carpet-sweep, got ${JSON.stringify(audit.unnecessaryExport)}`);
 });
+
+test('104. v101 Exhaustive State-Machine & Cross-Panel Coherence Audit: EF3A Rejection, Synoptic Expiry, Storm-vs-Kp Reconciliation, Substorm FSM & Shock/Mobility Guards', async () => {
+  const { resolveStormEvent, formatStormAlertDetail } = await import('../src/copy-formatters.js');
+  const { hydrateOfflineState } = await import('../src/storage.js');
+
+  // (a) Real NOAA SWPC product_id audit: EF3A radiation-belt electrons, TIIA/TIVA radio bursts, A20F, PX2A MUST NEVER trigger cme-shock!
+  const tLive = Date.parse('2026-12-25T10:26:00Z');
+  const nonGeomagRows = [
+    {
+      product_id: 'EF3A', issue_datetime: '2026-12-25 09:27:22.663',
+      message: 'Space Weather Message Code: ALTEF3\nCONTINUED ALERT: Electron 2MeV Integral Flux exceeded 1,000pfu'
+    },
+    {
+      product_id: 'TIIA', issue_datetime: '2026-12-25 10:10:00.000',
+      message: 'Space Weather Message Code: ALTTP2\nALERT: Type II Radio Emission\nEstimate Velocity: 1377 km/s'
+    },
+    {
+      product_id: 'TIVA', issue_datetime: '2026-12-25 10:15:00.000',
+      message: 'Space Weather Message Code: ALTTP4\nALERT: Type IV Radio Emission'
+    },
+    {
+      product_id: 'A20F', issue_datetime: '2026-12-25 10:00:00.000',
+      message: 'Space Weather Message Code: WATA20\nWATCH: Geomagnetic Storm Category G1 Predicted'
+    },
+    {
+      product_id: 'PX2A', issue_datetime: '2026-12-25 10:20:00.000',
+      message: 'ALERT: Proton 10MeV Integral Flux exceeded 10pfu'
+    }
+  ];
+  const parsedNonGeomag = api.parseNoaaAlerts(nonGeomagRows, tLive);
+  assert.equal(parsedNonGeomag.active, false, `Non-geomagnetic NOAA products (EF3A/TIIA/TIVA/A20F/PX2A) must never fire active storm banner, got ${JSON.stringify(parsedNonGeomag)}`);
+
+  // (b) Synoptic Period expiry on K05A-K09A (including UTC midnight rollover) & WARSUD Valid To / SUMSUD 60m cap
+  const k06Synoptic = [{
+    product_id: 'K06A',
+    issue_datetime: '2026-12-24 20:46:40.557',
+    message: 'Space Weather Message Code: ALTK06\nALERT: Geomagnetic K-index of 6\nThreshold Reached: 2026 Dec 24 2040 UTC\nSynoptic Period: 1800-2100\nNOAA Scale: G2 - Moderate'
+  }];
+  assert.equal(api.parseNoaaAlerts(k06Synoptic, Date.parse('2026-12-24T20:55:00Z')).active, true, 'K06A must be active during its 1800-2100 synoptic period');
+  assert.equal(api.parseNoaaAlerts(k06Synoptic, Date.parse('2026-12-24T21:15:00Z')).active, true, 'K06A stays active within 20m synoptic reporting grace');
+  assert.equal(api.parseNoaaAlerts(k06Synoptic, Date.parse('2026-12-24T21:25:00Z')).active, false, 'K06A must expire cleanly once 1800-2100 synoptic period + 20m grace has passed');
+
+  const k06MidnightLate = [{
+    product_id: 'K06A',
+    issue_datetime: '2026-12-25 00:06:00.000',
+    message: 'ALERT: Geomagnetic K-index of 6\nSynoptic Period: 2100-2400'
+  }];
+  assert.equal(api.parseNoaaAlerts(k06MidnightLate, Date.parse('2026-12-25T00:15:00Z')).active, true, 'Late-posted 2100-2400 alert valid within 20m past midnight');
+  assert.equal(api.parseNoaaAlerts(k06MidnightLate, Date.parse('2026-12-25T00:25:00Z')).active, false, 'Late-posted 2100-2400 alert must expire by 00:25 UTC (midnight wrap)');
+
+  const warSudExpired = [{
+    product_id: 'WARSUD',
+    issue_datetime: '2026-12-25 09:30:00.000',
+    message: 'WARNING: Geomagnetic Sudden Impulse expected\nValid From: 2026 Dec 25 0930 UTC\nValid To: 2026 Dec 25 1000 UTC'
+  }];
+  assert.equal(api.parseNoaaAlerts(warSudExpired, Date.parse('2026-12-25T09:50:00Z')).active, true, 'WARSUD active before Valid To');
+  assert.equal(api.parseNoaaAlerts(warSudExpired, Date.parse('2026-12-25T10:05:00Z')).active, false, 'WARSUD must expire after Valid To');
+
+  const sumSudRows = [{
+    product_id: 'SUMSUD',
+    issue_datetime: '2026-12-25 09:20:00.000',
+    message: 'SUMMARY: Geomagnetic Sudden Impulse\nDeviation: 28 nT'
+  }];
+  assert.equal(api.parseNoaaAlerts(sumSudRows, Date.parse('2026-12-25T10:00:00Z')).active, true, 'SUMSUD active at 40 min');
+  assert.equal(api.parseNoaaAlerts(sumSudRows, Date.parse('2026-12-25T10:25:00Z')).active, false, 'SUMSUD must expire after 60 min');
+
+  const extWarn = api.parseNoaaAlerts([
+    { product_id: 'K05W', issue_datetime: '2026-12-25 08:00:00.000', message: 'WARNING: Geomagnetic K-index of 5 expected\nValid To: 2026 Dec 25 1500 UTC' },
+    { product_id: 'K05W', issue_datetime: '2026-12-25 10:00:00.000', message: 'EXTENDED WARNING: Geomagnetic K-index of 5 expected\nNow Valid Until: 2026 Dec 25 1800 UTC' }
+  ], Date.parse('2026-12-25T10:15:00Z'));
+  assert.equal(extWarn.issueTime, '2026-12-25 10:00:00.000', 'Same-rank EXTENDED WARNING must update issueTime to latest issuance');
+
+  // (c) Cartesian Cross-Panel Storm Reconciliation Matrix (Banner vs Hero Kp vs Trust Sheet #tsStormNote)
+  const alertVariants = [
+    null,
+    { active: true, kind: 'k-storm', gScale: 1, isWarning: false },
+    { active: true, kind: 'k-storm', gScale: 2, isWarning: false },
+    { active: true, kind: 'k-storm', gScale: 3, isWarning: false },
+    { active: true, kind: 'k-storm', gScale: 3, isWarning: true },
+    { active: true, kind: 'cme-shock', gScale: 2, isWarning: true },
+    { active: true, kind: 'cme-shock', gScale: 2, isWarning: false }
+  ];
+  const scaleVariants = [
+    null,
+    { active: true, currentScale: 0, maxForecastScale: 2, peakDate: '2026-12-26' },
+    { active: true, currentScale: 1, maxForecastScale: 0, peakDate: null },
+    { active: true, currentScale: 2, maxForecastScale: 2, peakDate: '2026-12-26' },
+    { active: true, currentScale: 3, maxForecastScale: 0, peakDate: null }
+  ];
+  const liveStates = [
+    { name: 'quiet-north', liveKp: 1.3, effKp: 1.5, bal: { nowBz: 0.4, nextBz: 0.5, shockActive: false, avgNewell60: 1500 }, fmiMag: null, goesSub: null, quiet: true },
+    { name: 'north-shock-only', liveKp: 1.4, effKp: 1.6, bal: { nowBz: 4.0, nextBz: 6.0, shockActive: true, avgNewell60: 800 }, fmiMag: null, goesSub: null, quiet: true },
+    { name: 'dst-dip-active', liveKp: 2.5, effKp: 5.2, bal: { nowBz: -2.0, nextBz: -3.0, shockActive: false, avgNewell60: 4500 }, fmiMag: null, goesSub: null, quiet: false },
+    { name: 'real-g3-storm', liveKp: 6.7, effKp: 7.0, bal: { nowBz: -12.0, nextBz: -14.0, shockActive: true, avgNewell60: 18000 }, fmiMag: { active: true }, goesSub: null, quiet: false }
+  ];
+  const scTromso = api.computeAuroraScore({ lat: 69.65, lon: 18.96, cloudNow: 10, sunAlt: -20, kp: 1.3, ovation: 10, hpiGw: 15 });
+  let matrixChecks = 0;
+  for (const al of alertVariants) {
+    for (const scObj of scaleVariants) {
+      for (const ls of liveStates) {
+        const ev = resolveStormEvent({ scales: scObj, noaaAlert: al, liveKp: ls.liveKp, effKp: ls.effKp, bal: ls.bal, fmiMag: ls.fmiMag, goesSub: ls.goesSub });
+        matrixChecks++;
+        if (ls.quiet && ev) {
+          // SM-1: Quiet live Kp MUST NEVER claim a non-shock geomagnetic storm is active right now!
+          if (!ev.isShock) {
+            assert.equal(ev.isActiveNow, false, `Contradiction (${ls.name}): quiet Kp ${ls.liveKp} cannot show active non-shock storm ${JSON.stringify(ev)}`);
+          } else if (!ev.isWarn) {
+            // SM-2: Arrived genuine SUMSUD with weak Kp MUST flag shockPendingKp=true!
+            assert.equal(ev.shockPendingKp, true, `Arrived SUMSUD with quiet Kp ${ls.liveKp} must set shockPendingKp=true`);
+            for (const en of [false, true]) {
+              const note = formatStormAlertDetail({
+                scales: scObj, noaaAlert: al, sc: scTromso, lat: 69.65, lon: 18.96, en,
+                liveKp: ls.liveKp, effKp: ls.effKp, bal: ls.bal, fmiMag: ls.fmiMag, goesSub: ls.goesSub
+              });
+              assert.equal(note?.shockPendingKp, true, 'Trust Sheet storm note must match shockPendingKp=true');
+              if (en) assert.ok(!note.title.includes('—') && !note.body.includes('—'), `EN storm note leaked em-dash: ${note.body}`);
+            }
+          }
+        }
+        // SM-3: Real active storm dip (effKp=5.2 via Dst*) or full G3 storm MUST preserve active status
+        if (!ls.quiet && al?.active && !al.isWarning && al.kind === 'k-storm') {
+          assert.equal(ev?.isActiveNow, true, `Active storm ${ls.name} must not be falsely suppressed`);
+        }
+      }
+    }
+  }
+  assert.ok(matrixChecks >= 140, `Expected full Cartesian matrix >=140 cases, checked ${matrixChecks}`);
+
+  // (d) Substorm Phase FSM: dying northward-Bz HSS tail & uncoupled northward pressure bump MUST stay quiet (or recovery if Dst<=-45)
+  const quietMag = { active: false, level: 'quiet' };
+  const hssTailLive = api.computeSubstormPhase({
+    bal: { energy120: [30, 22, 17], nextBz: 0.47, avgNewell60: 6381, shockActive: false },
+    fmiMag: quietMag
+  });
+  assert.equal(hssTailLive.phase, 'quiet', `Northward-Bz decaying HSS tail (nextBz=+0.47, energy=17) must not claim loading, got ${hssTailLive.phase}`);
+
+  const northShockPhase = api.computeSubstormPhase({
+    bal: { energy120: [4, 4, 4], nextBz: 8.0, avgNewell60: 500, shockActive: true },
+    fmiMag: quietMag
+  });
+  assert.equal(northShockPhase.phase, 'quiet', `Uncoupled northward-Bz pressure bump must not claim active substorm, got ${northShockPhase.phase}`);
+
+  const hssTailRecovery = api.computeSubstormPhase({
+    bal: { energy120: [12], nextBz: 1.0, avgNewell60: 5000, shockActive: false },
+    fmiMag: quietMag, kyotoDst: { dst: -60 }
+  });
+  assert.equal(hssTailRecovery.phase, 'recovery', 'Northward shutoff with Dst=-60 must transition to recovery, not loading');
+
+  const trueLoading = api.computeSubstormPhase({
+    bal: { energy120: [38], nextBz: -4.5, avgNewell60: 5200, shockActive: false },
+    fmiMag: quietMag
+  });
+  assert.equal(trueLoading.phase, 'loading', 'Sustained southward growth phase must report loading');
+
+  const trueShock = api.computeSubstormPhase({
+    bal: { energy120: [55], nextBz: -6.0, avgNewell60: 7000, shockActive: true },
+    fmiMag: quietMag
+  });
+  assert.equal(trueShock.phase, 'active', 'Coupled southward shock must report active');
+
+  // (e) Mobility Safety & Uncoupled Shock Audit in isAuroraWorthViewing & synthesizeTonightAction
+  const scCloudyQuiet = { total: 4, skyScore: 10, auroraScore: 8, darkScore: 100, isTooBright: false, outOfZone: null };
+  const scNextQuiet = { total: 5, skyScore: 15, auroraScore: 9, darkScore: 100, isTooBright: false, outOfZone: null };
+  assert.equal(
+    api.isAuroraWorthViewing({ sc: scCloudyQuiet, scNext: scNextQuiet, bal: { shockActive: true, nextBz: 8.0 } }),
+    false,
+    'Northward-Bz pressure bump with auroraScore 8-9 must not tell travelers to chase clear skies'
+  );
+  const scNextShock = { total: 22, skyScore: 25, auroraScore: 75, darkScore: 100, isTooBright: false, outOfZone: null };
+  const footShockAct = api.synthesizeTonightAction({
+    lat: 69.65, lon: 18.96, sc: scCloudyQuiet, scNext: scNextShock,
+    bal: { shockActive: true, nextBz: -9.0, etaMin: 35 }, travelMode: 'foot', lang: 'en'
+  });
+  assert.notEqual(footShockAct.actionType, 'drive', `On-foot traveler must never receive actionType='drive' on cloudy shock: ${JSON.stringify(footShockAct)}`);
+  const svalShockAct = api.synthesizeTonightAction({
+    lat: 78.22, lon: 15.63, sc: scCloudyQuiet, scNext: scNextShock,
+    bal: { shockActive: true, nextBz: -9.0, etaMin: 35 }, travelMode: 'car', lang: 'zh'
+  });
+  assert.notEqual(svalShockAct.actionType, 'drive', `Roadless Svalbard traveler must never receive actionType='drive' on cloudy shock: ${JSON.stringify(svalShockAct)}`);
+
+  // (f) Offline SWR hydration clears expired bal.shockActive after >=45 min
+  const tSaved = Date.parse('2026-12-25T20:00:00Z');
+  const hydrated = hydrateOfflineState({
+    ts: tSaved, lat: 69.65, lon: 18.96, tz: 'Europe/Oslo', kp: 2.0,
+    score: scTromso, scNext: scTromso,
+    bal: { etaMin: 35, shockActive: true, shockJumpNpa: 4.5, nowShockJumpNpa: 3.2, energy120: [], arrivingIdx: -1 },
+    hereHrs: [
+      { dtMs: tSaved + 1800000, time: '21:00', block: 20, clear: 80, temp: -4, windMs: 2, precip: 0, isDay: false, sunAlt: -20 },
+      { dtMs: tSaved + 5400000, time: '22:00', block: 20, clear: 80, temp: -4, windMs: 2, precip: 0, isDay: false, sunAlt: -22 }
+    ]
+  }, { lat: 69.65, lon: 18.96, tz: 'Europe/Oslo' }, tSaved + 55 * 60000);
+  assert.equal(hydrated.renderState.bal.shockActive, false, 'Offline cache >=45m old must expire transient bal.shockActive');
+  assert.equal(hydrated.renderState.bal.shockJumpNpa, 0, 'Offline cache >=45m old must reset shockJumpNpa to 0');
+
+  // (g) Zero dead code & zero unnecessary exports maintained after v101
+  const { scanExportsAndComplexity } = await import('./governance-guard.mjs');
+  const audit101 = scanExportsAndComplexity();
+  assert.equal(audit101.trueDead.length, 0, `TRUE_DEAD_CODE must remain 0, got ${JSON.stringify(audit101.trueDead)}`);
+  assert.equal(audit101.unnecessaryExport.length, 0, `UNNECESSARY_EXPORT must remain 0, got ${JSON.stringify(audit101.unnecessaryExport)}`);
+});
+
 
 
 

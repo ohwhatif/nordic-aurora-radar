@@ -616,6 +616,21 @@ function setAlertSensitivity(level) {
   const clean = (level === 'sensitive' || level === 'strong') ? level : 'standard';
   state.alertPrefs = { ...state.alertPrefs, sensitivity: clean };
   saveAlertPrefs(state.alertPrefs);
+  if (state.activeAlert && state.renderState) {
+    const st = state.renderState;
+    const sc = st.effSc || state.lastScore || st.sc;
+    const check = shouldTriggerAuroraAlert({ sc, goesSub: st.goesSub, fmiMag: st.fmiMag, scNext: st.scNext, bal: st.bal, sensitivity: clean });
+    if (!check.fire) {
+      state.activeAlert = null;
+      state.alertTransition = {
+        armed: true,
+        lastAlertMs: state.alertTransition?.lastAlertMs || 0,
+        lastSeverity: 0,
+        lastScore: 0,
+        active: false
+      };
+    }
+  }
   renderMonitorBar();
   renderStandbyHud(false);
   haptic(6);
@@ -687,6 +702,13 @@ async function toggleAlertMode(triggerEl) {
 
 function maybeTriggerAlert(sc, goesSub, scNext, bal, pos = state.pos, fmiMag = null) {
   if (!state.alertEnabled) return;
+  if (state.renderState?.noaaBlind && !fmiMag?.active && state.activeAlert && (!sc || sc.isTooBright || sc.outOfZone)) {
+    state.activeAlert = null;
+    state.alertTransition = { ...(state.alertTransition || {}), armed: true, active: false };
+    renderMonitorBar();
+    renderStandbyHud(false);
+    syncBannerBudget();
+  }
   if (state.renderState?.noaaBlind && !fmiMag?.active) return;
   const sensitivity = state.alertPrefs?.sensitivity || 'standard';
   const check = shouldTriggerAuroraAlert({ sc, goesSub, fmiMag, scNext, bal, sensitivity });
@@ -1753,25 +1775,33 @@ function fmtMonthDay(iso, en) {
   } catch { return `${d} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][mo - 1]}`; }
 }
 
-function renderStormBanner(scales, noaaAlert, outOfZone = null) {
+function renderStormBanner(scales, noaaAlert, outOfZone = null, liveCtx = null) {
   const el = $('stormBanner');
   state.bannerState.stormSevere = false;
   state.bannerState.stormMinorTag = '';
-  if (!el) return;
+  if (!el) return null;
   if (outOfZone === 'low-lat') {
     syncBannerBudget();
-    return;
+    return null;
   }
   const en = isEn();
-  const ev = resolveStormEvent({ scales, noaaAlert });
+  const ev = resolveStormEvent({
+    scales,
+    noaaAlert,
+    liveKp: liveCtx?.liveKp ?? null,
+    effKp: liveCtx?.effKp ?? null,
+    bal: liveCtx?.bal ?? null,
+    fmiMag: liveCtx?.fmiMag ?? null,
+    goesSub: liveCtx?.goesSub ?? null
+  });
   if (!ev) {
     syncBannerBudget();
-    return;
+    return null;
   }
 
   const gNamesZh = { 1: '輕度', 2: '中度', 3: '強烈', 4: '嚴重', 5: '極端' };
   const gNamesEn = { 1: 'Minor', 2: 'Moderate', 3: 'Strong', 4: 'Severe', 5: 'Extreme' };
-  const { useAlert, isShock, level: lvl, isWarn, isActiveNow: isNow, isSevere, peakDate } = ev;
+  const { useAlert, isShock, level: lvl, isWarn, isActiveNow: isNow, isSevere, peakDate, shockPendingKp } = ev;
   const dStr = fmtMonthDay(peakDate, en);
 
   if (!isSevere) {
@@ -1785,19 +1815,23 @@ function renderStormBanner(scales, noaaAlert, outOfZone = null) {
         : (en ? `G${lvl} watch${dStr ? ` · ${dStr}` : ' (upcoming)'}` : `${dStr ? `${dStr} G${lvl} 預警` : `G${lvl} 預警（尚未抵達）`}`);
     }
     syncBannerBudget();
-    return;
+    return ev;
   }
 
   el.className = 'storm-banner severe';
   const desc = en ? (gNamesEn[lvl] || 'Geomagnetic') : (gNamesZh[lvl] || '');
   const pill = isShock
-    ? (isWarn ? (en ? 'Solar storm' : '太陽風暴') : (en ? 'Shock arrived' : '衝擊抵達'))
-    : (useAlert && isWarn ? (en ? `G${lvl} likely` : `預計 G${lvl}`) : `NOAA G${lvl}`);
+    ? (isWarn
+        ? (en ? 'Solar storm' : '太陽風暴')
+        : (shockPendingKp ? (en ? 'Shock hit' : '衝擊初抵') : (en ? 'Shock arrived' : '衝擊抵達')))
+    : (isWarn ? (en ? `G${lvl} watch` : `預計 G${lvl}`) : `NOAA G${lvl}`);
   let txt;
   if (isShock) {
     txt = isWarn
       ? (en ? 'Solar storm on the way; aurora may brighten suddenly' : '太陽風暴即將抵達，極光可能突然增強')
-      : (en ? 'Solar storm arrived; aurora may brighten suddenly' : '太陽風暴剛抵達地球，極光可能突然增強');
+      : (shockPendingKp
+          ? (en ? 'Solar wind impact just hit; Kp still low, watch for a sudden jump' : '太陽風衝擊剛到，目前 Kp 仍低 · 留意後續是否轉強')
+          : (en ? 'Solar storm arrived; aurora may brighten suddenly' : '太陽風暴剛抵達地球，極光可能突然增強'));
   } else if (useAlert) {
     txt = isWarn
       ? (en ? `${desc} geomagnetic storm (G${lvl}) likely` : `可能發生${desc}地磁暴（G${lvl}）`)
@@ -1810,6 +1844,7 @@ function renderStormBanner(scales, noaaAlert, outOfZone = null) {
   el.innerHTML = `<span class="storm-pill">${escapeHtml(pill)}</span><span class="storm-txt">${escapeHtml(txt)}</span><span class="storm-arr">↗</span>`;
   state.bannerState.stormSevere = true;
   syncBannerBudget();
+  return ev;
 }
 
 function fmtNightDate(n, en) {
@@ -1929,10 +1964,15 @@ function selectBzPoint(idx) {
   if (nextBtn) nextBtn.disabled = clampedIdx >= series.length - 1;
 }
 
-function renderNoaaSection({ magSeries, chartSeries, speed, goesSub, fmiMag, substormPhase, noaaScales, noaaAlert, bal, noaaOk, noaaLagMin, pos, outOfZone = null }) {
+function renderNoaaSection({ magSeries, chartSeries, speed, kp = null, effKp = null, goesSub, fmiMag, substormPhase, noaaScales, noaaAlert, bal, noaaOk, noaaLagMin, pos, outOfZone = null }) {
   const en = isEn();
   const tz = pos?.tz || state.pos.tz;
-  renderStormBanner(noaaScales, noaaAlert, outOfZone);
+  const effOutOfZone = outOfZone || (
+    Number.isFinite(pos?.lat) && Number.isFinite(pos?.lon) && Math.abs(Engine.computeGeomagneticLat(pos.lat, pos.lon)) < 32
+      ? 'low-lat'
+      : null
+  );
+  renderStormBanner(noaaScales, noaaAlert, effOutOfZone, { liveKp: kp, effKp, bal, fmiMag, goesSub });
 
   const enSum = summarizeEnergyTrend(chartSeries, speed, bal);
   const liveBz = Number.isFinite(bal?.cleanLatestBz)
@@ -1948,7 +1988,8 @@ function renderNoaaSection({ magSeries, chartSeries, speed, goesSub, fmiMag, sub
 
   const groundBurst = Boolean(fmiMag?.active);
   const groundRecovery = Boolean(!groundBurst && substormPhase?.phase === 'recovery' && substormPhase?.groundTriggered);
-  const isBurst = Boolean(groundBurst || goesSub?.active || bal?.shockActive);
+  const coupledShock = Boolean(bal?.shockActive && !(liveBz !== null && liveBz > 1.5 && (latestEnergy ?? 0) < 20));
+  const isBurst = Boolean(groundBurst || goesSub?.active || coupledShock);
   const isBrighten = Boolean(enSum.good || (latestEnergy !== null && latestEnergy >= 62));
   const isBuilding = Boolean(!isBrighten && latestEnergy !== null && latestEnergy >= 25);
 
@@ -1993,7 +2034,7 @@ function renderNoaaSection({ magSeries, chartSeries, speed, goesSub, fmiMag, sub
       eb.textContent = en
         ? 'Sudden magnetic energy release detected; aurora may brighten quickly.'
         : '衛星偵測到磁尾能量釋放，極光可能短時間內突然變亮。';
-    } else if (bal?.shockActive) {
+    } else if (coupledShock) {
       eb.textContent = en
         ? `Strong solar wind shock arriving; aurora may burst in ~${etaMin} min.`
         : `偵測到強太陽風波動，約 ${etaMin} 分鐘後極光可能明顯增強。`;
@@ -2289,7 +2330,8 @@ function renderFromState(st) {
   const safeBal = bal || { etaMin: 45, nowBz: bz, nextBz: bz, cleanLatestBz: bz, nowPdyn: null, nowShockJumpNpa: 0, pdyn: null, shockActive: false, energy120: [], arrivingIdx: -1 };
 
   const etaClock = renderNoaaSection({
-    magSeries: magSeries || [], chartSeries: chartSeries || [], speed, goesSub, fmiMag, substormPhase,
+    magSeries: magSeries || [], chartSeries: chartSeries || [], speed, kp, effKp: sc?.effKp ?? null,
+    goesSub, fmiMag, substormPhase,
     noaaScales, noaaAlert, bal: safeBal, noaaOk, noaaLagMin, pos, outOfZone: sc?.outOfZone || null
   });
   if (!hereHrs || !hereHrs.length) return;
@@ -2340,8 +2382,15 @@ function renderFromState(st) {
   st.effSc = effSc;
   st.effDirResults = effDirResults;
 
-  // Dynamic ambient sky mood (subtle 1P atmosphere)
-  const severeStorm = Boolean((noaaAlert?.active && (noaaAlert.kind === 'cme-shock' || (noaaAlert.gScale || 0) >= 3)) || (noaaScales?.currentScale || 0) >= 3);
+  // Dynamic ambient sky mood (Single Source of Truth reconciled with live geomagnetic state; never storm-glow in daylight or Taipei)
+  const stormEv = resolveStormEvent({
+    scales: noaaScales, noaaAlert, liveKp: kp, effKp: effSc?.effKp ?? null,
+    bal: safeBal, fmiMag, goesSub
+  });
+  const severeStorm = Boolean(
+    stormEv && stormEv.isSevere && stormEv.isActiveNow && !stormEv.shockPendingKp &&
+    effSc.outOfZone !== 'low-lat' && !effSc.isTooBright
+  );
   document.body.dataset.mood = severeStorm ? 'storm' : (noaaBlind ? 'quiet' : (effSc.total >= 65 ? 'prime' : (effSc.total >= 35 ? 'active' : 'quiet')));
 
   const expNow = explainAuroraScore({
@@ -2358,7 +2407,8 @@ function renderFromState(st) {
     estDstStar: safeBal.nowDstStarL1 ?? null,
     mlt: mltNow, effMoonPct: moon.effMoonPct,
     moonPct: moon.pct, moonAltDeg: moon.altDeg,
-    scNext, noaaOk, noaaLagMin, usedMet, cloudConsensus, hereHrs, noaaAlert, predKp1h, metarCalibrated
+    scNext, noaaOk, noaaLagMin, usedMet, cloudConsensus, hereHrs,
+    noaaAlert: stormEv?.useAlert ? noaaAlert : null, predKp1h, metarCalibrated
   });
 
   const confBtn = $('fcConfBtn');
@@ -3016,16 +3066,22 @@ function renderGpsSuggestBanner() {
   setText('gpsSuggestBtn', en ? 'Switch here' : '切換到此處');
 }
 
+function resetCityAlertState() {
+  state.activeAlert = null;
+  state.alertTransition = null;
+  state.lastAlertMs = 0;
+  state.bannerState.stormSevere = false;
+  state.bannerState.stormMinorTag = '';
+  renderMonitorBar();
+  syncBannerBudget();
+}
+
 function applyGpsPosition(lat, lon, accuracy, { closeSheet = true, autoFollow = false } = {}) {
   const myLocSeq = ++state.locationSeq;
   state.camUserPicked = false;
   state.urlHasExplicitPos = false;
   clearLocalCloudyOverride();
-  if (!autoFollow) {
-    state.activeAlert = null;
-    state.alertTransition = null;
-    state.lastAlertMs = 0;
-  }
+  if (!autoFollow) resetCityAlertState();
   clearGpsSuggestion();
   document.querySelectorAll('#presetChips .chip').forEach(c => c.classList.remove('on'));
   const matched = matchKnownCity(lat, lon);
@@ -3137,9 +3193,7 @@ function pickPreset(nameZh, nameEn, lat, lon, btn) {
   state.camUserPicked = false;
   state.urlHasExplicitPos = false;
   clearLocalCloudyOverride();
-  state.activeAlert = null;
-  state.alertTransition = null;
-  state.lastAlertMs = 0;
+  resetCityAlertState();
   clearGpsSuggestion();
   document.querySelectorAll('#presetChips .chip').forEach(c => c.classList.remove('on'));
   btn?.classList.add('on');
@@ -3195,9 +3249,7 @@ function applyPickedCity(found) {
   state.camUserPicked = false;
   state.urlHasExplicitPos = false;
   clearLocalCloudyOverride();
-  state.activeAlert = null;
-  state.alertTransition = null;
-  state.lastAlertMs = 0;
+  resetCityAlertState();
   clearGpsSuggestion();
   document.querySelectorAll('#presetChips .chip').forEach(c => c.classList.remove('on'));
   state.pos = {
@@ -3692,6 +3744,11 @@ function renderTrustSheetLive(expOpt = null, scOpt = null, rawTelemetry = null, 
       scales: stLive?.noaaScales,
       noaaAlert: stLive?.noaaAlert,
       sc,
+      liveKp: stLive?.kp ?? null,
+      effKp: sc?.effKp ?? null,
+      bal: stLive?.bal ?? null,
+      fmiMag: stLive?.fmiMag ?? null,
+      goesSub: stLive?.goesSub ?? null,
       lat: stLive?.pos?.lat ?? state.pos.lat,
       lon: stLive?.pos?.lon ?? state.pos.lon,
       en,

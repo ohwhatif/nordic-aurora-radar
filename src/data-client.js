@@ -10,7 +10,7 @@ import {
   isInNordicMetBox, isInNordicRadarBox, isInFmiNordicBox, isInFinlandCloudBox,
   computeCompassPoints, computeDistanceKm,
   computeSolarElevation, getMoonState, computeGeomagneticLat,
-  requiredKpForMagLat, computeMLT, computeDataLagMin,
+  requiredKpForMagLat, computeMLT, computeDataLagMin, parseUtcMs,
   computeBallisticCoupling, computeAuroraScore,
   parseMagSeries, parseWindSeries, parseKpForecast, lookupForecastKp,
   parseLatestKp, lookupOvationProb, parseHemiPower, parseGoesSubstorm, mergeGoesSubstorm,
@@ -310,13 +310,22 @@ export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, fo
       const freshMag = mJ ? parseMagSeries(mJ, 1440) : [];
       const freshWind = wJ ? parseWindSeries(wJ, 1440) : [];
       const freshKfc = kfcJ ? parseKpForecast(kfcJ) : [];
+      const freshAlert = alJ ? parseNoaaAlerts(alJ, nowMs) : null;
+      let fallbackAlert = null;
+      if (!freshAlert && prevRaw?.noaaAlert?.active) {
+        const alertTs = parseUtcMs(prevRaw.noaaAlert.issueTime);
+        const maxFbMin = prevRaw.noaaAlert.kind === 'cme-shock' ? 60 : 120;
+        if (Number.isFinite(alertTs) && (nowMs - alertTs) <= maxFbMin * 60000) {
+          fallbackAlert = prevRaw.noaaAlert;
+        }
+      }
       raw = {
         magSeries: freshMag.length ? freshMag : (prevRaw?.magSeries || []),
         windSeries: freshWind.length ? freshWind : (prevRaw?.windSeries || []),
         kpForecast: freshKfc.length ? freshKfc : (prevRaw?.kpForecast || []),
         noaaScales: (scJ ? parseNoaaGeomagneticScales(scJ) : null) || prevRaw?.noaaScales || null,
         geo1h: (geoJ ? parseGeospacePredKp1h(geoJ, nowMs) : null) || prevRaw?.geo1h || null,
-        noaaAlert: (alJ ? parseNoaaAlerts(alJ, nowMs) : null) || prevRaw?.noaaAlert || null,
+        noaaAlert: freshAlert || fallbackAlert || null,
         kyotoDst: (dstJ ? parseKyotoDst(dstJ, nowMs) : null) || prevRaw?.kyotoDst || null,
         geoDst1h: (geoDstJ ? parseGeospaceDst1h(geoDstJ, nowMs) : null) || prevRaw?.geoDst1h || null,
         propSw: (propJ ? parsePropagatedSolarWind(propJ, nowMs) : null) || prevRaw?.propSw || null,
@@ -365,7 +374,7 @@ export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, fo
       const progBal = computeBallisticCoupling(res.magSeries, res.windSeries.length ? res.windSeries : res.speed, nowMs, res.propSw?.etaMin ?? null);
       onProgress({
         magSeries: res.magSeries, chartSeries: res.magSeries.slice(-120),
-        speed: res.speed, bz: res.bz, hpiGw: res.hpiGw, goesSub: res.goesSub, fmiMag: res.fmiMag,
+        speed: res.speed, bz: res.bz, kp: res.kp, hpiGw: res.hpiGw, goesSub: res.goesSub, fmiMag: res.fmiMag,
         noaaScales: res.noaaScales, noaaAlert: res.noaaAlert, kyotoDst: res.kyotoDst,
         geoDst1h: res.geoDst1h, bal: progBal,
         noaaOk: res.noaaOk, noaaLagMin: res.noaaLagMin, pos

@@ -269,23 +269,62 @@ export function formatOutlookRowStats({ n, idx = 0, en = false } = {}) {
 }
 
 /**
- * Single Source of Truth for NOAA storm priority (shared by Hero storm banner/tag and Trust Sheet #tsStormNote).
+ * Single Source of Truth for NOAA storm priority (shared by Hero storm banner/tag, ambient mood, and Trust Sheet #tsStormNote).
  * Guarantees Hero banner/tag and Trust Sheet storm card always agree 100% on source, G-level, and active vs watch state.
+ * When explicit live geomagnetic telemetry (liveKp) is provided, reconciles 3h-lagging NOAA synoptic alerts/scales against
+ * real-time solar wind & Kp so quiet Kp 1.3 never collides with a stale "storm active now" banner.
  */
-export function resolveStormEvent({ scales = null, noaaAlert = null } = {}) {
+export function resolveStormEvent({
+  scales = null, noaaAlert = null, liveKp = null, effKp = null, bal = null, fmiMag = null, goesSub = null
+} = {}) {
   const hasAlert = Boolean(noaaAlert && noaaAlert.active);
   const hasScale = Boolean(scales && scales.active);
   if (!hasAlert && !hasScale) return null;
-  const useAlert = hasAlert && (noaaAlert.kind === 'cme-shock' || (noaaAlert.gScale || 0) >= (scales?.currentScale || 0));
-  const isShock = Boolean(useAlert && noaaAlert.kind === 'cme-shock');
-  const level = useAlert
+  let useAlert = hasAlert && (noaaAlert.kind === 'cme-shock' || (noaaAlert.gScale || 0) >= (scales?.currentScale || 0));
+  let isShock = Boolean(useAlert && noaaAlert.kind === 'cme-shock');
+  let level = useAlert
     ? Math.max(1, Math.min(5, Number(noaaAlert.gScale) || 1))
     : Math.max(0, Math.min(5, Number((scales?.currentScale >= 1 ? scales.currentScale : scales?.maxForecastScale) || 0)));
   if (!isShock && level < 1) return null;
-  const isWarn = useAlert ? Boolean(noaaAlert.isWarning) : !((scales?.currentScale || 0) >= 1);
+  let isWarn = useAlert ? Boolean(noaaAlert.isWarning) : !((scales?.currentScale || 0) >= 1);
+  let peakDate = useAlert ? null : (scales?.peakDate || null);
+  let shockPendingKp = false;
+  let reconciled = null;
+
+  if (Number.isFinite(liveKp)) {
+    const effKpVal = Number.isFinite(effKp) ? effKp : liveKp;
+    const coupledShock = Boolean(bal?.shockActive && !(Number.isFinite(bal?.nextBz) && bal.nextBz > 1.5 && (bal?.avgNewell60 ?? 0) < 3200));
+    const liveActive = Boolean(
+      fmiMag?.active || goesSub?.active || coupledShock ||
+      (Number.isFinite(bal?.nowBz) && bal.nowBz <= -4) ||
+      (Number.isFinite(bal?.nextBz) && bal.nextBz <= -5)
+    );
+    const liveQuiet = liveKp < 3.0 && effKpVal < 3.5 && !liveActive;
+
+    // 1. Stale 3h synoptic "storm active now" vs clearly quiet live telemetry: demote to upcoming watch or suppress
+    if (!isShock && !isWarn && liveQuiet) {
+      const fScale = Math.max(0, Math.min(5, Number(scales?.maxForecastScale) || 0));
+      if (fScale >= 1) {
+        useAlert = false;
+        isShock = false;
+        level = fScale;
+        isWarn = true;
+        peakDate = scales?.peakDate || null;
+        reconciled = 'subsided-to-watch';
+      } else {
+        return null;
+      }
+    }
+
+    // 2. Genuine arrived Sudden Impulse (SUMSUD) while Kp has not yet responded (15-45m magnetospheric lag or northward sheath)
+    if (isShock && !isWarn && liveKp < 3.5 && effKpVal < 4.0 && !fmiMag?.active && !goesSub?.active) {
+      shockPendingKp = true;
+      reconciled = 'shock-pending-kp';
+    }
+  }
+
   const isSevere = level >= 3 || isShock;
-  const peakDate = useAlert ? null : (scales?.peakDate || null);
-  return { useAlert, isShock, level, isWarn, isActiveNow: !isWarn, isSevere, peakDate };
+  return { useAlert, isShock, level, isWarn, isActiveNow: !isWarn, isSevere, peakDate, shockPendingKp, reconciled };
 }
 
 /**
@@ -294,14 +333,15 @@ export function resolveStormEvent({ scales = null, noaaAlert = null } = {}) {
  * against tonight's 24h chart due to dayside MLT contraction.
  */
 export function formatStormAlertDetail({
-  scales = null, noaaAlert = null, sc = null, lat = 69.97, lon = null, en = false, fmtDateFn = null
+  scales = null, noaaAlert = null, sc = null, lat = 69.97, lon = null, en = false, fmtDateFn = null,
+  liveKp = null, effKp = null, bal = null, fmiMag = null, goesSub = null
 } = {}) {
-  const ev = resolveStormEvent({ scales, noaaAlert });
+  const ev = resolveStormEvent({ scales, noaaAlert, liveKp, effKp, bal, fmiMag, goesSub });
   if (!ev) return null;
 
   const gNamesZh = { 1: '輕度', 2: '中度', 3: '強烈', 4: '嚴重', 5: '極端' };
   const gNamesEn = { 1: 'Minor', 2: 'Moderate', 3: 'Strong', 4: 'Severe', 5: 'Extreme' };
-  const { useAlert, isShock, level: lvl } = ev;
+  const { useAlert, isShock, level: lvl, isWarn, shockPendingKp } = ev;
 
   const stormKp = Math.min(9, 4 + Math.max(1, lvl));
   const baseMag = (Number.isFinite(lat) && Number.isFinite(lon))
@@ -349,17 +389,21 @@ export function formatStormAlertDetail({
 
   let title;
   let body;
-  let isActiveNow = false;
+  const isActiveNow = !isWarn;
   if (useAlert) {
-    const isWarn = Boolean(noaaAlert.isWarning);
-    isActiveNow = !isWarn;
     if (isShock) {
       title = isWarn
         ? (en ? 'NOAA Solar Storm (CME) Warning' : 'NOAA 太陽風暴（CME）即將抵達')
-        : (en ? 'NOAA Solar Storm Shock Arrived' : 'NOAA 太陽風暴衝擊已抵達');
-      body = en
-        ? `A CME shock can trigger sudden bursts within 30–60 min. ${localNote}${cloudNoteEn}`
-        : `太陽風暴衝擊可能在 30–60 分鐘內引發爆發。${localNote}${cloudNoteZh}`;
+        : (shockPendingKp
+            ? (en ? 'NOAA Solar Wind Shock Detected (Kp Still Low)' : 'NOAA 偵測到太陽風衝擊（目前 Kp 仍低）')
+            : (en ? 'NOAA Solar Storm Shock Arrived' : 'NOAA 太陽風暴衝擊已抵達'));
+      body = shockPendingKp
+        ? (en
+            ? `A solar wind shock was detected, though geomagnetic activity is still low (response often lags 15 to 45 min, and bursts only build if incoming wind turns favourable). ${localNote}${cloudNoteEn}`
+            : `已測得太陽風衝擊，但目前地磁反應仍偏弱（通常滯後 15–45 分鐘，若後續太陽風條件未配合則不一定爆發）。${localNote}${cloudNoteZh}`)
+        : (en
+            ? `A CME shock can trigger sudden bursts within 30–60 min. ${localNote}${cloudNoteEn}`
+            : `太陽風暴衝擊可能在 30–60 分鐘內引發爆發。${localNote}${cloudNoteZh}`);
     } else {
       const gEn = gNamesEn[lvl] || 'Geomagnetic';
       const gZh = gNamesZh[lvl] || '';
@@ -373,9 +417,8 @@ export function formatStormAlertDetail({
         : `${leadStatusZh}${localNote}${cloudNoteZh}`;
     }
   } else {
-    const isNow = (scales?.currentScale || 0) >= 1;
-    isActiveNow = isNow;
-    const dStr = typeof fmtDateFn === 'function' ? (fmtDateFn(scales?.peakDate, en) || '') : '';
+    const isNow = isActiveNow;
+    const dStr = typeof fmtDateFn === 'function' ? (fmtDateFn(ev.peakDate, en) || '') : '';
     const gEn = gNamesEn[lvl] || 'Geomagnetic';
     const gZh = gNamesZh[lvl] || '';
     title = isNow
@@ -400,6 +443,7 @@ export function formatStormAlertDetail({
     level: lvl,
     stormKp,
     isActiveNow,
+    shockPendingKp,
     linkUrl: 'https://www.spaceweather.gov/products/alerts-watches-and-warnings',
     linkLabel: en ? 'NOAA Storm Alerts ↗' : 'NOAA 警報原文 ↗'
   };
