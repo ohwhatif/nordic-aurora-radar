@@ -101,14 +101,14 @@
         每 6 小時由 GitHub Actions 提前鎖定未來 +1/+3/+6/+12 小時預報，事後再對照全球 24 座極光帶機場雷射測雲儀與 GFZ Hp30 獨立評分，完全杜絕事後諸葛或資料外洩。
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-        <span id="vStatusPill" class="v-pill ok">LIVE · v98 · 6h Audit Active</span>
-        <span id="vUpdatedAt" class="v-pill">Updated: 2026-12-25 06:34 UTC</span>
+        <span id="vStatusPill" class="v-pill ok">LIVE · v101 · 6h Audit Active</span>
+        <span id="vUpdatedAt" class="v-pill">Updated: 2026-12-25 18:52 UTC</span>
       </div>
       <div class="v-grid" id="vSummaryGrid">
-        <div class="v-kv"><span>Raw Layered Cloud MAE · lower is better｜原始分層雲量誤差（越低越準）</span><strong id="vLayeredMae">22.9%</strong><small id="vCloudBase">5.1 pts less error than raw total (28%) · False-clear 15.5%</small></div>
-        <div class="v-kv"><span>Daily Rolling Sample｜滾動樣本進度</span><strong id="vStations">1809 checks (24/24 live)</strong><small id="vProspCount">Prospective +1/+3/+6/+12h: 1809 graded · 134 locked · v79+: 1513 graded / 134 locked</small></div>
-        <div class="v-kv"><span>30d GFZ Hp30 Bins｜近 30 天地磁</span><strong id="vHp30Bins">1,439</strong><small id="vHp30Events">Active (≥4): 68 · Storm (≥5): 19</small></div>
-        <div class="v-kv"><span>Rolling Pure-L1 AUC｜滾動太陽風驗證</span><strong id="vL1Auc">Accumulating</strong><small id="vL1Note">1358 bins (8/10 independent Hp30≥4 episodes) · unlocks at ≥10 episodes</small></div>
+        <div class="v-kv"><span>Raw Layered Cloud MAE · lower is better｜原始分層雲量誤差（越低越準）</span><strong id="vLayeredMae">22.8%</strong><small id="vCloudBase">5 pts less error than raw total (27.8%) · False-clear 15.7%</small></div>
+        <div class="v-kv"><span>Daily Rolling Sample｜滾動樣本進度</span><strong id="vStations">1910 checks (27/28 live)</strong><small id="vProspCount">Prospective +1/+3/+6/+12h: 1910 graded · 141 locked · v79+: 1614 graded / 141 locked</small></div>
+        <div class="v-kv"><span>30d GFZ Hp30 Bins｜近 30 天地磁</span><strong id="vHp30Bins">4,319</strong><small id="vHp30Events">Active (≥4): 252 · Storm (≥5): 75</small></div>
+        <div class="v-kv"><span>Rolling Pure-L1 AUC｜滾動太陽風驗證</span><strong id="vL1Auc">Accumulating</strong><small id="vL1Note">1382 bins (8/10 independent Hp30≥4 episodes) · unlocks at ≥10 episodes</small></div>
       </div>
       <div id="vLeadRow" class="v-grid" style="display:none;margin-top:8px;"></div>
       <div id="vStationWrap" style="display:none;margin-top:10px;overflow-x:auto;">
@@ -122,7 +122,7 @@
         (1) Raw Arctic NWP misses localized fjord clouds &amp; marine stratus; our live app fuses real-time METAR/SMHI/FMI sky sensors within 55 km, cutting <code>+1h</code> all-sky MAE from 21.7% → 13.1% and False-Clear from 21.6% → 7.6% on true initialized 24–48h runs. (2) Automated airport laser ceilometers (<code>NCD</code>/<code>CAVOK</code>) also cannot detect thin cirrus above ~12,500 ft, which inflates raw-NWP apparent error when high clouds are present.<br/>
         <strong>為何原始數值預報誤差約 25–33%，但融合實測後大幅下降？</strong> 因為上表首格呈現未校正原始數值預報；線上 App 會結合 55 km 內氣象站實測與同模型 6 小時偏差修正（可見上方分時段 Matched OI 資料），將真實初始化預報的假晴空率砍掉 65%。
       </div>
-      <p id="vDisclaimer" class="v-disc">Verifies raw NWP &amp; causal METAR-assimilated cloud forecasts (24 global aurora-belt airports, matched-cohort same-model bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 (unlocks AUC/PR-AUC at &gt;=10 independent episodes); not a local naked-eye visibility guarantee. / 僅驗證數值預報與當地氣象觀測站同化雲量（全球 24 座極光帶氣象觀測站、同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。</p>
+      <p id="vDisclaimer" class="v-disc">Verifies raw NWP &amp; causal METAR-assimilated cloud forecasts (28 global aurora-belt airports, matched-cohort same-model bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 (unlocks AUC/PR-AUC at &gt;=10 independent episodes); not a local naked-eye visibility guarantee. / 僅驗證數值預報與當地氣象觀測站同化雲量（全球 28 座極光帶氣象觀測站、同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。</p>
     </section>
 
     <!-- 3. COPERNICUS GLO-30 SATELLITE MOUNTAIN-RIDGE HORIZON MASKS -->
