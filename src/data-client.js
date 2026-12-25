@@ -160,7 +160,7 @@ const NOAA_GLOBAL_TTL_MS = 2 * 60 * 1000;
 let noaaRawCache = null;
 
 /** Fault-isolated FMI Open Data WFS live Nordic magnetometer chain (9-11 stations, 5-min shared cache, CORS *) */
-export async function fetchFmiMagnetometerXml(nowMs = Date.now(), signal = null) {
+async function fetchFmiMagnetometerXml(nowMs = Date.now(), signal = null) {
   if (fmiMagCache && (nowMs - fmiMagCache.ts) < FMI_MAG_CACHE_TTL_MS) {
     return fmiMagCache.xml;
   }
@@ -180,7 +180,7 @@ export async function fetchFmiMagnetometerXml(nowMs = Date.now(), signal = null)
 }
 
 /** Fault-isolated USGS Geomagnetism real-time 1-min magnetometer (Alaska / Rockies / US, CORS *, ~0.8m lag) */
-export async function fetchUsgsMagnetometerJson(station, nowMs = Date.now(), signal = null) {
+async function fetchUsgsMagnetometerJson(station, nowMs = Date.now(), signal = null) {
   if (!station?.code) return null;
   const cached = usgsMagCache.get(station.code);
   if (cached && (nowMs - cached.ts) < USGS_MAG_CACHE_TTL_MS) {
@@ -202,7 +202,7 @@ export async function fetchUsgsMagnetometerJson(station, nowMs = Date.now(), sig
 }
 
 /** Fault-isolated Lancaster University AuroraWatch UK real-time ground magnetometer (UK & Scotland, CORS *, <1m lag) */
-export async function fetchAuroraWatchUkXml(nowMs = Date.now(), signal = null) {
+async function fetchAuroraWatchUkXml(nowMs = Date.now(), signal = null) {
   if (awukMagCache && (nowMs - awukMagCache.ts) < AWUK_MAG_CACHE_TTL_MS) {
     return awukMagCache.xml;
   }
@@ -376,7 +376,7 @@ export async function fetchNoaaBundle({ pos, now, signal, cachedEnlil = null, fo
 }
 
 /** Fault-isolated live airport METAR laser ceilometer fetch (10-min TTL + 60-min stale-on-error fallback, zero blocking) */
-export async function fetchLiveMetar(station, nowMs = Date.now(), signal = null) {
+async function fetchLiveMetar(station, nowMs = Date.now(), signal = null) {
   if (!station?.icao) return null;
   const cached = metarCache.get(station.icao);
   if (cached && nowMs - cached.ts < METAR_CACHE_TTL_MS && Number.isFinite(cached.obs?.obsMs)) {
@@ -431,7 +431,7 @@ export async function fetchLiveMetar(station, nowMs = Date.now(), signal = null)
 }
 
 /** Fault-isolated SMHI Open Data automated laser-ceilometer fetch (15-min TTL + 60-min stale-on-error fallback) */
-export async function fetchSmhiCloudObs(station, nowMs = Date.now(), signal = null) {
+async function fetchSmhiCloudObs(station, nowMs = Date.now(), signal = null) {
   if (!station?.id) return null;
   const cached = smhiCache.get(station.id);
   if (cached && nowMs - cached.ts < SMHI_CACHE_TTL_MS && Number.isFinite(cached.obs?.obsMs)) {
@@ -460,7 +460,7 @@ export async function fetchSmhiCloudObs(station, nowMs = Date.now(), signal = nu
 }
 
 /** Fault-isolated Open-Meteo ECMWF IFS 51-member layered cloud ensemble fetch (center point only, 15-min LRU) */
-export async function fetchEcmwfEnsemble(lat, lon, nowDate = new Date(), signal = null) {
+async function fetchEcmwfEnsemble(lat, lon, nowDate = new Date(), signal = null) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
   const nowMs = nowDate instanceof Date ? nowDate.getTime() : Date.now();
   const k = `${lat.toFixed(2)},${lon.toFixed(2)}`;
@@ -481,7 +481,7 @@ export async function fetchEcmwfEnsemble(lat, lon, nowDate = new Date(), signal 
 }
 
 /** Fault-isolated FMI Open Data WFS Finnish Lapland ground cloud sensors (`n_man` oktas, 10-min LRU, CORS *) */
-export async function fetchFmiCloudObs(lat, lon, nowMs = Date.now(), signal = null) {
+async function fetchFmiCloudObs(lat, lon, nowMs = Date.now(), signal = null) {
   if (!isInFinlandCloudBox(lat, lon)) return null;
   const k = `${lat.toFixed(2)},${lon.toFixed(2)}`;
   const cached = fmiCloudCache.get(k);
@@ -495,7 +495,7 @@ export async function fetchFmiCloudObs(lat, lon, nowMs = Date.now(), signal = nu
     const u = `https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature&storedquery_id=fmi::observations::weather::simple&bbox=${bbox}&parameters=n_man&timestep=30&starttime=${start}`;
     const r = await fetchWithTimeout(u, { timeoutMs: 3200, signal }).catch(() => null);
     const xml = await safeText(r);
-    const obs = xml ? parseFmiCloudObs(xml, lat, lon, nowMs, 55) : null;
+    const obs = xml ? parseFmiCloudObs(xml, lat, lon, nowMs, 75) : null;
     if (obs) {
       if (fmiCloudCache.size >= 16) fmiCloudCache.delete(fmiCloudCache.keys().next().value);
       fmiCloudCache.set(k, { ts: nowMs, obs });
@@ -510,7 +510,7 @@ export async function fetchFmiCloudObs(lat, lon, nowMs = Date.now(), signal = nu
 }
 
 /** Fault-isolated MET Norway Nowcast 2.0 (5-minute live Nordic Doppler radar precipitation + live surface temp/wind) */
-export async function fetchMetNorwayNowcast(lat, lon, nowMs = Date.now(), signal = null) {
+async function fetchMetNorwayNowcast(lat, lon, nowMs = Date.now(), signal = null) {
   if (!isInNordicRadarBox(lat, lon)) return null;
   const k = `${lat.toFixed(3)},${lon.toFixed(3)}`;
   const cached = nowcastCache.get(k);
@@ -545,8 +545,8 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
     const inRadar = isInNordicRadarBox(pos.lat, pos.lon);
     const inFinland = isInFinlandCloudBox(pos.lat, pos.lon);
     const dualModels = selectOpenMeteoModels(pos.lat, pos.lon);
-    const nearMetar = findNearestMetarStation(pos.lat, pos.lon, 55);
-    const nearSmhi = findNearestSmhiCloudStation(pos.lat, pos.lon, 55);
+    const nearMetar = findNearestMetarStation(pos.lat, pos.lon, 75);
+    const nearSmhi = findNearestSmhiCloudStation(pos.lat, pos.lon, 75);
 
     // Tri-nation ground station precedence: Airport METAR wins <=25km (layered + wx codes);
     // SMHI / FMI Lapland stations fill non-airport gaps (Abisko, Kilpisjärvi, Levi, Saariselkä, Sodankylä) or win when >=10km closer.
@@ -664,7 +664,10 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
     }
 
     if (Array.isArray(elJson?.elevation)) {
-      pts.forEach((pt, i) => { if (i > 0 && Number(elJson.elevation[i]) <= 0) pt.isOcean = true; });
+      pts.forEach((pt, i) => {
+        const el = elJson.elevation[i];
+        if (i > 0 && typeof el === 'number' && Number.isFinite(el) && el <= 0) pt.isOcean = true;
+      });
     }
     const omList = omData ? (Array.isArray(omData) ? omData : [omData]) : [];
     if (omList[0]?.timezone) {

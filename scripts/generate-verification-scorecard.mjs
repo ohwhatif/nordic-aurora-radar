@@ -302,8 +302,50 @@ async function fetchRawNwpForecasts(airports, nowMs) {
       console.warn(`[warn] MET Norway fetch failed for ${ap.icao}:`, e.message);
     }
   }
-  // Same-model discipline (v83): MET Norway locationforecast/2.0 does not expose past 6h forecast history,
-  // so we intentionally do NOT fetch Open-Meteo past_hours=6 to apply cross-model runningBias6h onto MEPS.
+  // 1b. Nordic 3-center secondary models (ECMWF + UKMO + ICON) blended with 2.5 km MEPS via production blendNordicHourlyForecasts
+  const nordicOmModels = api.selectNordicSecondaryModels();
+  const omFields = 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility';
+  if (nordicList.length && nordicOmModels?.length) {
+    try {
+      const nLats = nordicList.map(a => a.lat.toFixed(4)).join(',');
+      const nLons = nordicList.map(a => a.lon.toFixed(4)).join(',');
+      const nRaw = await fetchJson(
+        `https://api.open-meteo.com/v1/forecast?latitude=${nLats}&longitude=${nLons}&hourly=${omFields}&models=${nordicOmModels.join(',')}&past_hours=6&forecast_days=2&timezone=GMT`,
+        14000
+      );
+      const nArr = Array.isArray(nRaw) ? nRaw : [nRaw];
+      for (let i = 0; i < nordicList.length && i < nArr.length; i++) {
+        const ap = nordicList[i];
+        const metRows = byIcao.get(ap.icao);
+        const secRows = parseOpenMeteoDualForecast(nArr[i], nordicOmModels);
+        if (!metRows?.length || !secRows.length) continue;
+        const metInput = metRows.map(r => ({
+          dtMs: r.dtMs, block: r.effCloud, clear: 100 - r.effCloud,
+          cloudLow: r.cloudLow, cloudMid: r.cloudMid, cloudHigh: r.cloudHigh, precip: r.precip || 0
+        }));
+        const secInput = secRows.map(r => ({
+          dtMs: r.dtMs, block: r.effCloud, clear: 100 - r.effCloud,
+          cloudLow: r.cloudLow, cloudMid: r.cloudMid, cloudHigh: r.cloudHigh, precip: r.precip || 0
+        }));
+        const blended = api.blendNordicHourlyForecasts(metInput, secInput, { metarConfirmsEcmwf: false });
+        byIcao.set(ap.icao, metRows.map((r, idx) => {
+          const b = blended[idx];
+          if (!b || !Number.isFinite(b.block)) return r;
+          return {
+            ...r, effCloud: Math.round(b.block),
+            cloudLow: Number.isFinite(b.cloudLow) ? b.cloudLow : r.cloudLow,
+            cloudMid: Number.isFinite(b.cloudMid) ? b.cloudMid : r.cloudMid,
+            cloudHigh: Number.isFinite(b.cloudHigh) ? b.cloudHigh : r.cloudHigh,
+            model: 'nordic_4center'
+          };
+        }));
+      }
+    } catch (e) {
+      console.warn('[warn] Nordic secondary 3-center fetch failed (falling back to MEPS only):', e.message);
+    }
+  }
+  // Same-model discipline (v83/v100): MET Norway locationforecast/2.0 does not expose past 6h forecast history,
+  // so we intentionally do NOT apply Open-Meteo cross-model runningBias6h onto MEPS/nordic_4center.
 
   // 2. Non-Nordic stations batched by production multi-model group with past_hours=6 + single-model 429 rescue
   const omGroups = new Map();
@@ -314,7 +356,6 @@ async function fetchRawNwpForecasts(airports, nowMs) {
     if (!omGroups.has(gKey)) omGroups.set(gKey, { dualModels, list: [] });
     omGroups.get(gKey).list.push(ap);
   }
-  const omFields = 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility';
   const applyOmBatch = (raw, list, modelsUsed) => {
     const arr = Array.isArray(raw) ? raw : [raw];
     for (let i = 0; i < list.length && i < arr.length; i++) {
@@ -704,7 +745,7 @@ async function run() {
       const hist6h = [...byHr.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v.obs).slice(-6);
       const pastNwp = pastNwpByIcao.get(ap.icao) || [];
       // Same-model guard: only compute runningBias6h when pastNwp comes from the same NWP model family (never cross-model onto MEPS)
-      if (f0?.model !== 'met_meps' && pastNwp.length >= 2) {
+      if (f0?.model !== 'met_meps' && f0?.model !== 'nordic_4center' && pastNwp.length >= 2) {
         runningBias6h = api.matchStationHistory6hToNwp(hist6h, pastNwp);
       }
 
@@ -789,13 +830,14 @@ async function run() {
   const v79ByLead = v79Pool.length >= 3 ? summarizeByLead(v79Pool) : [];
   const byClearScope = summarizeByClearScope(cloudPool);
 
-  // ---- TRACK B: 30-Day Independent GFZ Potsdam Hp30 + Pure-L1 Solar-Wind Audit ----
-  const start30Iso = new Date(cutoff30d).toISOString().slice(0, 19) + 'Z';
+  // ---- TRACK B: 90-Day Independent GFZ Potsdam Hp30 + Pure-L1 Solar-Wind Audit ----
+  const cutoff90d = nowMs - 90 * 86400000;
+  const start90Iso = new Date(cutoff90d).toISOString().slice(0, 19) + 'Z';
   const endNowIso = new Date(nowMs).toISOString().slice(0, 19) + 'Z';
   let gfzHp = null;
   for (const gfzHost of ['kp.gfz.de', 'kp.gfz-potsdam.de']) {
     try {
-      gfzHp = await fetchJson(`https://${gfzHost}/app/json/?start=${start30Iso}&end=${endNowIso}&index=Hp30`, 15000);
+      gfzHp = await fetchJson(`https://${gfzHost}/app/json/?start=${start90Iso}&end=${endNowIso}&index=Hp30`, 15000);
       if (gfzHp && Array.isArray(gfzHp.Hp30)) break;
     } catch (e) {
       const detail = e?.cause?.code || e?.message || String(e);
@@ -824,7 +866,8 @@ async function run() {
       fetchJson('https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json', 12000)
     ]);
     const magParsed = api.parseMagSeries(magRaw, 1440);
-    const mag = typeof api.medianSmooth3 === 'function' ? api.medianSmooth3(magParsed, 'bz') : magParsed;
+    const cleanBz = typeof api.medianSmooth3 === 'function' ? api.medianSmooth3(magParsed.map(r => r.bz)) : null;
+    const mag = cleanBz ? magParsed.map((r, i) => ({ ...r, bz: cleanBz[i] })) : magParsed;
     const wind = api.parseWindSeries(windRaw, 1440);
     const windByMin = new Map();
     for (const w of wind) {
@@ -888,9 +931,9 @@ async function run() {
   }
 
   ledger.l1Graded = ledger.l1Graded
-    .filter(x => x.ts >= cutoff30d)
+    .filter(x => x.ts >= cutoff90d)
     .sort((a, b) => a.bin30 - b.bin30)
-    .slice(-1600);
+    .slice(-4500);
   const l1ByBin = new Map(ledger.l1Graded.map(x => [x.bin30, x]));
   const calcGapAwarePre = (x, weights) => {
     let ws = 0, ns = 0;

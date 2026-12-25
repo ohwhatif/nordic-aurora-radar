@@ -5,7 +5,7 @@
  * metadata so DOM strings never drift between Traditional Chinese and English.
  */
 
-import { TERMS, term } from './glossary.js';
+import { TERMS } from './glossary.js';
 import { isInNordicMetBox, isInFmiNordicBox, findNearestUsgsMagStation, isInUkMagBox, findNearestIntermagnetStation } from './aurora-engine.js';
 
 const pair = (e) => [e.zh, e.en];
@@ -358,7 +358,8 @@ export function renderSkyCamCaption($, key, en) {
 export function renderTrustStatGrid($, pos, en) {
   const tsG = $('tsStatGrid');
   if (!tsG) return;
-  const lat = Number(pos?.lat), lon = Number(pos?.lon);
+  const lat = typeof pos?.lat === 'number' ? pos.lat : NaN;
+  const lon = typeof pos?.lon === 'number' ? pos.lon : NaN;
   const inNordic = isInNordicMetBox(lat, lon);
   const inJapan = Number.isFinite(lat) && Number.isFinite(lon) && lat >= 30 && lat <= 46 && lon >= 128 && lon <= 148;
   const inFmiMag = isInFmiNordicBox(lat, lon);

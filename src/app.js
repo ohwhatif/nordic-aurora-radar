@@ -1916,9 +1916,9 @@ function selectBzPoint(idx) {
     else if (diffMin >= -2) phaseTxt = en ? 'Arriving now' : '正抵達地球';
     else phaseTxt = en ? 'Arrived' : '已抵達';
   }
-  const bzVal = Number(pt?.bz);
+  const bzVal = (typeof pt?.bz === 'number' && Number.isFinite(pt.bz)) ? pt.bz : NaN;
   const bzTxt = Number.isFinite(bzVal) ? `Bz ${bzVal > 0 ? `+${bzVal.toFixed(1)}` : bzVal.toFixed(1)} nT` : '';
-  const spdInt = Number.isFinite(Number(speed)) ? Math.round(Number(speed)) : null;
+  const spdInt = (typeof speed === 'number' && Number.isFinite(speed)) ? Math.round(speed) : null;
   const spdTxt = spdInt !== null ? `${spdInt} km/s` : '';
   const metaTxt = [phaseTxt, bzTxt, spdTxt].filter(Boolean).join(' · ');
 
@@ -2104,18 +2104,28 @@ function renderRoadLinks(pos, en) {
       if (pos.lon >= 11 && pos.lon <= 25) links.push({ id: 'roadSe', url: 'https://www.trafikverket.se/trafikinformation/vag/', zh: '瑞典 Trafikverket ↗', en: 'Sweden Trafikverket ↗' });
       if (pos.lon >= 20) links.push({ id: 'roadFi', url: 'https://liikennetilanne.fintraffic.fi/', zh: '芬蘭 Fintraffic ↗', en: 'Finland Roads ↗' });
     }
+  } else if (pos.lat >= 55 && pos.lat <= 61.2 && pos.lon >= -8.5 && pos.lon <= -0.5) {
+    links.push({ id: 'roadScot', url: 'https://www.traffic.gov.scot/', zh: '蘇格蘭路況 ↗', en: 'Traffic Scotland ↗' });
   } else if (pos.lat >= 54 && pos.lon <= -100) {
     if (pos.lon <= -130) links.push({ id: 'roadAk', url: 'https://511.alaska.gov/', zh: '阿拉斯加 511 ↗', en: 'Alaska 511 ↗' });
     if (pos.lat >= 59 && pos.lon >= -142 && pos.lon <= -123) links.push({ id: 'roadYk', url: 'https://511yukon.ca/', zh: '育空 511 ↗', en: 'Yukon 511 ↗' });
     if (pos.lat >= 59 && pos.lon >= -126 && pos.lon <= -102) links.push({ id: 'roadNwt', url: 'https://www.inf.gov.nt.ca/en/services/highways/highway-conditions', zh: '黃刀公路路況 ↗', en: 'NWT Highways ↗' });
   } else if (pos.lat >= 49 && pos.lat < 54 && pos.lon >= -120 && pos.lon <= -110) {
     links.push({ id: 'roadAb', url: 'https://511.alberta.ca/', zh: '亞伯達 511 路況 ↗', en: '511 Alberta ↗' });
+    if (pos.lon <= -115.0) links.push({ id: 'roadBc', url: 'https://www.drivebc.ca/', zh: '卑詩 DriveBC ↗', en: 'DriveBC ↗' });
+  } else if (pos.lat >= 45 && pos.lat <= 49.4 && pos.lon >= -116.5 && pos.lon <= -104.0) {
+    links.push({ id: 'roadMt', url: 'https://www.511mt.net/', zh: '蒙大拿 511 路況 ↗', en: 'Montana 511 ↗' });
+  } else if (pos.lat >= 43.5 && pos.lat <= 49.4 && pos.lon >= -97.5 && pos.lon <= -89.4) {
+    links.push({ id: 'roadMn', url: 'https://511mn.org/', zh: '明尼蘇達 511 路況 ↗', en: 'Minnesota 511 ↗' });
   } else if (pos.lat >= 41.3 && pos.lat <= 45.8 && pos.lon >= 139.3 && pos.lon <= 146.0) {
     links.push({ id: 'roadJpHkd', url: 'https://northern-road.ceri.go.jp/navi/', zh: '北海道北之道 ↗', en: 'Hokkaido Northern Road ↗' });
     links.push({ id: 'roadJpMlit', url: 'https://info-road.hdb.hkd.mlit.go.jp/RoadInfo/index.htm', zh: '國土交通省路況 ↗', en: 'MLIT Hokkaido Roads ↗' });
-  } else if (pos.lat <= -34 && pos.lon >= 143) {
+  } else if (pos.lat <= -34 && pos.lon >= 140) {
     if (pos.lon >= 165) links.push({ id: 'roadNz', url: 'https://www.journeys.nzta.govt.nz/', zh: '紐西蘭 NZTA 路況 ↗', en: 'NZTA Journeys ↗' });
     else if (pos.lat <= -40 && pos.lon <= 149) links.push({ id: 'roadTas', url: 'https://www.police.tas.gov.au/community-alerts/', zh: '塔斯馬尼亞路況 ↗', en: 'Tasmania Alerts ↗' });
+    else if (pos.lat <= -36.5 && pos.lat > -40 && pos.lon <= 150) links.push({ id: 'roadVic', url: 'https://traffic.transport.vic.gov.au/', zh: '維多利亞路況 ↗', en: 'VicTraffic ↗' });
+  } else if (pos.lat <= -45 && pos.lon >= -76 && pos.lon <= -64) {
+    links.push({ id: 'roadAr', url: 'https://www.argentina.gob.ar/obras-publicas/vialidad-nacional/estado-de-las-rutas', zh: '阿根廷國道路況 ↗', en: 'Argentina Vialidad ↗' });
   }
   if (!links.length) {
     wrap.style.display = 'none';

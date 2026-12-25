@@ -610,7 +610,8 @@ export function buildHeroViewModel({
     } else {
       const vd = resolveViewDir();
       const isLowLatRedCam = skyScore >= 55 && vd.geom?.mode === 'low'
-        && Number(vd.geom.elevUpperDeg) >= 8 && Number(vd.geom.elevGreenDeg) < 4
+        && Number.isFinite(vd.geom.elevUpperDeg) && vd.geom.elevUpperDeg >= 8
+        && Number.isFinite(vd.geom.elevGreenDeg) && vd.geom.elevGreenDeg < 4
         && Math.max(kp ?? 0, sc.effKp ?? 0) >= 6.8;
       if (isLowLatRedCam) {
         pillTone = 'amber';
@@ -636,7 +637,10 @@ export function buildHeroViewModel({
   const inStrongGlare = Boolean(urbanGlare?.level === 'strong' && !urbanGlare.stormPierces);
   const lowLatRedActive = !sc.outOfZone && !sc.isTooBright && total < 18 && skyScore >= 55
     && Math.max(kp ?? 0, sc.effKp ?? 0) >= 6.8
-    && (() => { const g = resolveViewDir().geom; return g?.mode === 'low' && Number(g.elevUpperDeg) >= 8 && Number(g.elevGreenDeg) < 4; })();
+    && (() => {
+      const g = resolveViewDir().geom;
+      return g?.mode === 'low' && Number.isFinite(g.elevUpperDeg) && g.elevUpperDeg >= 8 && Number.isFinite(g.elevGreenDeg) && g.elevGreenDeg < 4;
+    })();
   if (act.actionType === 'drive') {
     heroCue = stripEmDash(act.title || '');
     heroSub = stripEmDash(act.lead || '');

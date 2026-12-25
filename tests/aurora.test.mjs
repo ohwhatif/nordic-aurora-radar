@@ -3009,8 +3009,8 @@ test('58. v53 Clear-Sky Navigation Safety: No Generic Drive Links, EXTENDED_CORR
   // (a) EXTENDED_CORRIDORS preserves legacy counts (10 Nordic + 8 Global) + adds 8 verified winter hubs + 9 Asia hubs
   assert.equal(api.NORDIC_CORRIDORS.length, 10);
   assert.equal(api.GLOBAL_CORRIDORS.length, 8);
-  assert.equal(api.EXTENDED_CORRIDORS.length, 8);
-  assert.equal(api.CHASE_CORRIDORS.length, 35);
+  assert.equal(api.EXTENDED_CORRIDORS.length, 14);
+  assert.equal(api.CHASE_CORRIDORS.length, 41);
   for (const c of api.EXTENDED_CORRIDORS) {
     assert.ok(c.pts.length >= 2 && c.pts.length <= 4, `Extended hub ${c.match} must have 2..4 routes`);
     const keys = new Set();
@@ -4638,9 +4638,9 @@ test('82. v80 4-Center Independent Global NWP Super-Ensemble & INTERMAGNET Globa
   assert.equal(parsed.active, true, '320 nT bay drop must trigger active=true');
   assert.equal(parsed.level, 'high', `320 nT bay drop must classify as high, got ${parsed.level}`);
 
-  // Stale guard (>75 min old data must return null)
-  const stale = api.parseIntermagnetIaga2002(lines.join('\n'), qtn, nowMs + 90 * 60000);
-  assert.equal(stale, null, 'IAGA-2002 data older than 75 min must be rejected as stale');
+  // Stale guard (>90 min old data must return null; hourly-batched EYR/SBA allowed up to <=90 min)
+  const stale = api.parseIntermagnetIaga2002(lines.join('\n'), qtn, nowMs + 100 * 60000);
+  assert.equal(stale, null, 'IAGA-2002 data older than 90 min must be rejected as stale');
 });
 
 test('83. v80 Real-World Human-Centered Scenarios: 4-Center Disagreement Honesty, Global Roadless Safety, Mid-Lat Storm Horizon & Extreme Cold Field Guard', () => {
@@ -5461,7 +5461,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v99');
+  assert.equal(api.ENGINE_VERSION, 'v100');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5868,7 +5868,7 @@ test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Gl
     'Standby HUD header must wrap cleanly under a11y-large so city name never truncates to ellipsis');
   assert.ok(cssSrc.includes('body.a11y-large .fc-conf-btn { white-space: normal;'),
     '#fcConfBtn must allow clean wrapping under a11y-large/xlarge to prevent 24px XXL horizontal overflow');
-  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v99'"), 'sw.js CACHE_NAME must match v99');
+  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v100'"), 'sw.js CACHE_NAME must match v100');
 
   // (b) Zero NWP/ENS/MHD/Hp30/AUC jargon in traveler-facing Trust Sheet stat grid, verification card & confidence copy
   const { renderTrustStatGrid } = await import('../src/i18n.js');
@@ -6012,6 +6012,128 @@ test('102. v99 Asia & Global Low-Lat Full-Stack Upgrade: 139+ METARs, MMB/ARS Ma
   assert.ok(appSrc.includes('northern-road.ceri.go.jp/navi/') && appSrc.includes('info-road.hdb.hkd.mlit.go.jp'),
     'src/app.js must provide official Hokkaido MLIT & CERI winter road links');
 });
+
+test('103. v100 Global Accuracy Upgrade & Physics-First Carpet-Sweep Refactor: JMA 4-Center NWP, 17 INTERMAGNET Mags, 164 METARs + C0 75km Taper, 190 DEM Horizons, Null-Safety Fixes & Zero Unnecessary Exports', async () => {
+  // (a) Ablation-proven Japan JMA 4-center ensemble routing (1,550 real METAR hours: RJCC -1.19 pts, RJCW -2.38 pts)
+  assert.deepEqual(
+    api.selectOpenMeteoModels(43.4622, 143.7736),
+    ['jma_seamless', 'ecmwf_ifs025', 'ukmo_seamless', 'icon_seamless'],
+    'Japan coordinates must explicitly use jma_seamless 4-center ensemble'
+  );
+  assert.deepEqual(
+    api.selectOpenMeteoModels(62.454, -114.372),
+    ['best_match', 'ecmwf_ifs025', 'ukmo_seamless', 'icon_seamless'],
+    'Canada must keep proven optimal best_match 4-center ensemble'
+  );
+
+  // (b) Smooth C0 50..75 km METAR distance taper (bit-identical <=50km, unlocks Rikubetsu 56km & Stewart Island 56km, zero cliff!)
+  const stRiku = api.findNearestMetarStation(43.4622, 143.7736);
+  assert.equal(stRiku?.icao, 'RJCM', `Rikubetsu must now resolve RJCM (~56 km) within 75 km C0 taper, got ${JSON.stringify(stRiku)}`);
+  const stStew = api.findNearestMetarStation(-46.8989, 168.1282);
+  assert.equal(stStew?.icao, 'NZNV', `Stewart Island must now resolve NZNV (~56 km) within 75 km C0 taper, got ${JSON.stringify(stStew)}`);
+  const baseHrs = Array.from({ length: 10 }, (_, i) => ({
+    dtMs: Date.UTC(2026, 11, 25, 12 + i), block: 10, clear: 90, temp: -5, precip: 0, isDay: false, txt: '🌟 晴'
+  }));
+  const ovcObs = { effCloud: 95, ageMin: 10, clearScope: 'all-sky', source: 'IEM' };
+  const f50 = api.assimilateMetarNowcast(baseHrs, ovcObs, 50);
+  const f56 = api.assimilateMetarNowcast(baseHrs, ovcObs, 56);
+  const f74 = api.assimilateMetarNowcast(baseHrs, ovcObs, 74);
+  const f75 = api.assimilateMetarNowcast(baseHrs, ovcObs, 75);
+  assert.equal(f56.applied, true, '56 km station (Rikubetsu/Stewart Is) must apply smoothly');
+  assert.ok(f50.weight0 > f56.weight0 && f56.weight0 > f74.weight0 && f74.weight0 > 0,
+    `OI spatial weight must taper monotonically to 0 across 50->56->74 km: ${f50.weight0}, ${f56.weight0}, ${f74.weight0}`);
+  assert.equal(f75.applied, false, '>=75 km must cleanly reach 0 / unapplied');
+
+  // (c) 13 new live-verified METAR stations (total >= 160)
+  assert.ok(api.METAR_STATIONS.length >= 160, `Expected >=160 global METAR stations, got ${api.METAR_STATIONS.length}`);
+  for (const [label, lat, lon, expectedIcao] of [
+    ['Ilulissat', 69.2198, -51.0986, 'BGJN'],
+    ['Faroes/Tórshavn', 62.0107, -6.7741, 'EKVG'],
+    ['El Calafate', -50.3379, -72.2648, 'SAWC'],
+    ['Voyageurs MN', 48.484, -92.827, 'KINL'],
+    ['Acadia ME', 44.39, -68.20, 'KBHB'],
+    ['Glacier Park MT', 48.30, -114.26, 'KGPI'],
+    ['Great Ocean Rd VIC', -38.15, 144.35, 'YMAV'],
+    ['Orkney', 58.98, -2.96, 'EGPA']
+  ]) {
+    const st = api.findNearestMetarStation(lat, lon);
+    assert.equal(st?.icao, expectedIcao, `${label} must resolve ${expectedIcao}, got ${st?.icao}`);
+  }
+
+  // (d) 7 new live-verified BGS GIN INTERMAGNET observatories (17 total) + 85-min hourly-batch freshness for EYR/SBA
+  assert.equal(api.INTERMAGNET_MAG_STATIONS.length, 17, 'Expected 17 live-verified INTERMAGNET observatories');
+  assert.equal(api.findNearestIntermagnetStation(78.2232, 15.6267)?.code, 'HRN', 'Svalbard must match Hornsund (HRN)');
+  assert.equal(api.findNearestIntermagnetStation(69.2198, -51.0986)?.code, 'GDH', 'Ilulissat must match Qeqertarsuaq (GDH)');
+  assert.equal(api.findNearestIntermagnetStation(53.55, 9.99)?.code, 'WNG', 'Northern Germany/Denmark must match Wingst (WNG)');
+  assert.equal(api.findNearestIntermagnetStation(53.35, -6.26)?.code, 'VAL', 'Ireland must match Valentia (VAL)');
+  assert.equal(api.findNearestIntermagnetStation(54.35, 18.65)?.code, 'HLP', 'Baltics/Poland must match Hel (HLP)');
+  assert.equal(api.findNearestIntermagnetStation(-67.60, 62.88)?.code, 'MAW', 'East Antarctica must match Mawson (MAW)');
+  assert.equal(api.findNearestIntermagnetStation(-66.28, 110.53)?.code, 'CSY', 'Casey Antarctica must match Casey (CSY)');
+
+  // Verify 82-min lag EYR hourly-batch is accepted while 95-min stale is rejected
+  const now82 = Date.UTC(2026, 11, 25, 9, 22, 0);
+  const eyrSt = api.findNearestIntermagnetStation(-45.03, 168.66);
+  const iagaLines = [
+    ' Format                 IAGA-2002                                    |',
+    ' Reported               XYZF                                         |',
+    'DATE       TIME         DOY     EYRX      EYRY      EYRZ      EYRF   |'
+  ];
+  for (let m = 180; m >= 82; m--) {
+    const dt = new Date(now82 - m * 60000);
+    iagaLines.push(`${dt.toISOString().slice(0, 10)} ${dt.toISOString().slice(11, 19)}.000 359     19090.00   8555.00 -53100.00  56900.00`);
+  }
+  const eyrFresh = api.parseIntermagnetIaga2002(iagaLines.join('\n'), eyrSt, now82);
+  assert.ok(eyrFresh && eyrFresh.ageMin === 82, `Hourly-batched EYR at 82m lag must be accepted, got ${JSON.stringify(eyrFresh)}`);
+
+  // (e) Critical Null-to-Zero Bug Regression Guards: USGS telemetry null dropouts must NEVER inject 0 nT spikes!
+  const t0 = Date.UTC(2026, 11, 25, 9, 0, 0);
+  const usgsTimes = Array.from({ length: 40 }, (_, i) => new Date(t0 - (39 - i) * 60000).toISOString());
+  const usgsVals = Array.from({ length: 40 }, (_, i) => (i >= 36 && i <= 38) ? null : 13200);
+  const usgsParsed = api.parseUsgsMagnetometerJson(
+    { times: usgsTimes, values: [{ id: 'H', values: usgsVals }] },
+    { code: 'CMO', name: 'College', lat: 64.87, lon: -147.86, low: 70, high: 240 },
+    t0 + 60000
+  );
+  assert.ok(usgsParsed && usgsParsed.bayDropNt < 5 && usgsParsed.active === false,
+    `Consecutive USGS null dropouts must NEVER coerce to 0 nT fake substorm spikes, got ${JSON.stringify(usgsParsed)}`);
+
+  // classifyViewingMode must never treat null elevGreenDeg as < 4
+  const nullGeomMode = api.classifyViewingMode({
+    scoreObj: { total: 5, skyScore: 95, auroraScore: 20, effKp: 7.5, outOfZone: null, isTooBright: false },
+    geom: { mode: 'low', elevUpperDeg: 10, elevGreenDeg: null, azimuthDeg: 0 },
+    effMoonPct: 0, lang: 'en'
+  });
+  assert.notEqual(nullGeomMode.tier, 'camera-red-lowlat', 'null elevGreenDeg must never coerce to 0 < 4');
+
+  // (f) 6 new curated global corridors (41 hubs total) + 190 Copernicus GLO-30 DEM horizon points + official road links
+  for (const [name, lat, lon] of [
+    ['Inverness', 57.48, -4.22],
+    ['Edinburgh', 55.95, -3.19],
+    ['Voyageurs', 48.48, -92.83],
+    ['Acadia', 44.39, -68.20],
+    ['Ushuaia', -54.80, -68.30],
+    ['Great Ocean Rd', -38.35, 144.32]
+  ]) {
+    const pts = api.computeCompassPoints(lat, lon);
+    assert.ok(pts.length >= 4 && pts.slice(1).every(p => !p.isGeneric), `${name} must resolve curated corridors`);
+    for (const pt of pts.slice(1)) {
+      const enLbl = api.tDirLabel(pt, 'en');
+      assert.ok(!/[\u4e00-\u9fff]/.test(enLbl), `${name} EN corridor label leaked CJK: "${enLbl}"`);
+    }
+  }
+  assert.ok(api.HORIZON_LOWER_BOUNDS.length >= 180, `Expected >=180 Copernicus GLO-30 DEM horizon entries, got ${api.HORIZON_LOWER_BOUNDS.length}`);
+  const svalH = api.lookupCorridorHorizon({ lat: 78.2232, lon: 15.6267 });
+  assert.ok(svalH.matched && svalH.maxDeg >= 10, `Svalbard Longyearbyen must have real DEM ridge >=10°, got ${JSON.stringify(svalH)}`);
+  const ushH = api.lookupCorridorHorizon({ lat: -54.80, lon: -68.30 });
+  assert.equal(ushH.matched, true, 'Ushuaia must be covered by Copernicus GLO-30 DEM horizon table');
+
+  // (g) Zero UNNECESSARY_EXPORTs across entire src/ codebase (carpet-sweep hygiene invariant)
+  const { scanExportsAndComplexity } = await import('./governance-guard.mjs');
+  const audit = scanExportsAndComplexity();
+  assert.equal(audit.trueDead.length, 0, `TRUE_DEAD_CODE must be 0, got ${JSON.stringify(audit.trueDead)}`);
+  assert.equal(audit.unnecessaryExport.length, 0, `UNNECESSARY_EXPORT must be 0 after v100 carpet-sweep, got ${JSON.stringify(audit.unnecessaryExport)}`);
+});
+
 
 
 

@@ -480,12 +480,14 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
 
   const CX = 160, CY = 160, R_OUTER = 146, R_MIN = 64, R_MAX = 112;
   const toRad = d => d * Math.PI / 180;
-  const oLat = Number(originPos?.lat), oLon = Number(originPos?.lon);
+  const oLat = typeof originPos?.lat === 'number' ? originPos.lat : NaN;
+  const oLon = typeof originPos?.lon === 'number' ? originPos.lon : NaN;
   const hasOrigin = Number.isFinite(oLat) && Number.isFinite(oLon);
   const fallbackBearing = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
 
   const computeBearingKm = (d) => {
-    const dLat = Number(d.lat), dLon = Number(d.lon);
+    const dLat = typeof d.lat === 'number' ? d.lat : NaN;
+    const dLon = typeof d.lon === 'number' ? d.lon : NaN;
     if (hasOrigin && Number.isFinite(dLat) && Number.isFinite(dLon) && (Math.abs(dLat - oLat) > 1e-4 || Math.abs(dLon - oLon) > 1e-4)) {
       const f1 = toRad(oLat), f2 = toRad(dLat), dl = toRad(dLon - oLon);
       const y = Math.sin(dl) * Math.cos(f2);

@@ -261,6 +261,19 @@ for (const c of CHASE_CORRIDORS) {
   }
 }
 
+// Standalone mountainous/fjord roadless & regional aurora hubs (non-corridor)
+const STANDALONE_HUBS = [
+  ['Svalbard Longyearbyen', 78.2232, 15.6267],
+  ['Nuuk (GL)', 64.1814, -51.6941],
+  ['Ilulissat (GL)', 69.2198, -51.0986],
+  ['Tórshavn (FO)', 62.0107, -6.7741],
+  ['Stewart Island (NZ)', -46.8989, 168.1282],
+  ['Punta Arenas (CL)', -53.1638, -70.9171],
+  ['El Calafate (AR)', -50.3379, -72.2648],
+  ['Churchill (CA)', 58.7684, -94.1650]
+];
+for (const [label, la, lo] of STANDALONE_HUBS) addTarget(label, la, lo);
+
 // Sort geographically by longitude/latitude so adjacent points reuse cached DEM tiles!
 targets.sort((a, b) => Math.floor(a.lat) - Math.floor(b.lat) || Math.floor(a.lon) - Math.floor(b.lon));
 
