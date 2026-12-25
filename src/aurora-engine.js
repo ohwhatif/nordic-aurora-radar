@@ -9,7 +9,7 @@ import { TERMS, term } from './glossary.js';
 import { HORIZON_LOWER_BOUNDS } from './horizon-data.js';
 import {
   SIMP_TO_TRAD_GEO, TRAD_TO_SIMP_GEO, CN_TO_TW_PLACES,
-  ZH_CITY_ALIASES, METAR_STATIONS, URBAN_GLARE_CENTERS
+  ZH_CITY_ALIASES, METAR_STATIONS, URBAN_GLARE_CENTERS, ASIA_CORRIDORS
 } from './geo-catalog.js';
 export { TERMS, term, HORIZON_LOWER_BOUNDS, METAR_STATIONS, URBAN_GLARE_CENTERS };
 
@@ -37,7 +37,7 @@ export function getLang() { return currentLang; }
 export function setLang(l) { currentLang = (l === 'en') ? 'en' : 'zh'; return currentLang; }
 export function isEn(lang) { return (lang || currentLang) === 'en'; }
 
-export const ENGINE_VERSION = 'v98';
+export const ENGINE_VERSION = 'v99';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -80,9 +80,20 @@ export function tSky(zhTxt, lang) {
   return map[zhTxt] || zhTxt;
 }
 
+const _ASIA_PLACE_EN = new Map(
+  ASIA_CORRIDORS.flatMap(c => c.pts.filter(p => p.labelEn).map(p => [
+    String(p.label).replace(/^往[東西南北]+\s*/, '').trim(),
+    String(p.labelEn).replace(/^(?:NE|NW|SE|SW|N|S|E|W)\s*·\s*|^(?:North|South|East|West)\s+/i, '').trim()
+  ]))
+);
+
 export function tDirLabel(lbl, lang) {
+  if (lbl && typeof lbl === 'object') {
+    if (isEn(lang) && lbl.labelEn) return String(lbl.labelEn);
+    lbl = lbl.label ?? '';
+  }
   if (!isEn(lang)) return String(lbl ?? '').replace(/^📍\s*/, '');
-  const s = String(lbl ?? '')
+  let s = String(lbl ?? '')
     .replace(/^📍\s*/, '')
     .replace('目前位置', 'Current Spot')
     .replace(/^[⬆️⬇️➡️⬅️]+\s*/, '')
@@ -94,6 +105,11 @@ export function tDirLabel(lbl, lang) {
     .replace(/^往西\s+(West\b)/i, 'W · $1')
     .replace('往北 ', 'North ').replace('往南 ', 'South ')
     .replace('往東 ', 'East ').replace('往西 ', 'West ');
+  if (/[\u4e00-\u9fff]/.test(s)) {
+    for (const [zhPlace, enPlace] of _ASIA_PLACE_EN) {
+      if (s.includes(zhPlace)) { s = s.replace(zhPlace, enPlace); break; }
+    }
+  }
   return s;
 }
 
@@ -277,7 +293,7 @@ export const EXTENDED_CORRIDORS = [
   ]}
 ];
 
-export const CHASE_CORRIDORS = [...NORDIC_CORRIDORS, ...GLOBAL_CORRIDORS, ...EXTENDED_CORRIDORS];
+export const CHASE_CORRIDORS = [...NORDIC_CORRIDORS, ...GLOBAL_CORRIDORS, ...EXTENDED_CORRIDORS, ...ASIA_CORRIDORS];
 
 // ====== Time, Geography & URL Helpers ======
 
@@ -999,6 +1015,19 @@ export function classifyViewingMode({ scoreObj, geom, effMoonPct = 0, lang } = {
     };
   }
   if (scoreObj.skyScore >= 55) {
+    const isRedStormHorizon = geom?.mode === 'low'
+      && Number(geom.elevUpperDeg) >= 8
+      && Number(geom.elevGreenDeg) < 4
+      && Number(scoreObj.effKp) >= 6.8;
+    if (isRedStormHorizon) {
+      const south = Number.isFinite(geom.azimuthDeg) && geom.azimuthDeg >= 90 && geom.azimuthDeg <= 270;
+      return {
+        tier: 'camera-red-lowlat',
+        text: en
+          ? `Low ${south ? 'southern' : 'northern'} red glow possible on 5–10s Night Mode (away from city lights)`
+          : `${south ? '南方' : '北方'}低空長曝 5–10 秒有機會拍出暗紅極光（需避開市區光害）`
+      };
+    }
     return {
       tier: 'camera-test',
       text: en ? 'Take a 5–10s phone test shot to check for faint glow' : '天空晴朗，可用手機長曝 5–10 秒試拍確認微光'
@@ -3804,13 +3833,15 @@ export function parseAuroraWatchUkXml(xmlText, lat = 55.95, lon = -3.19, nowMs =
 
 /**
  * Official INTERMAGNET / British Geological Survey GIN real-time 1-min observatories (`CORS *`, free, no key).
- * Closes global ground-magnetometer coverage gaps across New Zealand, Australia/Tasmania,
- * Greenland, Antarctica, and Sweden/Norway fallback (all verified live on imag-data.bgs.ac.uk).
+ * Closes global ground-magnetometer coverage gaps across Hokkaido/East Asia, Urals/Siberia,
+ * New Zealand, Australia/Tasmania, Greenland, Antarctica, and Sweden/Norway fallback (all verified live on imag-data.bgs.ac.uk).
  * Note: Low-latitude ring-current observatories (e.g. KAK 29.4° magLat, an official Kyoto Dst station)
  * are intentionally excluded so ring-current Dst (already ingested via kyotoDst) and diurnal Sq drift
  * are never double-counted as overhead auroral electrojet substorms.
  */
 export const INTERMAGNET_MAG_STATIONS = [
+  { code: 'MMB', name: 'Memambetsu (JP)',     lat:  43.910, lon: 144.189, low: 60, high: 160, regime: 'midlat-mpb' },
+  { code: 'ARS', name: 'Arti (RU)',           lat:  56.433, lon:  58.567, low: 65, high: 180, regime: 'auroral' },
   { code: 'EYR', name: 'Eyrewell (NZ)',       lat: -43.474, lon: 172.393, low: 70, high: 170, regime: 'midlat-mpb' },
   { code: 'CNB', name: 'Canberra (AU)',       lat: -35.315, lon: 149.363, low: 75, high: 180, regime: 'midlat-mpb' },
   { code: 'NAQ', name: 'Narsarsuaq (GL)',     lat:  61.160, lon: -45.440, low: 70, high: 220, regime: 'auroral' },

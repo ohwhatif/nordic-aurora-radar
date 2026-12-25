@@ -154,6 +154,7 @@ export const STATIC_TEXT_MAP = {
   shareBtnTxt: ['分享', 'Share'],
   pickerGrpNordic: ['北歐極光帶', 'Nordic aurora belt'],
   pickerGrpNa: ['北美與冰島', 'North America & Iceland'],
+  pickerGrpAsia: ['亞洲與北亞', 'Asia & Northern Eurasia'],
   pickerGrpSouth: ['南半球極光', 'Southern Hemisphere'],
   searchBtn: ['搜尋', 'Search'],
   ringSubLbl: pair(TERMS.index),
@@ -359,6 +360,7 @@ export function renderTrustStatGrid($, pos, en) {
   if (!tsG) return;
   const lat = Number(pos?.lat), lon = Number(pos?.lon);
   const inNordic = isInNordicMetBox(lat, lon);
+  const inJapan = Number.isFinite(lat) && Number.isFinite(lon) && lat >= 30 && lat <= 46 && lon >= 128 && lon <= 148;
   const inFmiMag = isInFmiNordicBox(lat, lon);
   const usgsMag = !inFmiMag ? findNearestUsgsMagStation(lat, lon) : null;
   const inAwuk = !inFmiMag && !usgsMag && isInUkMagBox(lat, lon);
@@ -380,7 +382,9 @@ export function renderTrustStatGrid($, pos, en) {
         : `<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live METAR 6h bias ≤55 km (+0–6h)</span></div>`) +
       (inNordic
         ? `<div class="ts-stat"><strong>4 Global Weather Models</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON (51 runs)</span></div>`
-        : `<div class="ts-stat"><strong>4 Global Weather Models</strong><span>ECMWF · UKMO · ICON · 51-run blend</span></div>`);
+        : (inJapan
+            ? `<div class="ts-stat"><strong>4 Global Weather Models</strong><span>JMA 5 km · ECMWF · UKMO · ICON (51 runs)</span></div>`
+            : `<div class="ts-stat"><strong>4 Global Weather Models</strong><span>ECMWF · UKMO · ICON · 51-run blend</span></div>`));
   } else {
     tsG.innerHTML =
       `<div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°）· IGRF-14</span></div>` +
@@ -398,7 +402,9 @@ export function renderTrustStatGrid($, pos, en) {
         : `<div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內 METAR 6h 偏差融合（+0–6h）</span></div>`) +
       (inNordic
         ? `<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>`
-        : `<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>ECMWF · UKMO · ICON · 51 組動態加權</span></div>`);
+        : (inJapan
+            ? `<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>JMA 5 km · ECMWF · UKMO · ICON</span></div>`
+            : `<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>ECMWF · UKMO · ICON · 51 組動態加權</span></div>`));
   }
 }
 

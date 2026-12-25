@@ -2986,9 +2986,9 @@ test('57. v51 UX & Product Fixes: Layered Clouds, FMI Mag SVG, Iceland Cams, Reg
   assert.ok(!appSrc.includes('open-meteo.com/en/docs'), 'Must never link users to developer open-meteo.com/en/docs');
   assert.ok(appSrc.includes("name: '挪威 · Tromsø'") && htmlSrc.includes('>挪威 · Tromsø<'), 'Default city must be Tromsø');
 
-  // (f) All 18 preset city chips carry bilingual data-lbl-zh & pure-English data-lbl-en
+  // (f) All 23 preset city chips carry bilingual data-lbl-zh & pure-English data-lbl-en
   const chipMatches = [...htmlSrc.matchAll(/<button[^>]*data-lbl-zh="([^"]+)"[^>]*data-lbl-en="([^"]+)"/g)];
-  assert.equal(chipMatches.length, 18, `All 18 preset chips must carry bilingual labels, got ${chipMatches.length}`);
+  assert.equal(chipMatches.length, 23, `All 23 preset chips must carry bilingual labels, got ${chipMatches.length}`);
   assert.ok(chipMatches.every(([, , enLbl]) => !/[\u4e00-\u9fff]/.test(enLbl)), 'EN chip labels must have zero CJK');
 
   // (g) v52 Scrub-bar never displays unreadable wide X–Y score/cloud ranges, and 24h chart renders at most 1 range halo (selected bar only)
@@ -3006,11 +3006,11 @@ test('57. v51 UX & Product Fixes: Layered Clouds, FMI Mag SVG, Iceland Cams, Reg
 test('58. v53 Clear-Sky Navigation Safety: No Generic Drive Links, EXTENDED_CORRIDORS, Radar 60km Dedup & Stay-Local Guard', async () => {
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
 
-  // (a) EXTENDED_CORRIDORS preserves legacy counts (10 Nordic + 8 Global) + adds 8 verified winter hubs (incl. Oslo) with >=0.30° separation
+  // (a) EXTENDED_CORRIDORS preserves legacy counts (10 Nordic + 8 Global) + adds 8 verified winter hubs + 9 Asia hubs
   assert.equal(api.NORDIC_CORRIDORS.length, 10);
   assert.equal(api.GLOBAL_CORRIDORS.length, 8);
   assert.equal(api.EXTENDED_CORRIDORS.length, 8);
-  assert.equal(api.CHASE_CORRIDORS.length, 26);
+  assert.equal(api.CHASE_CORRIDORS.length, 35);
   for (const c of api.EXTENDED_CORRIDORS) {
     assert.ok(c.pts.length >= 2 && c.pts.length <= 4, `Extended hub ${c.match} must have 2..4 routes`);
     const keys = new Set();
@@ -4608,7 +4608,8 @@ test('82. v80 4-Center Independent Global NWP Super-Ensemble & INTERMAGNET Globa
   const eq = api.findNearestIntermagnetStation(0.0, 0.0);            // Equatorial Atlantic -> null
   assert.equal(qtn?.code, 'EYR', `Queenstown must match Eyrewell (EYR), got ${qtn?.code}`);
   assert.equal(hba?.code, 'CNB', `Hobart must match Canberra (CNB), got ${hba?.code}`);
-  assert.equal(spk, null, `Sapporo must NOT match low-lat Kyoto Dst station KAK, got ${spk?.code}`);
+  assert.equal(spk?.code, 'MMB', `Sapporo must match non-Dst Hokkaido Memambetsu (MMB), got ${spk?.code}`);
+  assert.ok(api.INTERMAGNET_MAG_STATIONS.every(s => s.code !== 'KAK'), 'Low-lat Kyoto Dst station KAK must remain excluded');
   assert.equal(nuuk?.code, 'NAQ', `Nuuk must match Narsarsuaq (NAQ), got ${nuuk?.code}`);
   assert.equal(sba?.code, 'SBA', `McMurdo/Scott Base must match SBA, got ${sba?.code}`);
   assert.equal(eq, null, 'Location >1100km from any INTERMAGNET observatory must return null');
@@ -5460,7 +5461,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v98');
+  assert.equal(api.ENGINE_VERSION, 'v99');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5867,7 +5868,7 @@ test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Gl
     'Standby HUD header must wrap cleanly under a11y-large so city name never truncates to ellipsis');
   assert.ok(cssSrc.includes('body.a11y-large .fc-conf-btn { white-space: normal;'),
     '#fcConfBtn must allow clean wrapping under a11y-large/xlarge to prevent 24px XXL horizontal overflow');
-  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v98'"), 'sw.js CACHE_NAME must match v98');
+  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v99'"), 'sw.js CACHE_NAME must match v99');
 
   // (b) Zero NWP/ENS/MHD/Hp30/AUC jargon in traveler-facing Trust Sheet stat grid, verification card & confidence copy
   const { renderTrustStatGrid } = await import('../src/i18n.js');
@@ -5909,6 +5910,109 @@ test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Gl
   assert.ok(/overhead/i.test(vmTromso.heroCue),
     `Tromsø expanded-oval EN heroCue must explicitly mention overhead (never ambiguous southern-only), got "${vmTromso.heroCue}"`);
 });
+
+test('102. v99 Asia & Global Low-Lat Full-Stack Upgrade: 139+ METARs, MMB/ARS Magnetometers, Border-Safe Corridors, 630nm G3 Red-Aurora Camera Guidance & Hokkaido Roads', async () => {
+  // (a) Expanded live-verified Asian & Siberian METAR ceilometer coverage
+  assert.ok(api.METAR_STATIONS.length >= 135, `Expected >=135 global METAR stations, got ${api.METAR_STATIONS.length}`);
+  for (const [label, lat, lon, expectedIcao] of [
+    ['Wakkanai', 45.4156, 141.6731, 'RJCW'],
+    ['Monbetsu', 44.3563, 143.3544, 'RJEB'],
+    ['Nakashibetsu', 43.578, 144.960, 'RJCN'],
+    ['Norilsk', 69.3558, 88.1893, 'UOOO'],
+    ['Salekhard', 66.53, 66.60, 'USDD'],
+    ['Ulaanbaatar', 47.92, 106.92, 'ZMCK'],
+    ['Oskemen/Altay-W', 50.03, 82.50, 'UASK'],
+    ['Blagoveshchensk/Heihe', 50.25, 127.53, 'UHBB']
+  ]) {
+    const st = api.findNearestMetarStation(lat, lon, 120);
+    assert.equal(st?.icao, expectedIcao, `${label} must resolve to live METAR ${expectedIcao}, got ${st?.icao}`);
+  }
+
+  // (b) Live-verified Asian/Eurasian INTERMAGNET ground magnetometers (MMB Hokkaido & ARS Urals/Siberia)
+  const mmb = api.findNearestIntermagnetStation(43.4622, 143.7736);
+  assert.equal(mmb?.code, 'MMB', 'Rikubetsu must match JMA Memambetsu (MMB) observatory');
+  assert.equal(mmb?.regime, 'midlat-mpb', 'MMB must use midlat-mpb high-pass guard to avoid Sq/Dst double-counting');
+  assert.ok(mmb.distKm < 70, `Rikubetsu->MMB expected <70 km, got ${mmb.distKm}`);
+  const ars = api.findNearestIntermagnetStation(56.8389, 60.6057);
+  assert.equal(ars?.code, 'ARS', 'Yekaterinburg must match Arti (ARS) observatory');
+
+  // (c) Border-safe & ocean-safe curated Asian chase corridors
+  for (const [name, lat, lon, maxLat] of [
+    ['Wakkanai', 45.42, 141.67, 45.55],
+    ['Nayoro', 44.36, 142.46, 44.60],
+    ['Rikubetsu', 43.46, 143.77, 44.10],
+    ['Sapporo', 43.06, 141.35, 43.50],
+    ['Mohe', 52.97, 122.53, 53.55],
+    ['Altay/Hemu', 48.57, 87.44, 48.80],
+    ['Harbin', 45.76, 126.64, 46.20],
+    ['Murmansk', 68.96, 33.08, 69.40],
+    ['Yakutsk', 62.03, 129.73, 62.80]
+  ]) {
+    const pts = api.computeCompassPoints(lat, lon);
+    assert.ok(pts.length >= 4, `${name} must return here + >=3 curated corridors`);
+    assert.ok(pts.slice(1).every(p => !p.isGeneric && p.lat <= maxLat),
+      `${name} corridors must be curated and border/ocean safe (lat <= ${maxLat}): ${JSON.stringify(pts.slice(1))}`);
+  }
+
+  // (d) Hemisphere-honest 630nm G3 low-latitude red-aurora camera guidance (without inflating general score!)
+  const scHkdG3 = api.computeAuroraScore({
+    lat: 43.4622, lon: 143.7736, cloudNow: 5, sunAlt: -25,
+    kp: 7.0, bz: -15, speed: 620, dst: -110, pdyn: 12, effMoonPct: 10, mlt: 23.5
+  });
+  assert.ok(scHkdG3.total < 18, `Rikubetsu G3 general score must stay <18 (no false-alarm hype), got ${scHkdG3.total}`);
+  const geomHkdG3 = api.computeViewingGeometry({ lat: 43.4622, lon: 143.7736, kp: 7.0, mlt: 23.5, pdyn: 12, lang: 'zh' });
+  const modeZh = api.classifyViewingMode({ scoreObj: scHkdG3, geom: geomHkdG3, effMoonPct: 10, lang: 'zh' });
+  const modeEn = api.classifyViewingMode({ scoreObj: scHkdG3, geom: geomHkdG3, effMoonPct: 10, lang: 'en' });
+  assert.equal(modeZh.tier, 'camera-red-lowlat', 'Hokkaido G3 must classify as camera-red-lowlat');
+  assert.ok(modeZh.text.includes('北方低空') && modeZh.text.includes('暗紅極光'), `Unexpected ZH red-aurora text: ${modeZh.text}`);
+  assert.ok(/northern red glow/i.test(modeEn.text), `Unexpected EN red-aurora text: ${modeEn.text}`);
+
+  const { buildHeroViewModel } = await import('../src/copy-formatters.js');
+  const vmHkd = buildHeroViewModel({
+    pos: { lat: 43.4622, lon: 143.7736 }, sc: scHkdG3, kp: 7.0, mltNow: 23.5,
+    act: { actionType: 'sleep', title: '靜待後續' }, en: false
+  });
+  assert.equal(vmHkd.eyeTone, 'muted', 'Hokkaido G3 naked-eye tone must remain muted');
+  assert.ok(vmHkd.camText.includes('北方低空') && vmHkd.camText.includes('紅光'), `Unexpected Hokkaido G3 camText: ${vmHkd.camText}`);
+  assert.ok(vmHkd.heroCue.includes('北方低空') && vmHkd.heroCue.includes('暗紅極光'), `Unexpected Hokkaido G3 heroCue: ${vmHkd.heroCue}`);
+
+  // Southern hemisphere mirror: Melbourne G3 points SOUTH, never north
+  const scMelG3 = api.computeAuroraScore({
+    lat: -37.8136, lon: 144.9631, cloudNow: 5, sunAlt: -25,
+    kp: 7.0, bz: -15, speed: 620, dst: -110, pdyn: 12, effMoonPct: 10, mlt: 23.5
+  });
+  const geomMelG3 = api.computeViewingGeometry({ lat: -37.8136, lon: 144.9631, kp: 7.0, mlt: 23.5, pdyn: 12, lang: 'zh' });
+  const modeMelZh = api.classifyViewingMode({ scoreObj: scMelG3, geom: geomMelG3, effMoonPct: 10, lang: 'zh' });
+  if (modeMelZh.tier === 'camera-red-lowlat') {
+    assert.ok(modeMelZh.text.includes('南方低空') && !modeMelZh.text.includes('北方'), `Melbourne must point south: ${modeMelZh.text}`);
+  }
+
+  // (e) Asian search aliases, zero-CJK EN corridor labels, JMA 5 km Trust Sheet credit, Hokkaido official road links & Picker Asia group
+  assert.equal(api.normalizeChineseCityQuery('陸別'), 'Rikubetsu');
+  assert.equal(api.normalizeChineseCityQuery('名寄'), 'Nayoro');
+  assert.equal(api.normalizeChineseCityQuery('禾木'), 'Altay');
+  assert.equal(api.normalizeChineseCityQuery('北紅村'), 'Mohe');
+  assert.equal(api.normalizeChineseCityQuery('諾里爾斯克'), 'Norilsk');
+  assert.equal(api.normalizeChineseCityQuery('烏蘭巴托'), 'Ulaanbaatar');
+  for (const pt of api.computeCompassPoints(43.46, 143.77).slice(1)) {
+    const enLbl = api.tDirLabel(pt.label, 'en');
+    assert.ok(!/[\u4e00-\u9fff]/.test(enLbl), `Rikubetsu EN corridor label leaked CJK: "${enLbl}"`);
+  }
+
+  const { renderTrustStatGrid } = await import('../src/i18n.js');
+  const fakeJma = { innerHTML: '' };
+  renderTrustStatGrid((id) => (id === 'tsStatGrid' ? fakeJma : null), { lat: 43.4622, lon: 143.7736 }, true);
+  assert.ok(fakeJma.innerHTML.includes('JMA 5 km') && fakeJma.innerHTML.includes('MMB 1m Mag'),
+    `Hokkaido Trust Sheet must show JMA 5 km and MMB 1m Mag, got ${fakeJma.innerHTML}`);
+
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+  assert.ok(htmlSrc.includes('id="pickerGrpAsia"') && htmlSrc.includes('北海道陸別') && htmlSrc.includes('漠河 Mohe'),
+    'index.html picker must expose Asia & Northern Eurasia preset city group');
+  assert.ok(appSrc.includes('northern-road.ceri.go.jp/navi/') && appSrc.includes('info-road.hdb.hkd.mlit.go.jp'),
+    'src/app.js must provide official Hokkaido MLIT & CERI winter road links');
+});
+
 
 
 

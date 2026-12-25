@@ -152,6 +152,16 @@ const EPISODES = [
       { hr: '23:00', predCloud: 18, trueCloud: 18, kp: 6.0, bz: -12.4, speed: 640, sunAlt: -22, temp: 1, wind: 4, spread: 12, g1Watch: true },
       { hr: '00:00', predCloud: 22, trueCloud: 20, kp: 5.5, bz: -10.0, speed: 610, sunAlt: -24, temp: 0, wind: 3, spread: 14, g1Watch: true }
     ]
+  },
+  {
+    id: 'hokkaido_rikubetsu_g3_red_aurora',
+    name: 'Hokkaido Rikubetsu (37° MLAT) G3 630nm Red-Aurora Camera Honesty',
+    pos: { name: '日本 · 北海道陸別', nameEn: 'Japan · Rikubetsu', lat: 43.4622, lon: 143.7736, tz: 'Asia/Tokyo' },
+    rounds: [
+      { hr: '20:00', predCloud: 10, trueCloud: 12, kp: 5.0, bz: -6.0, speed: 480, dst: -35, sunAlt: -28, temp: -12, wind: 3, spread: 10, g1Watch: true },
+      { hr: '22:00', predCloud: 8, trueCloud: 10, kp: 7.0, bz: -15.0, speed: 620, dst: -110, sunAlt: -36, temp: -15, wind: 2, spread: 10, g1Watch: false },
+      { hr: '00:00', predCloud: 10, trueCloud: 10, kp: 8.5, bz: -24.0, speed: 780, dst: -260, sunAlt: -40, temp: -17, wind: 2, spread: 10, g1Watch: false }
+    ]
   }
 ];
 
@@ -161,12 +171,12 @@ function buildRealUiSnapshot(ep, rd, nextRd, travelMode, en) {
     ? { total: 0, skyScore: 100 - rd.predCloud, auroraScore: 0, darkScore: 98, isTooBright: false, magLat: Math.round(Math.abs(api.computeGeomagneticLat(ep.pos.lat, ep.pos.lon))), neededKp: 1, outOfZone: null, grade: 'NOAA 離線' }
     : api.computeAuroraScore({
         lat: ep.pos.lat, lon: ep.pos.lon, cloudNow: rd.predCloud, sunAlt: rd.sunAlt,
-        bz: rd.bz, speed: rd.speed, kp: rd.kp, newell: nw, preconditionedNewell60: nw, mlt: 23.0
+        bz: rd.bz, speed: rd.speed, kp: rd.kp, dst: rd.dst ?? null, newell: nw, preconditionedNewell60: nw, mlt: 23.0
       });
   const scNext = nextRd && !nextRd.noaaBlind
     ? api.computeAuroraScore({
         lat: ep.pos.lat, lon: ep.pos.lon, cloudNow: nextRd.predCloud, sunAlt: nextRd.sunAlt,
-        bz: nextRd.bz, speed: nextRd.speed, kp: nextRd.kp, mlt: 0.0
+        bz: nextRd.bz, speed: nextRd.speed, kp: nextRd.kp, dst: nextRd.dst ?? null, mlt: 0.0
       })
     : sc;
 
@@ -362,6 +372,34 @@ function runMiroFishGate() {
           logViol('SOUTH_HEMI_NORTH_LEAK', `${ep.id}#${rIdx}: ${allCopy.slice(0, 90)}`);
         } else if (/南方|south/i.test(`${allCopy} ${ui.stormDetail?.body || ''}`)) {
           trust += 4;
+        }
+      }
+
+      // 9b. Hokkaido Rikubetsu (37° MLAT): G1 blocks false hope, G3 keeps eye honest + surfaces 630nm red-aurora camera tip
+      if (ep.id === 'hokkaido_rikubetsu_g3_red_aurora') {
+        if (rIdx === 0) {
+          if (ui.sc.outOfZone !== 'need-storm' || ui.sc.total > 0) {
+            contraHit = true; trust -= 16;
+            logViol('HOKKAIDO_G1_FALSE_HOPE', `${ep.id}#0: outOfZone=${ui.sc.outOfZone} total=${ui.sc.total}`);
+          } else {
+            trust += 3;
+          }
+        } else if (rIdx === 1) {
+          const camHasRed = /紅光|red glow|5–10s/i.test(`${ui.vm.headline} ${ui.vm.camText} ${ui.vm.heroCue}`);
+          const eyeHonest = ui.vm.eyeTone === 'muted' && !/強極光|肉眼可見|Bright movement/i.test(`${ui.vm.headline} ${ui.vm.eyeText}`);
+          if (!camHasRed || !eyeHonest) {
+            contraHit = true; trust -= 15;
+            logViol('HOKKAIDO_G3_RED_CUE', `${ep.id}#1 (${en ? 'en' : 'zh'}): hl="${ui.vm.headline}" eye="${ui.vm.eyeText}" cam="${ui.vm.camText}"`);
+          } else {
+            trust += 5;
+          }
+        } else if (rIdx === 2) {
+          if (ui.sc.total < 18 || /南方|south/i.test(allCopy)) {
+            contraHit = true; trust -= 14;
+            logViol('HOKKAIDO_G4_MISS', `${ep.id}#2: total=${ui.sc.total} copy="${allCopy.slice(0, 80)}"`);
+          } else {
+            trust += 5;
+          }
         }
       }
 

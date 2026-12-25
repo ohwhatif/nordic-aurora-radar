@@ -2110,6 +2110,9 @@ function renderRoadLinks(pos, en) {
     if (pos.lat >= 59 && pos.lon >= -126 && pos.lon <= -102) links.push({ id: 'roadNwt', url: 'https://www.inf.gov.nt.ca/en/services/highways/highway-conditions', zh: '黃刀公路路況 ↗', en: 'NWT Highways ↗' });
   } else if (pos.lat >= 49 && pos.lat < 54 && pos.lon >= -120 && pos.lon <= -110) {
     links.push({ id: 'roadAb', url: 'https://511.alberta.ca/', zh: '亞伯達 511 路況 ↗', en: '511 Alberta ↗' });
+  } else if (pos.lat >= 41.3 && pos.lat <= 45.8 && pos.lon >= 139.3 && pos.lon <= 146.0) {
+    links.push({ id: 'roadJpHkd', url: 'https://northern-road.ceri.go.jp/navi/', zh: '北海道北之道 ↗', en: 'Hokkaido Northern Road ↗' });
+    links.push({ id: 'roadJpMlit', url: 'https://info-road.hdb.hkd.mlit.go.jp/RoadInfo/index.htm', zh: '國土交通省路況 ↗', en: 'MLIT Hokkaido Roads ↗' });
   } else if (pos.lat <= -34 && pos.lon >= 143) {
     if (pos.lon >= 165) links.push({ id: 'roadNz', url: 'https://www.journeys.nzta.govt.nz/', zh: '紐西蘭 NZTA 路況 ↗', en: 'NZTA Journeys ↗' });
     else if (pos.lat <= -40 && pos.lon <= 149) links.push({ id: 'roadTas', url: 'https://www.police.tas.gov.au/community-alerts/', zh: '塔斯馬尼亞路況 ↗', en: 'Tasmania Alerts ↗' });

@@ -119,9 +119,14 @@ export const ZH_CITY_ALIASES = Object.freeze([
   // Arctic Russia & Siberia
   [/摩爾曼斯克|摩尔曼斯克|捷里別爾卡|捷里别尔卡/, 'Murmansk'],
   [/雅庫茨克|雅库茨克/, 'Yakutsk'],
+  [/諾里爾斯克|诺里尔斯克/, 'Norilsk'],
+  [/薩列哈爾德|萨列哈尔德/, 'Salekhard'],
   [/伊爾庫茨克|伊尔库茨克|貝加爾湖|贝加尔湖/, 'Irkutsk'],
   [/聖彼得堡|圣彼得堡/, 'Saint Petersburg'],
   [/新西伯利亞|新西伯利亚/, 'Novosibirsk'],
+  [/葉卡捷琳堡|叶卡捷琳堡/, 'Yekaterinburg'],
+  [/海參崴|海参崴|符拉迪沃斯托克/, 'Vladivostok'],
+  [/堪察加/, 'Petropavlovsk-Kamchatsky'],
   // North America
   [/安克拉治|安克雷奇/, 'Anchorage'],
   [/費爾班克斯|费尔班克斯|阿拉斯加/, 'Fairbanks'],
@@ -139,25 +144,34 @@ export const ZH_CITY_ALIASES = Object.freeze([
   [/西雅圖|西雅图/, 'Seattle'],
   [/芝加哥/, 'Chicago'],
   [/波士頓|波士顿/, 'Boston'],
-  // East Asia (Northern China, Xinjiang, Hokkaido & major portals)
+  // East Asia (Northern China, Xinjiang, Mongolia, Hokkaido & major portals)
   [/哈爾濱|哈尔滨/, 'Harbin'],
-  [/漠河|北極村|北极村/, 'Mohe'],
+  [/漠河|北極村|北极村|北紅村|北红村/, 'Mohe'],
   [/呼倫貝爾|呼伦贝尔|海拉爾|海拉尔/, 'Hailar'],
+  [/根河/, 'Genhe'],
   [/滿洲里|满洲里/, 'Manzhouli'],
-  [/阿勒泰|喀納斯|喀纳斯/, 'Altay'],
+  [/阿勒泰|喀納斯|喀纳斯|禾木/, 'Altay'],
   [/烏魯木齊|乌鲁木齐/, 'Urumqi'],
+  [/烏蘭巴托|乌兰巴托/, 'Ulaanbaatar'],
   [/長春|长春/, 'Changchun'],
   [/瀋陽|沈阳/, 'Shenyang'],
+  [/大連|大连/, 'Dalian'],
   [/黑河/, 'Heihe'],
   [/齊齊哈爾|齐齐哈尔/, 'Qiqihar'],
   [/北京/, 'Beijing'],
   [/札幌|北海道/, 'Sapporo'],
   [/旭川/, 'Asahikawa'],
   [/稚內|稚内/, 'Wakkanai'],
+  [/名寄/, 'Nayoro'],
+  [/陸別|陆别/, 'Rikubetsu'],
+  [/紋別|纹别/, 'Monbetsu'],
+  [/中標津|中标津|知床/, 'Nakashibetsu'],
   [/函館|函馆/, 'Hakodate'],
   [/釧路|钏路/, 'Kushiro'],
   [/帶廣|带广/, 'Obihiro'],
   [/網走|网走|女滿別|女满别/, 'Abashiri'],
+  [/青森/, 'Aomori'],
+  [/首爾|首尔/, 'Seoul'],
   [/台北|臺北/, 'Taipei'],
   [/東京|东京/, 'Tokyo'],
   // Southern Hemisphere (NZ, Tasmania, Australia, Patagonia)
@@ -285,27 +299,47 @@ export const METAR_STATIONS = [
   { icao: 'EETN', iemId: 'EETN', name: 'Tallinn',            lat: 59.413,  lon: 24.833 },
   { icao: 'EVRA', iemId: 'EVRA', name: 'Riga',               lat: 56.924,  lon: 23.971 },
   { icao: 'EYVI', iemId: 'EYVI', name: 'Vilnius',            lat: 54.633,  lon: 25.283 },
-  // Arctic Russia & Siberia
+  // Arctic Russia, Urals, Siberia & Russian Far East
   { icao: 'ULMM', iemId: 'ULMM', name: 'Murmansk',           lat: 68.783,  lon: 32.750 },
   { icao: 'ULAA', iemId: 'ULAA', name: 'Arkhangelsk',        lat: 64.504,  lon: 40.728 },
   { icao: 'ULLI', iemId: 'ULLI', name: 'Saint Petersburg',   lat: 59.967,  lon: 30.300 },
+  { icao: 'USSS', iemId: 'USSS', name: 'Yekaterinburg',      lat: 56.745,  lon: 60.792 },
+  { icao: 'USDD', iemId: 'USDD', name: 'Salekhard',          lat: 66.591,  lon: 66.611 },
+  { icao: 'USRR', iemId: 'USRR', name: 'Surgut',             lat: 61.342,  lon: 73.422 },
+  { icao: 'UNOO', iemId: 'UNOO', name: 'Omsk',               lat: 54.964,  lon: 73.320 },
   { icao: 'UNNT', iemId: 'UNNT', name: 'Novosibirsk',        lat: 55.013,  lon: 82.651 },
+  { icao: 'UOOO', iemId: 'UOOO', name: 'Norilsk',            lat: 69.308,  lon: 87.322 },
   { icao: 'UNKL', iemId: 'UNKL', name: 'Krasnoyarsk',        lat: 56.033,  lon: 92.750 },
   { icao: 'UIII', iemId: 'UIII', name: 'Irkutsk',            lat: 52.267,  lon: 104.317 },
+  { icao: 'UIUU', iemId: 'UIUU', name: 'Ulan-Ude',           lat: 51.808,  lon: 107.443 },
+  { icao: 'UIAA', iemId: 'UIAA', name: 'Chita',              lat: 52.026,  lon: 113.310 },
+  { icao: 'UHBB', iemId: 'UHBB', name: 'Blagoveshchensk',    lat: 50.425,  lon: 127.412 },
   { icao: 'UEEE', iemId: 'UEEE', name: 'Yakutsk',            lat: 62.017,  lon: 129.717 },
+  { icao: 'UHHH', iemId: 'UHHH', name: 'Khabarovsk',         lat: 48.527,  lon: 135.184 },
+  { icao: 'UHSS', iemId: 'UHSS', name: 'Yuzhno-Sakhalinsk',  lat: 46.887,  lon: 142.719 },
   { icao: 'UHMM', iemId: 'UHMM', name: 'Magadan',            lat: 59.911,  lon: 150.720 },
-  // East Asia (Northern China, Xinjiang & Hokkaido)
+  { icao: 'UHPP', iemId: 'UHPP', name: 'Kamchatka',          lat: 53.175,  lon: 158.444 },
+  // Central & East Asia (Kazakhstan, Mongolia, Northern China, Korea & Hokkaido/Tohoku)
+  { icao: 'UACC', iemId: 'UACC', name: 'Astana',             lat: 51.024,  lon: 71.468 },
+  { icao: 'UASK', iemId: 'UASK', name: 'Oskemen',            lat: 50.027,  lon: 82.500 },
+  { icao: 'ZMCK', iemId: 'ZMCK', name: 'Ulaanbaatar',        lat: 47.651,  lon: 106.822 },
   { icao: 'ZYHB', iemId: 'ZYHB', name: 'Harbin',             lat: 45.623,  lon: 126.250 },
   { icao: 'ZYCC', iemId: 'ZYCC', name: 'Changchun',          lat: 43.996,  lon: 125.685 },
   { icao: 'ZYTX', iemId: 'ZYTX', name: 'Shenyang',           lat: 41.640,  lon: 123.483 },
+  { icao: 'ZYTL', iemId: 'ZYTL', name: 'Dalian',             lat: 38.961,  lon: 121.556 },
   { icao: 'ZWWW', iemId: 'ZWWW', name: 'Urumqi',             lat: 43.907,  lon: 87.474 },
   { icao: 'ZBAA', iemId: 'ZBAA', name: 'Beijing',            lat: 40.080,  lon: 116.585 },
+  { icao: 'RKNY', iemId: 'RKNY', name: 'Yangyang',           lat: 38.061,  lon: 128.669 },
+  { icao: 'RJCW', iemId: 'RJCW', name: 'Wakkanai',           lat: 45.404,  lon: 141.802 },
+  { icao: 'RJEB', iemId: 'RJEB', name: 'Monbetsu',           lat: 44.304,  lon: 143.404 },
+  { icao: 'RJCN', iemId: 'RJCN', name: 'Nakashibetsu',       lat: 43.578,  lon: 144.960 },
   { icao: 'RJCC', iemId: 'RJCC', name: 'Sapporo',            lat: 42.775,  lon: 141.692 },
   { icao: 'RJEC', iemId: 'RJEC', name: 'Asahikawa',          lat: 43.671,  lon: 142.448 },
   { icao: 'RJCH', iemId: 'RJCH', name: 'Hakodate',           lat: 41.770,  lon: 140.822 },
   { icao: 'RJCK', iemId: 'RJCK', name: 'Kushiro',            lat: 43.041,  lon: 144.193 },
   { icao: 'RJCB', iemId: 'RJCB', name: 'Obihiro',            lat: 42.733,  lon: 143.217 },
   { icao: 'RJCM', iemId: 'RJCM', name: 'Memanbetsu',         lat: 43.881,  lon: 144.164 },
+  { icao: 'RJSA', iemId: 'RJSA', name: 'Aomori',             lat: 40.733,  lon: 140.689 },
   // Southern Hemisphere (New Zealand, Tasmania, Victoria & Patagonia)
   { icao: 'NZQN', iemId: 'NZQN', name: 'Queenstown',         lat: -45.021, lon: 168.739 },
   { icao: 'NZDN', iemId: 'NZDN', name: 'Dunedin',            lat: -45.928, lon: 170.198 },
@@ -346,12 +380,18 @@ export const URBAN_GLARE_CENTERS = Object.freeze([
   { id: 'reykjavik',    name: '雷克雅維克',   nameEn: 'Reykjavik',        lat: 64.1466,  lon: -21.9426,  coreKm: 5,   domeKm: 18, peakL: 12 },
   { id: 'tromso',       name: 'Tromsø',       nameEn: 'Tromsø',           lat: 69.6492,  lon: 18.9553,   coreKm: 3,   domeKm: 10, peakL: 4.5 },
   { id: 'rovaniemi',    name: 'Rovaniemi',    nameEn: 'Rovaniemi',        lat: 66.5039,  lon: 25.7294,   coreKm: 3,   domeKm: 10, peakL: 4.0 },
-  // Arctic Russia & Siberia
+  // Arctic Russia, Urals, Siberia & Far East
   { id: 'murmansk',     name: '摩爾曼斯克',   nameEn: 'Murmansk',         lat: 68.9585,  lon: 33.0827,   coreKm: 6,   domeKm: 20, peakL: 13 },
   { id: 'stpetersburg', name: '聖彼得堡',     nameEn: 'Saint Petersburg', lat: 59.9343,  lon: 30.3351,   coreKm: 18,  domeKm: 52, peakL: 36 },
+  { id: 'yekaterinburg',name: '葉卡捷琳堡',   nameEn: 'Yekaterinburg',    lat: 56.8389,  lon: 60.6057,   coreKm: 13,  domeKm: 38, peakL: 26 },
+  { id: 'omsk',         name: '鄂木斯克',     nameEn: 'Omsk',             lat: 54.9885,  lon: 73.3242,   coreKm: 11,  domeKm: 32, peakL: 22 },
   { id: 'novosibirsk',  name: '新西伯利亞',   nameEn: 'Novosibirsk',      lat: 55.0084,  lon: 82.9357,   coreKm: 12,  domeKm: 36, peakL: 24 },
+  { id: 'norilsk',      name: '諾里爾斯克',   nameEn: 'Norilsk',          lat: 69.3558,  lon: 88.1893,   coreKm: 5,   domeKm: 16, peakL: 10 },
+  { id: 'krasnoyarsk',  name: '克拉斯諾亞爾斯克', nameEn: 'Krasnoyarsk',  lat: 56.0153,  lon: 92.8932,   coreKm: 11,  domeKm: 34, peakL: 22 },
   { id: 'irkutsk',      name: '伊爾庫茨克',   nameEn: 'Irkutsk',          lat: 52.2869,  lon: 104.3050,  coreKm: 8,   domeKm: 26, peakL: 16 },
   { id: 'yakutsk',      name: '雅庫茨克',     nameEn: 'Yakutsk',          lat: 62.0355,  lon: 129.6755,  coreKm: 6,   domeKm: 20, peakL: 13 },
+  { id: 'khabarovsk',   name: '伯力',         nameEn: 'Khabarovsk',       lat: 48.4827,  lon: 135.0838,  coreKm: 9,   domeKm: 28, peakL: 18 },
+  { id: 'vladivostok',  name: '海參崴',       nameEn: 'Vladivostok',      lat: 43.1155,  lon: 131.8855,  coreKm: 9,   domeKm: 28, peakL: 18 },
   // UK, Ireland & Continental Europe
   { id: 'london',       name: '倫敦',         nameEn: 'London',           lat: 51.5074,  lon: -0.1278,   coreKm: 22,  domeKm: 55, peakL: 36 },
   { id: 'berlin',       name: '柏林',         nameEn: 'Berlin',           lat: 52.5200,  lon: 13.4050,   coreKm: 16,  domeKm: 45, peakL: 30 },
@@ -380,15 +420,19 @@ export const URBAN_GLARE_CENTERS = Object.freeze([
   { id: 'montreal',     name: '蒙特婁',       nameEn: 'Montreal',         lat: 45.5017,  lon: -73.5673,  coreKm: 16,  domeKm: 45, peakL: 30 },
   { id: 'quebec',       name: '魁北克市',     nameEn: 'Quebec City',      lat: 46.8139,  lon: -71.2080,  coreKm: 10,  domeKm: 30, peakL: 20 },
   { id: 'boston',       name: '波士頓',       nameEn: 'Boston',           lat: 42.3601,  lon: -71.0589,  coreKm: 16,  domeKm: 46, peakL: 32 },
-  // East Asia (Northern China, Xinjiang & Hokkaido)
+  // East Asia (Northern China, Mongolia, Xinjiang, Korea & Hokkaido/Tohoku)
   { id: 'harbin',       name: '哈爾濱',       nameEn: 'Harbin',           lat: 45.7567,  lon: 126.6424,  coreKm: 18,  domeKm: 52, peakL: 42 },
   { id: 'changchun',    name: '長春',         nameEn: 'Changchun',        lat: 43.8868,  lon: 125.3245,  coreKm: 15,  domeKm: 44, peakL: 34 },
   { id: 'shenyang',     name: '瀋陽',         nameEn: 'Shenyang',         lat: 41.8057,  lon: 123.4315,  coreKm: 16,  domeKm: 48, peakL: 36 },
+  { id: 'dalian',       name: '大連',         nameEn: 'Dalian',           lat: 38.9140,  lon: 121.6147,  coreKm: 14,  domeKm: 40, peakL: 30 },
   { id: 'beijing',      name: '北京',         nameEn: 'Beijing',          lat: 39.9042,  lon: 116.4074,  coreKm: 24,  domeKm: 65, peakL: 48 },
   { id: 'urumqi',       name: '烏魯木齊',     nameEn: 'Urumqi',           lat: 43.8256,  lon: 87.6168,   coreKm: 13,  domeKm: 38, peakL: 28 },
+  { id: 'ulaanbaatar',  name: '烏蘭巴托',     nameEn: 'Ulaanbaatar',      lat: 47.9189,  lon: 106.9176,  coreKm: 10,  domeKm: 30, peakL: 20 },
+  { id: 'seoul',        name: '首爾',         nameEn: 'Seoul',            lat: 37.5665,  lon: 126.9780,  coreKm: 24,  domeKm: 64, peakL: 46 },
   { id: 'sapporo',      name: '札幌',         nameEn: 'Sapporo',          lat: 43.0618,  lon: 141.3545,  coreKm: 13,  domeKm: 38, peakL: 28 },
   { id: 'asahikawa',    name: '旭川',         nameEn: 'Asahikawa',        lat: 43.7706,  lon: 142.3650,  coreKm: 6,   domeKm: 20, peakL: 13 },
   { id: 'hakodate',     name: '函館',         nameEn: 'Hakodate',         lat: 41.7687,  lon: 140.7288,  coreKm: 6,   domeKm: 18, peakL: 12 },
+  { id: 'aomori',       name: '青森',         nameEn: 'Aomori',           lat: 40.8222,  lon: 140.7474,  coreKm: 6,   domeKm: 18, peakL: 12 },
   // Southern Hemisphere (Australia, New Zealand & South Africa)
   { id: 'melbourne',    name: '墨爾本',       nameEn: 'Melbourne',        lat: -37.8136, lon: 144.9631,  coreKm: 18,  domeKm: 50, peakL: 32 },
   { id: 'hobart',       name: '荷巴特',       nameEn: 'Hobart',           lat: -42.8821, lon: 147.3272,  coreKm: 6,   domeKm: 20, peakL: 12 },
@@ -398,3 +442,63 @@ export const URBAN_GLARE_CENTERS = Object.freeze([
   { id: 'dunedin',      name: '但尼丁',       nameEn: 'Dunedin',          lat: -45.8788, lon: 170.5028,  coreKm: 5,   domeKm: 16, peakL: 8 },
   { id: 'capetown',     name: '開普敦',       nameEn: 'Cape Town',        lat: -33.9249, lon: 18.4241,   coreKm: 14,  domeKm: 40, peakL: 26 }
 ]);
+
+/**
+ * Curated border-safe & winter-verified Asian & Eurasian aurora chase corridors.
+ * Prevents generic 60 km spokes from crossing international borders (CN/RU Amur river,
+ * Xinjiang/KZ/MN passes) or routing onto frozen straits / closed winter mountain roads.
+ */
+export const ASIA_CORRIDORS = [
+  { match: [45.42, 141.67], pts: [ // Wakkanai (Northernmost Hokkaido — Soya Strait to north)
+    { key: 'E', label: '往東 宗谷岬', labelEn: 'East Cape Soya', lat: 45.5228, lon: 141.9367, roadKm: 31, roadNote: '國道 238 號海岸·北向無遮蔽', roadNoteEn: 'Hwy 238 coast · open northern horizon', isOcean: false },
+    { key: 'S', label: '往南 豐富佐呂別', labelEn: 'South Sarobetsu', lat: 45.1025, lon: 141.7736, roadKm: 43, roadNote: '國道 40 號·原野暗空留意吹雪', roadNoteEn: 'Hwy 40 · dark plain, watch drifting snow', isOcean: false },
+    { key: 'W', label: '往西南 拔海海岸', labelEn: 'SW · Bakkai Coast', lat: 45.3119, lon: 141.6186, roadKm: 17, roadNote: '道道 106 號沿海·強側風注意', roadNoteEn: 'Coastal Rt 106 · strong crosswinds', isOcean: false }
+  ]},
+  { match: [44.36, 142.46], pts: [ // Nayoro (Northern Hokkaido observatory hub)
+    { key: 'N', label: '往北 美深', labelEn: 'North Bifuka', lat: 44.4810, lon: 142.3530, roadKm: 24, roadNote: '國道 40 號主幹道·暗空開闊', roadNoteEn: 'Hwy 40 main road · open dark sky', isOcean: false },
+    { key: 'E', label: '往東 紋別', labelEn: 'East Monbetsu', lat: 44.3563, lon: 143.3544, roadKm: 82, roadNote: '國道 239 號越嶺·鄂霍次克晴空區', roadNoteEn: 'Hwy 239 pass · Okhotsk dry zone', isOcean: false },
+    { key: 'S', label: '往南 士別', labelEn: 'South Shibetsu', lat: 44.1786, lon: 142.3999, roadKm: 23, roadNote: '國道 40 號主幹道', roadNoteEn: 'Main highway Hwy 40', isOcean: false },
+    { key: 'W', label: '往西北 初山別', labelEn: 'NW · Shosanbetsu', lat: 44.5256, lon: 141.7664, roadKm: 74, roadNote: '日本海沿岸暗空區·留意強側風', roadNoteEn: 'Sea of Japan dark coast · crosswinds', isOcean: false }
+  ]},
+  { match: [43.46, 143.77], pts: [ // Rikubetsu (Eastern Hokkaido dark-sky observatory town)
+    { key: 'N', label: '往東北 網走海岸', labelEn: 'NE · Abashiri Coast', lat: 44.0206, lon: 144.2735, roadKm: 79, roadNote: '鄂霍次克海開闊北向視野', roadNoteEn: 'Okhotsk coast · open northern view', isOcean: false },
+    { key: 'E', label: '往東 屈斜路湖', labelEn: 'East Lake Kussharo', lat: 43.6272, lon: 144.3315, roadKm: 63, roadNote: '國道 243 號山嶺·暗空留意蝦夷鹿', roadNoteEn: 'Hwy 243 pass · dark lake, watch deer', isOcean: false },
+    { key: 'S', label: '往南 足寄十勝', labelEn: 'South Ashoro', lat: 43.2414, lon: 143.5514, roadKm: 32, roadNote: '國道 242 號·十勝背風晴空率高', roadNoteEn: 'Hwy 242 · Tokachi rain-shadow clear sky', isOcean: false },
+    { key: 'W', label: '往西北 置戶', labelEn: 'NW · Oketo', lat: 43.6756, lon: 143.5889, roadKm: 33, roadNote: '國道 242 號內陸·極寒防黑冰', roadNoteEn: 'Hwy 242 inland · watch black ice', isOcean: false }
+  ]},
+  { match: [43.06, 141.35], pts: [ // Sapporo (Western Hokkaido — clears urban glare)
+    { key: 'N', label: '往北 石狩厚田', labelEn: 'North Atsuta Coast', lat: 43.3944, lon: 141.4342, roadKm: 43, roadNote: '國道 231 號海濱·北向無光害', roadNoteEn: 'Hwy 231 coast · dark northern sky', isOcean: false },
+    { key: 'E', label: '往東北 新篠津', labelEn: 'NE · Shinshinotsu', lat: 43.2267, lon: 141.6486, roadKm: 38, roadNote: '開闊農地·冬季留意吹雪能見度', roadNoteEn: 'Open farmland · watch blowing snow', isOcean: false },
+    { key: 'W', label: '往西 余市海岸', labelEn: 'West Yoichi Coast', lat: 43.1950, lon: 140.7790, roadKm: 59, roadNote: '後志自動車道·海灣北向視野', roadNoteEn: 'Shiribeshi Expwy · open north bay', isOcean: false },
+    { key: 'S', label: '往南 支笏湖', labelEn: 'South Lake Shikotsu', lat: 42.7717, lon: 141.4047, roadKm: 46, roadNote: '國道 453 號山路結冰·留意蝦夷鹿', roadNoteEn: 'Hwy 453 icy road · watch deer', isOcean: false }
+  ]},
+  { match: [52.97, 122.53], pts: [ // Mohe (Northernmost China — strictly south of Amur/RU border)
+    { key: 'N', label: '往北 北極村', labelEn: 'North Beiji Village', lat: 53.4795, lon: 122.3568, roadKm: 78, roadNote: '漠北公路·暗空區留意 -35°C 極寒', roadNoteEn: 'Mobei Hwy · dark village, -35°C cold', isOcean: false },
+    { key: 'E', label: '往東北 北紅村', labelEn: 'NE · Beihong Village', lat: 53.5050, lon: 123.1645, roadKm: 135, roadNote: '原始林區雪路·極暗先加滿油', roadNoteEn: 'Forest snow road · ultra-dark, fuel first', isOcean: false },
+    { key: 'S', label: '往南 圖強', labelEn: 'South Tuqiang', lat: 52.9410, lon: 122.7900, roadKm: 28, roadNote: 'G331 主幹道·清雪路況較佳', roadNoteEn: 'Main Hwy G331 · well-plowed', isOcean: false },
+    { key: 'W', label: '往西 洛古河村', labelEn: 'West Luoguhe', lat: 53.2683, lon: 121.5647, roadKm: 95, roadNote: '黑龍江源頭暗空·邊境檢查帶證件', roadNoteEn: 'Border dark-sky village · carry ID', isOcean: false }
+  ]},
+  { match: [48.57, 87.44], pts: [ // Altay / Hemu (Northern Xinjiang — strictly inside CN border)
+    { key: 'N', label: '往西北 喀納斯湖口', labelEn: 'NW · Kanas Gate', lat: 48.7170, lon: 87.0190, roadKm: 58, roadNote: '山區盤山雪路·須四驅雪胎', roadNoteEn: 'Mountain snow pass · 4WD snow tires', isOcean: false },
+    { key: 'S', label: '往南 布爾津', labelEn: 'South Burqin', lat: 47.7040, lon: 86.8620, roadKm: 112, roadNote: 'S232 幹道·河谷晴空率高', roadNoteEn: 'S232 highway · drier river valley', isOcean: false },
+    { key: 'E', label: '往東南 阿勒泰郊區', labelEn: 'SE · Altay Outskirts', lat: 47.8450, lon: 88.1410, roadKm: 96, roadNote: '山路冬季可能封閉·行前查路況', roadNoteEn: 'Winter pass closures · check roads first', isOcean: false }
+  ]},
+  { match: [45.76, 126.64], pts: [ // Harbin (Northeast China — clears urban glare dome)
+    { key: 'N', label: '往北 呼蘭北岸', labelEn: 'North Hulan Shore', lat: 46.0850, lon: 126.6100, roadKm: 42, roadNote: '避開市區光害·北方視野開闊', roadNoteEn: 'Clears city glow · open northern sky', isOcean: false },
+    { key: 'E', label: '往東 賓縣二龍山', labelEn: 'East Erlongshan', lat: 45.7240, lon: 127.3920, roadKm: 68, roadNote: '哈同高速主幹道·低光害湖區', roadNoteEn: 'Hatong Expwy · low-glare lakeside', isOcean: false },
+    { key: 'W', label: '往西北 肇東郊區', labelEn: 'NW · Zhaodong', lat: 46.0680, lon: 125.9860, roadKm: 65, roadNote: '綏滿高速·平原地平線無遮蔽', roadNoteEn: 'Suiman Expwy · flat open horizon', isOcean: false },
+    { key: 'S', label: '往東南 金龍山', labelEn: 'SE · Jinlongshan', lat: 45.4750, lon: 127.2720, roadKm: 58, roadNote: '低光害山麓·留意夜間路面結冰', roadNoteEn: 'Low-glare hills · watch night ice', isOcean: false }
+  ]},
+  { match: [68.96, 33.08], pts: [ // Murmansk (Arctic Russia — Kola Peninsula)
+    { key: 'E', label: '往東北 捷里別爾卡', labelEn: 'NE · Teriberka', lat: 69.1645, lon: 35.1430, roadKm: 128, roadNote: '極地苔原路·暴風雪極易封路', roadNoteEn: 'Arctic tundra road · blizzard closures', isOcean: false },
+    { key: 'N', label: '往西北 烏拉古巴', labelEn: 'NW · Ura-Guba', lat: 69.2950, lon: 32.8350, roadKm: 45, roadNote: '巴倫支峽灣暗空·避開市區光害', roadNoteEn: 'Dark fjord · clears city light dome', isOcean: false },
+    { key: 'S', label: '往南 洛沃澤羅', labelEn: 'South Lovozero', lat: 68.0060, lon: 35.0160, roadKm: 165, roadNote: 'R21 內陸主幹道·背風晴空率高', roadNoteEn: 'R21 inland road · higher clear-sky odds', isOcean: false },
+    { key: 'W', label: '往西 托洛馬河谷', labelEn: 'West Tuloma', lat: 68.7820, lon: 32.2200, roadKm: 44, roadNote: '西向主幹道·低光害開闊林區', roadNoteEn: 'West highway · low-glare open forest', isOcean: false }
+  ]},
+  { match: [62.03, 129.73], pts: [ // Yakutsk (Siberia — Lena Valley)
+    { key: 'N', label: '往北 納姆齊', labelEn: 'North Namtsy', lat: 62.7180, lon: 129.6650, roadKm: 84, roadNote: '納姆公路·勒拿河谷開闊暗空', roadNoteEn: 'Namtsy Rd · wide dark Lena valley', isOcean: false },
+    { key: 'S', label: '往南 波克羅夫斯克', labelEn: 'South Pokrovsk', lat: 61.4830, lon: 129.1460, roadKm: 78, roadNote: '勒拿河西岸幹道·極寒防結冰', roadNoteEn: 'West Lena road · extreme cold warning', isOcean: false },
+    { key: 'W', label: '往西 維柳伊公路', labelEn: 'West Vilyuy Hwy', lat: 62.1050, lon: 128.5900, roadKm: 64, roadNote: 'A331 主幹道·遠離市區冰霧', roadNoteEn: 'A331 highway · clears urban ice fog', isOcean: false }
+  ]}
+];
+

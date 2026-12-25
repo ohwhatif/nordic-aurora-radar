@@ -608,11 +608,24 @@ export function buildHeroViewModel({
       camText = en ? 'Unlikely to register' : '暫不易拍到極光';
       camTone = 'muted';
     } else {
-      headline = en ? 'Quiet Geomagnetic Activity' : '極光活動偏弱';
-      eyeText = en ? 'Very faint, hard to spot' : '極淡，多難辨識';
-      eyeTone = 'muted';
-      camText = en ? 'Only faint glow at best' : '長曝僅偶見微光';
-      camTone = 'amber';
+      const vd = resolveViewDir();
+      const isLowLatRedCam = skyScore >= 55 && vd.geom?.mode === 'low'
+        && Number(vd.geom.elevUpperDeg) >= 8 && Number(vd.geom.elevGreenDeg) < 4
+        && Math.max(kp ?? 0, sc.effKp ?? 0) >= 6.8;
+      if (isLowLatRedCam) {
+        pillTone = 'amber';
+        headline = en ? 'Low-Horizon Red Glow (Camera)' : '低空紅極光 · 建議長曝試拍';
+        eyeText = en ? 'Too faint for naked eye' : '肉眼難見，僅極淡紅暈';
+        eyeTone = 'muted';
+        camText = en ? `Try 5–10s ${vd.dirEn} horizon` : `${vd.dirZh}低空，長曝試拍紅光`;
+        camTone = 'amber';
+      } else {
+        headline = en ? 'Quiet Geomagnetic Activity' : '極光活動偏弱';
+        eyeText = en ? 'Very faint, hard to spot' : '極淡，多難辨識';
+        eyeTone = 'muted';
+        camText = en ? 'Only faint glow at best' : '長曝僅偶見微光';
+        camTone = 'amber';
+      }
     }
   }
 
@@ -621,6 +634,9 @@ export function buildHeroViewModel({
   let heroCue = stripEmDash(act.title || '');
   let heroSub = '';
   const inStrongGlare = Boolean(urbanGlare?.level === 'strong' && !urbanGlare.stormPierces);
+  const lowLatRedActive = !sc.outOfZone && !sc.isTooBright && total < 18 && skyScore >= 55
+    && Math.max(kp ?? 0, sc.effKp ?? 0) >= 6.8
+    && (() => { const g = resolveViewDir().geom; return g?.mode === 'low' && Number(g.elevUpperDeg) >= 8 && Number(g.elevGreenDeg) < 4; })();
   if (act.actionType === 'drive') {
     heroCue = stripEmDash(act.title || '');
     heroSub = stripEmDash(act.lead || '');
@@ -706,6 +722,13 @@ export function buildHeroViewModel({
         ? (en ? `Low chance tonight · ${nextLbl} looks better` : `今晚機率偏低，${nextLbl}機會較佳`)
         : (en ? 'Low chance right now · check back later' : '目前機率偏低，可先休息稍後再看');
     }
+  }
+
+  if (lowLatRedActive && act.actionType !== 'drive') {
+    const { dirZh, dirEn } = resolveViewDir();
+    heroCue = en
+      ? `Avoid city lights · try 5–10s camera exposure low on the ${dirEn} horizon`
+      : `避開市區光害，朝${dirZh}低空長曝 5–10 秒試拍暗紅極光`;
   }
 
   // Universal urban-glare safety net: never let a clear-sky strong-glare session slip through unwarned

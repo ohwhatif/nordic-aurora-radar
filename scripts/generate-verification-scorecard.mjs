@@ -39,8 +39,8 @@ function toFinite(v) {
   return Number.isFinite(n) ? n : NaN;
 }
 
-// 24 diverse global aurora-belt airports matching src/aurora-engine.js METAR_STATIONS
-// (10 Nordic MEPS 2.5km + 3 Iceland/Greenland + 6 Alaska/Canada + 5 Mid-Lat & Southern Hemisphere)
+// 28 diverse global aurora-belt airports matching src/geo-catalog.js METAR_STATIONS
+// (10 Nordic MEPS 2.5km + 3 Iceland/Greenland + 6 Alaska/Canada + 6 Eurasia/East Asia + 3 Southern Hemisphere)
 const AIRPORTS = [
   { icao: 'ENTC', name: 'Tromsø',      lat: 69.683,  lon: 18.919,   nordic: true  },
   { icao: 'ENAT', name: 'Alta',        lat: 69.976,  lon: 23.372,   nordic: true  },
@@ -62,6 +62,10 @@ const AIRPORTS = [
   { icao: 'CYYQ', name: 'Churchill',   lat: 58.739,  lon: -94.065,  nordic: false },
   { icao: 'CYYC', name: 'Calgary',     lat: 51.114,  lon: -114.020, nordic: false },
   { icao: 'EGPH', name: 'Edinburgh',   lat: 55.950,  lon: -3.373,   nordic: false },
+  { icao: 'ULMM', name: 'Murmansk',    lat: 68.783,  lon: 32.750,   nordic: false },
+  { icao: 'UEEE', name: 'Yakutsk',     lat: 62.017,  lon: 129.717,  nordic: false },
+  { icao: 'ZYHB', name: 'Harbin',      lat: 45.623,  lon: 126.250,  nordic: false },
+  { icao: 'RJCW', name: 'Wakkanai',    lat: 45.404,  lon: 141.802,  nordic: false },
   { icao: 'RJCC', name: 'Sapporo',     lat: 42.775,  lon: 141.692,  nordic: false },
   { icao: 'NZQN', name: 'Queenstown',  lat: -45.021, lon: 168.739,  nordic: false },
   { icao: 'YMHB', name: 'Hobart',      lat: -42.836, lon: 147.510,  nordic: false },
@@ -746,10 +750,10 @@ async function run() {
     }
   }
 
-  // Trim all rolling ledgers to 30 days (sized for 24 global stations × 4 leads × 4 runs/day × 30d)
-  ledger.cloudPending = stillPending.filter(x => x.validMs >= cutoff30d).slice(-2000);
-  ledger.cloudGraded = ledger.cloudGraded.filter(x => x.validMs >= cutoff30d).slice(-12000);
-  ledger.cloudZeroLead = ledger.cloudZeroLead.filter(x => x.ts >= cutoff30d).slice(-3500);
+  // Trim all rolling ledgers to 30 days (sized for 28 global stations × 4 leads × 4 runs/day × 30d)
+  ledger.cloudPending = stillPending.filter(x => x.validMs >= cutoff30d).slice(-2400);
+  ledger.cloudGraded = ledger.cloudGraded.filter(x => x.validMs >= cutoff30d).slice(-15000);
+  ledger.cloudZeroLead = ledger.cloudZeroLead.filter(x => x.ts >= cutoff30d).slice(-4200);
 
   // Compute cloud stats (prefer prospective graded once >= 12 samples exist, otherwise report zero-lead + prospective counts honestly)
   const useProspective = ledger.cloudGraded.length >= 12;

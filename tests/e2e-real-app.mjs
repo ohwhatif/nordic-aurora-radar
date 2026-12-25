@@ -1404,6 +1404,34 @@ const SCENARIOS = [
     }
   },
   {
+    id: 'hokkaido-rikubetsu-g3-red',
+    label: 'Hokkaido Rikubetsu 19px: G3 630nm red-aurora camera cue + MMB mag + JMA 5km + Hokkaido roads & corridors',
+    query: '?lat=43.4622&lon=143.7736&name=日本 · 北海道陸別&nameEn=Japan · Rikubetsu',
+    lat: 43.4622, lon: 143.7736, tz: 'Asia/Tokyo', utcOff: 32400, rootPx: 19, lang: 'zh', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 10, 25, 13, 30, 0),
+    kpNow: 7.0, bz: -15.0, speed: 620, ov: 0, hpi: 110, metCloud: 8, omCloud: 8,
+    interBayDrop: 85,
+    verify(r) {
+      const errs = [];
+      if (!r.roadVisible || !r.roadText.includes('北海道北之道') || !r.roadText.includes('國土交通省')) {
+        errs.push(`Hokkaido Rikubetsu must show official Hokkaido MLIT/CERI road links, got visible=${r.roadVisible} "${r.roadText}"`);
+      }
+      if (!r.tsStatText.includes('MMB') || !r.tsStatText.includes('JMA 5 km')) {
+        errs.push(`Hokkaido Trust Sheet must credit MMB magnetometer and JMA 5 km model, got "${r.tsStatText}"`);
+      }
+      if (!r.compassHtml.includes('網走海岸') && !r.compassHtml.includes('足寄十勝')) {
+        errs.push('Hokkaido Rikubetsu must use curated Hokkaido corridors instead of generic 60 km spokes');
+      }
+      if (!/低空紅極光|紅光/.test(`${r.vHeadline} ${r.dtCamVal}`)) {
+        errs.push(`Hokkaido G3 storm must surface 630nm low-horizon red-aurora camera cue, got hl="${r.vHeadline}" cam="${r.dtCamVal}"`);
+      }
+      if (!/肉眼難見|極淡/.test(r.dtEyeVal)) {
+        errs.push(`Hokkaido G3 storm must keep naked-eye guidance honest, got eye="${r.dtEyeVal}"`);
+      }
+      return errs;
+    }
+  },
+  {
     id: 'mobile-offline-fjord',
     label: 'Mobile 390×844 Offline Fjord PWA: Graceful Windy Offline Placeholder (Zero Uncaught Errors)',
     query: '?lat=69.6492&lon=18.9553',
