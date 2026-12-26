@@ -13,7 +13,7 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    - cron: '37 7 * * *'
+    - cron: '37 1,7,13,19 * * *'
   workflow_dispatch:
 
 jobs:
@@ -43,9 +43,11 @@ jobs:
         run: node tests/mirofish-crowd.test.mjs
       - name: Run Gate 11 Governance, 3-Bucket Dead-Code, Complexity Ratchets & Immutable-Judge PR Guard
         run: node tests/governance-guard.mjs --pr-guard
-      - name: Run 27-case real-iPhone (Portrait + Safe-Area Landscape), iPad Mini/Air, Desktop (1024/1280 ZH+EN), multi-font & red-mode UI QA gate
+      - name: Run Gate 12 Exhaustive State-Machine, 17-Source Real-API Golden & 2,688-Case Cross-Panel Coherence Audit
+        run: node tests/state-machine-audit.mjs
+      - name: Run 29-case real-iPhone (Portrait + Safe-Area Landscape), iPad Mini/Air, Desktop (1024/1280 ZH+EN), multi-font & red-mode UI QA gate
         run: node tests/ui-qa.mjs
-      - name: Run 27-scenario real-app E2E suite (global regions + Desktop/iPad/iPhone Landscape, Offline Fjord, Non-Cam Tab 3, Inert Modals & OLED HUD)
+      - name: Run 32-scenario real-app E2E suite (global regions + Desktop/iPad/iPhone Landscape, EF3A/SUMSUD State Machines, Offline Fjord & OLED HUD)
         run: node tests/e2e-real-app.mjs
       - name: Run 4-sheet (19-state) visual audit pack & 3-viewport dark-navy-aware PNG RGB pixel guards
         run: node scripts/visual-audit.mjs --out visual-audit-out
@@ -67,7 +69,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Run live NOAA + MET Norway + Open-Meteo + METAR + GFZ end-to-end smoke test
+      - name: Run live NOAA + MET Norway + Open-Meteo + METAR + 4-Network Mags + 24-Screen Semantic Coherence Audit
         run: LIVE_TEST=1 node --test tests/live-smoke.test.mjs
       - name: Run live multi-source cross-validation benchmark
         run: LIVE_TEST=1 node tests/benchmark.mjs

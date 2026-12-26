@@ -42,7 +42,7 @@ export function getLang() { return currentLang; }
 export function setLang(l) { currentLang = (l === 'en') ? 'en' : 'zh'; return currentLang; }
 export function isEn(lang) { return (lang || currentLang) === 'en'; }
 
-export const ENGINE_VERSION = 'v101';
+export const ENGINE_VERSION = 'v102';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -5422,7 +5422,10 @@ export function synthesizeTonightAction({
           ? `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer than here). Check road conditions first.`
           : `「${dirName}」${distTag}未來 3 小時晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），出發前請先確認路況。`);
     return {
-      ...base, title, lead, actionType: 'drive', auroraWorthDriving,
+      ...base, title, lead,
+      ...(roadlessRegion ? { preserveCue: true } : {}),
+      actionType: roadlessRegion ? 'wait' : 'drive',
+      auroraWorthDriving,
       ctaView: 'dir', ctaLabel: `${term(TERMS.nav.findClear, en)} →`
     };
   }

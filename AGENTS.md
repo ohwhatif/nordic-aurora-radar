@@ -11,6 +11,7 @@ Static zero-build ES-module PWA + scientific aurora forecasting engine (`src/`).
   - Never use `Number(val)` on nullable fields (use `toFinite()` so `null` never becomes `0%` clear sky).
   - Never compare metrics across mismatched cohorts (always compare matched-cohort pairs).
 - **Version & SW cache lockstep**: Whenever any file in `sw.js` `SHELL_ASSETS` changes, bump `ENGINE_VERSION` in `src/aurora-engine.js`, `CACHE_NAME` in `sw.js`, and `tests/aurora.test.mjs` together.
+- **Verbatim Real-API Golden Fixture Rule (Anti-Mock-Blindspot)**: Never validate third-party API parsers solely with programmer-imagined synthetic mocks. Every external feed parser (NOAA SWPC, MET Norway, Open-Meteo, METAR, FMI/USGS/AWUK/INTERMAGNET) MUST be tested against verbatim real-world payloads in `tests/fixtures/live-api-golden.json` AND audited semantically on live feeds via `tests/live-smoke.test.mjs` + `tests/state-machine-audit.mjs`.
 
 ## 2. User-Facing Copy & Decision Safety Invariants
 - Natural Taiwanese Traditional Chinese (`zh`) and plain English (`en`). Zero engineering jargon (`OI`, `BMA`, `MEPS`, `NWP`, `AUC`, `Hp30`, `C0`) in traveler UI copy.
@@ -39,6 +40,7 @@ node tests/anti-overfit-protocol.mjs --offline
 node tests/field-utility-audit.mjs
 node tests/mirofish-crowd.test.mjs
 node tests/governance-guard.mjs
+node tests/state-machine-audit.mjs
 node tests/ui-qa.mjs
 node tests/e2e-real-app.mjs
 node scripts/visual-audit.mjs --out /tmp/visual-audit-out

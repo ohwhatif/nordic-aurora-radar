@@ -5461,7 +5461,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v101');
+  assert.equal(api.ENGINE_VERSION, 'v102');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5868,7 +5868,7 @@ test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Gl
     'Standby HUD header must wrap cleanly under a11y-large so city name never truncates to ellipsis');
   assert.ok(cssSrc.includes('body.a11y-large .fc-conf-btn { white-space: normal;'),
     '#fcConfBtn must allow clean wrapping under a11y-large/xlarge to prevent 24px XXL horizontal overflow');
-  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v101'"), 'sw.js CACHE_NAME must match v101');
+  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v102'"), 'sw.js CACHE_NAME must match v102');
 
   // (b) Zero NWP/ENS/MHD/Hp30/AUC jargon in traveler-facing Trust Sheet stat grid, verification card & confidence copy
   const { renderTrustStatGrid } = await import('../src/i18n.js');

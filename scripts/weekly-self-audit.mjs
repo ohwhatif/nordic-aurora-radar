@@ -20,7 +20,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as api from '../src/aurora-engine.js';
 import * as fmt from '../src/copy-formatters.js';
+import { buildShareCardPayload } from '../src/share-card.js';
 import { scanExportsAndComplexity } from '../tests/governance-guard.mjs';
+import { auditNoaaAlertsSchema, assertFullScreenCoherence } from '../tests/state-machine-audit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LATEST_PATH = path.join(ROOT, 'verification', 'latest.json');
@@ -160,30 +162,27 @@ function runWorst3RealEarthMiroFish(ledger, nowMs) {
     const sunAlt = api.computeSolarElevation(dt, st.lat, st.lon);
     const moon = api.getMoonState(dt, st.lat, st.lon);
     const mlt = api.computeMLT(dt, st.lat, st.lon);
+    const bal = { etaMin: 40, nowBz: -5.2, nextBz: -5.2, cleanLatestBz: -5.2, avgNewell60: 5400, shockActive: false, energy120: [45] };
     const sc = api.computeAuroraScore({
       lat: st.lat, lon: st.lon, cloudNow: pred, sunAlt,
       bz: -5.2, speed: 490, kp: 3.7, mlt, effMoonPct: moon.effMoonPct
     });
+    const substormPhase = api.computeSubstormPhase({ bal });
     const issues = [];
     for (const travelMode of ['foot', 'car']) {
       for (const en of [false, true]) {
         const act = api.synthesizeTonightAction({
-          lat: st.lat, lon: st.lon, sc, kp: 3.7, mlt, effMoonPct: moon.effMoonPct,
+          lat: st.lat, lon: st.lon, sc, bal, substormPhase, kp: 3.7, mlt, effMoonPct: moon.effMoonPct,
           travelMode, lang: en ? 'en' : 'zh'
         });
-        const vm = fmt.buildHeroViewModel({ pos, sc, kp: 3.7, mltNow: mlt, act, sunAltNow: sunAlt, en });
-        if (travelMode === 'foot' && /開車|自駕|\bdrive\b/i.test(act.title || '')) {
-          issues.push(`foot-drive-cta(${en ? 'en' : 'zh'})`);
-        }
-        if (sc.isTooBright && act.actionType === 'go') {
-          issues.push(`daylight-go(${en ? 'en' : 'zh'})`);
-        }
-        if (en && `${vm.headline} ${vm.heroCue}`.includes('—')) {
-          issues.push('en-em-dash');
-        }
-        if (`${vm.headline} ${vm.heroCue}`.includes('undefined') || `${vm.headline} ${vm.heroCue}`.includes('NaN')) {
-          issues.push(`undefined-leak(${en ? 'en' : 'zh'})`);
-        }
+        const heroVm = fmt.buildHeroViewModel({ pos, sc, kp: 3.7, mltNow: mlt, act, sunAltNow: sunAlt, en });
+        const standbyVm = fmt.buildStandbyHudViewModel({ sc, bal, bz: -5.2, speed: 490, kp: 3.7, heroVm, sunAltNow: sunAlt, en });
+        const shareCard = buildShareCardPayload({ pos, posName: st.name, sc, heroCue: heroVm.heroCue, lang: en ? 'en' : 'zh' });
+        const coh = assertFullScreenCoherence({
+          pos, sc, kp: 3.7, bal, substormPhase, act, heroVm, standbyVm, shareCard,
+          travelMode, en, label: `${r.icao}/${travelMode}/${en ? 'en' : 'zh'}`
+        });
+        issues.push(...coh);
       }
     }
     cases.push({
@@ -200,14 +199,76 @@ function runWorst3RealEarthMiroFish(ledger, nowMs) {
       alerts.push({
         severity: 'P1',
         area: 'Real-Earth MiroFish Replay',
-        msg: `${r.icao} (${st.name} @ ${dt.toISOString().slice(0, 16)}Z, pred=${pred}% vs obs=${r.obsCloud}%): ${issues.join(', ')}`
+        msg: `${r.icao} (${st.name} @ ${dt.toISOString().slice(0, 16)}Z, pred=${pred}% vs obs=${r.obsCloud}%): ${issues.slice(0, 4).join('; ')}`
       });
     }
   }
   return { alerts, cases };
 }
 
-function buildMarkdownReport({ generatedAt, alerts, metrics, codeScan, worst3 }) {
+async function runLiveNoaaCoherenceProbe(nowMs) {
+  if (process.argv.includes('--offline')) return { checked: false, alerts: [], summary: 'skipped (--offline)' };
+  try {
+    const grabJson = async (url) => {
+      const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    };
+    const [alertsRaw, scalesRaw, kpRaw, magRaw, windRaw] = await Promise.all([
+      grabJson('https://services.swpc.noaa.gov/products/alerts.json'),
+      grabJson('https://services.swpc.noaa.gov/products/noaa-scales.json'),
+      grabJson('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json'),
+      grabJson('https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json'),
+      grabJson('https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json')
+    ]);
+    const schemaAudit = auditNoaaAlertsSchema(alertsRaw, nowMs);
+    const scales = api.parseNoaaGeomagneticScales(scalesRaw);
+    const kpObj = api.parseLatestKp(kpRaw);
+    const magSeries = api.parseMagSeries(magRaw, 180);
+    const windSeries = api.parseWindSeries(windRaw, 180);
+    const bal = api.computeBallisticCoupling(magSeries, windSeries, nowMs);
+    const substormPhase = api.computeSubstormPhase({ bal });
+    const now = new Date(nowMs);
+    const violations = [...schemaAudit.violations];
+    for (const city of [
+      { name: '特羅姆瑟', nameEn: 'Tromsø', lat: 69.65, lon: 18.96, tz: 'Europe/Oslo' },
+      { name: '台北', nameEn: 'Taipei', lat: 25.03, lon: 121.56, tz: 'Asia/Taipei' }
+    ]) {
+      const sunAlt = api.computeSolarElevation(now, city.lat, city.lon);
+      const mlt = api.computeMLT(now, city.lat, city.lon);
+      const sc = api.computeAuroraScore({
+        lat: city.lat, lon: city.lon, cloudNow: 20, sunAlt,
+        bz: bal.nowBz, speed: bal.nowSpeed, kp: kpObj?.kp ?? null,
+        newell: bal.nowNewell, preconditionedNewell60: bal.avgNewell60, mlt
+      });
+      const stormEv = sc.outOfZone === 'low-lat'
+        ? null
+        : fmt.resolveStormEvent({ scales, noaaAlert: schemaAudit.parsed, liveKp: kpObj?.kp ?? null, effKp: sc.effKp, bal });
+      const stormNote = sc.outOfZone === 'low-lat'
+        ? null
+        : fmt.formatStormAlertDetail({ scales, noaaAlert: schemaAudit.parsed, sc, lat: city.lat, lon: city.lon, en: false, liveKp: kpObj?.kp ?? null, effKp: sc.effKp, bal });
+      const act = api.synthesizeTonightAction({ lat: city.lat, lon: city.lon, sc, bal, substormPhase, kp: kpObj?.kp ?? null, mlt, lang: 'zh' });
+      const heroVm = fmt.buildHeroViewModel({ pos: city, sc, kp: kpObj?.kp ?? null, mltNow: mlt, act, sunAltNow: sunAlt, en: false });
+      const standbyVm = fmt.buildStandbyHudViewModel({ sc, bal, bz: bal.nowBz, speed: bal.nowSpeed, kp: kpObj?.kp ?? null, heroVm, sunAltNow: sunAlt, en: false });
+      const shareCard = buildShareCardPayload({ pos: city, posName: city.name, sc, heroCue: heroVm.heroCue, lang: 'zh' });
+      violations.push(...assertFullScreenCoherence({
+        pos: city, sc, kp: kpObj?.kp ?? null, bal, substormPhase,
+        noaaAlert: schemaAudit.parsed, noaaScales: scales, stormEv, stormNote,
+        act, heroVm, standbyVm, shareCard, label: `LiveProbe(${city.nameEn})`
+      }));
+    }
+    const alerts = violations.map(v => ({ severity: 'P1', area: 'Live NOAA Schema & Coherence', msg: v }));
+    return {
+      checked: true,
+      alerts,
+      summary: `Kp=${kpObj?.kp ?? '--'} | PIDs=[${schemaAudit.seenPids.join(',')}] | activeAlert=${schemaAudit.parsed?.code || 'none'} | violations=${violations.length}`
+    };
+  } catch (e) {
+    return { checked: false, alerts: [], summary: `deferred (${e?.message || 'network unavailable'})` };
+  }
+}
+
+function buildMarkdownReport({ generatedAt, alerts, metrics, codeScan, worst3, liveProbe }) {
   const status = alerts.length === 0 ? 'HEALTHY' : `ACTION REQUIRED (${alerts.length} finding${alerts.length > 1 ? 's' : ''})`;
   const lines = [
     `## Weekly Self-Improving Discovery Audit — ${status}`,
@@ -222,7 +283,7 @@ function buildMarkdownReport({ generatedAt, alerts, metrics, codeScan, worst3 })
     }
     lines.push('');
   } else {
-    lines.push('All skill-score drift, dead-code, complexity, and real-earth MiroFish replay checks passed cleanly.');
+    lines.push('All skill-score drift, dead-code, complexity, live NOAA coherence, and real-earth MiroFish replay checks passed cleanly.');
     lines.push('');
   }
 
@@ -243,7 +304,7 @@ function buildMarkdownReport({ generatedAt, alerts, metrics, codeScan, worst3 })
   lines.push(`- Largest modules: ${topFiles.map(f => `\`${f.file}\` (${f.lines}/${f.cap})`).join(', ')}`);
   lines.push('');
 
-  lines.push('### 3. Dynamic Real-Earth Worst-3 MiroFish Replay (Last 7d Ledger)');
+  lines.push('### 3. Dynamic Real-Earth Worst-3 MiroFish Replay (12-Invariant Full-Screen Audit)');
   if (!worst3.length) {
     lines.push('- No graded rows available in ledger yet.');
   } else {
@@ -251,10 +312,14 @@ function buildMarkdownReport({ generatedAt, alerts, metrics, codeScan, worst3 })
       lines.push(`- \`${c.icao}\` (${c.name}, ${c.utc}, +${c.leadH}h): pred \`${c.predCloud}%\` vs METAR \`${c.obsCloud}%\` (|err|=${c.err}%) → UI checks: ${c.uiIssues.length ? '**' + c.uiIssues.join(', ') + '**' : '0 issues'}`);
     }
   }
+  lines.push('');
+
+  lines.push('### 4. Live NOAA Schema & Cross-Panel Coherence Probe');
+  lines.push(`- ${liveProbe.summary}`);
   return lines.join('\n') + '\n';
 }
 
-function main() {
+async function main() {
   const nowMs = Date.now();
   const generatedAt = new Date(nowMs).toISOString();
   const outIdx = process.argv.indexOf('--out-dir');
@@ -270,9 +335,10 @@ function main() {
     codeAlerts.push({ severity: 'P2', area: 'Complexity Ratchet', msg: `${r.file} reached ${r.lines} lines (cap ${r.cap}) — schedule physics-first-refactor` });
   }
   const mf = runWorst3RealEarthMiroFish(drift.ledger, nowMs);
+  const liveProbe = await runLiveNoaaCoherenceProbe(nowMs);
 
-  const alerts = [...drift.alerts, ...codeAlerts, ...mf.alerts];
-  const markdown = buildMarkdownReport({ generatedAt, alerts, metrics: drift.metrics, codeScan, worst3: mf.cases });
+  const alerts = [...drift.alerts, ...codeAlerts, ...mf.alerts, ...liveProbe.alerts];
+  const markdown = buildMarkdownReport({ generatedAt, alerts, metrics: drift.metrics, codeScan, worst3: mf.cases, liveProbe });
   const jsonPayload = {
     generatedAt,
     healthy: alerts.length === 0,
@@ -285,7 +351,8 @@ function main() {
       testOnlyExportCount: codeScan.testOnlyExport.length,
       trueDead: codeScan.trueDead
     },
-    worst3: mf.cases
+    worst3: mf.cases,
+    liveProbe
   };
 
   console.log(markdown);

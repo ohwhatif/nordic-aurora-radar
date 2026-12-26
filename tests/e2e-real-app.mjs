@@ -231,7 +231,7 @@ function buildInterceptorScript(sc) {
     if (url.includes('geospace_pred_est_kp_1_hour.json')) {
       return mkResp([{ model_prediction_time: new OrigDate(FIXED_MS + 3600000).toISOString(), k: SC.kpNow ?? 1.0 }]);
     }
-    if (url.includes('alerts.json')) return mkResp([]);
+    if (url.includes('alerts.json')) return mkResp(Array.isArray(SC.alertsJson) ? SC.alertsJson : []);
     if (url.includes('kyoto-dst.json')) return mkResp([['time_tag', 'dst'], ['2026-11-25 18:00:00', String(SC.dst ?? -5)]]);
     if (url.includes('propagated-solar-wind-1-hour.json')) return mkResp([]);
     if (url.includes('enlil_time_series.json')) return mkResp([]);
@@ -533,11 +533,26 @@ function buildInterceptorScript(sc) {
       }
     }
 
-    // Universal Real-DOM Invariant 3: Interactive click on Hero storm / urban-glare tags opens visible Trust Sheet cards
+    // Universal Real-DOM Invariant 5: Severe Storm Banner vs Quiet Aurora Pillar Contradiction Guard
+    const stormBannerEl = document.getElementById('stormBanner');
+    const stormBannerVisible = Boolean(stormBannerEl && getComputedStyle(stormBannerEl).display !== 'none');
+    const stormBannerText = stormBannerVisible ? (stormBannerEl.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+    const bodyMood = document.body.dataset.mood || '';
+    if (stormBannerVisible && /偏弱|Quiet/i.test(fAurValTxt)) {
+      if (/地磁暴.*進行中|geomagnetic storm.*now/i.test(stormBannerText)) {
+        issues.push('DOM_STORM_VS_QUIET_KP_CONTRADICTION: banner="' + stormBannerText + '" vs aur="' + fAurValTxt + '"');
+      }
+      if (/衝擊抵達|Solar storm arrived/i.test(stormBannerText) && !/Kp 仍低|Kp still low/i.test(stormBannerText)) {
+        issues.push('DOM_SHOCK_VS_QUIET_KP_CONTRADICTION: banner="' + stormBannerText + '" vs aur="' + fAurValTxt + '"');
+      }
+    }
+
+    // Universal Real-DOM Invariant 3: Interactive click on Hero storm / severe banner / urban-glare tags opens visible Trust Sheet cards
     let stormClickOk = null;
     let tsStormNoteText = '';
     let tsStormLinkHref = '';
-    const stormBtn = document.querySelector('#heroTags [data-open-trust="storm"]');
+    const stormBtn = document.querySelector('#heroTags [data-open-trust="storm"]')
+      || (stormBannerVisible ? (document.getElementById('fcConfBtn') || document.getElementById('trustBtn')) : null);
     if (stormBtn && getComputedStyle(stormBtn).display !== 'none') {
       stormBtn.click();
       const sheet = document.getElementById('trustSheet');
@@ -822,6 +837,17 @@ function buildInterceptorScript(sc) {
       fAurSub: document.getElementById('fAurSub')?.textContent?.trim() || '',
       fDarkSub: document.getElementById('fDarkSub')?.textContent?.trim() || '',
       heroTagsText: document.getElementById('heroTags')?.textContent?.replace(/\\s+/g, ' ').trim() || '',
+      stormBannerVisible,
+      stormBannerText,
+      bodyMood,
+      citySwitchBannerPurged: (() => {
+        if (!SC.checkCitySwitchPurge) return null;
+        const chip = document.querySelector('#presetChips .chip[data-lat="69.9689"]') || document.querySelector('#presetChips .chip');
+        if (!chip) return null;
+        chip.click();
+        const afterDisp = getComputedStyle(document.getElementById('stormBanner')).display;
+        return afterDisp === 'none';
+      })(),
       stormClickOk,
       tsStormNoteText,
       tsStormLinkHref,
@@ -1446,6 +1472,76 @@ const SCENARIOS = [
         errs.push(`offline-fjord: Expected #windyOfflineBox visible & iframe hidden, got ${JSON.stringify(o)}`);
       }
       if (r.issues.length) errs.push(...r.issues);
+      return errs;
+    }
+  },
+  {
+    id: 'tromso-ef3a-live-regression',
+    label: 'Tromsø 11:26 Twilight + Verbatim EF3A & Expired K06A: Zero False Shock Banner + Quiet Solar Wind + Non-Storm Mood',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'zh', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 11, 25, 10, 26, 0),
+    kpNow: 1.3, bz: 0.47, speed: 578, ov: 12, hpi: 18, metCloud: 25, omCloud: 25,
+    gNow: '0', gTomorrow: '0',
+    alertsJson: [
+      {
+        product_id: 'EF3A',
+        issue_datetime: '2026-12-25 09:27:22.663',
+        message: 'Space Weather Message Code: ALTEF3\nCONTINUED ALERT: Electron 2MeV Integral Flux exceeded 1,000pfu'
+      },
+      {
+        product_id: 'K06A',
+        issue_datetime: '2026-12-24 20:46:40.557',
+        message: 'Space Weather Message Code: ALTK06\nALERT: Geomagnetic K-index of 6\nThreshold Reached: 2026 Dec 24 2040 UTC\nSynoptic Period: 1800-2100\nNOAA Scale: G2 - Moderate'
+      }
+    ],
+    verify(r) {
+      const errs = [];
+      if (r.stormBannerVisible) {
+        errs.push(`EF3A/expired-K06A regression: #stormBanner must be hidden, got "${r.stormBannerText}"`);
+      }
+      if (r.bodyMood === 'storm') {
+        errs.push('EF3A/expired-K06A regression: body.dataset.mood must not be "storm"');
+      }
+      if (/衝擊|地磁暴/.test(r.heroTagsText)) {
+        errs.push(`EF3A/expired-K06A regression: #heroTags leaked phantom storm pill "${r.heroTagsText}"`);
+      }
+      if (/爆發|強/.test(r.bzBadge)) {
+        errs.push(`Northward-Bz quiet wind must not claim burst/strong in #bzBadge, got "${r.bzBadge}"`);
+      }
+      return errs;
+    }
+  },
+  {
+    id: 'tromso-sumsud-lowkp-reconcile',
+    label: 'Tromsø Genuine SUMSUD + Weak Kp 1.4: Reconciled Shock-Pending-Kp Banner + Matching Trust Sheet + City-Switch Banner Purge',
+    query: '?lat=69.6492&lon=18.9553',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'zh', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 11, 25, 20, 0, 0),
+    kpNow: 1.4, bz: 0.5, speed: 480, ov: 10, hpi: 15, metCloud: 15, omCloud: 15,
+    gNow: '0', gTomorrow: '0',
+    alertsJson: [
+      {
+        product_id: 'SUMSUD',
+        issue_datetime: '2026-12-25 19:40:00.000',
+        message: 'Space Weather Message Code: SUMSUD\nSUMMARY: Geomagnetic Sudden Impulse\nObserved: 2026 Dec 25 1938 UTC\nDeviation: 28 nT'
+      }
+    ],
+    checkCitySwitchPurge: true,
+    verify(r) {
+      const errs = [];
+      if (!r.stormBannerVisible || !r.stormBannerText.includes('衝擊初抵') || !r.stormBannerText.includes('Kp 仍低')) {
+        errs.push(`Genuine SUMSUD + weak Kp 1.4 must show reconciled shock-pending-Kp banner, got vis=${r.stormBannerVisible} "${r.stormBannerText}"`);
+      }
+      if (!r.stormClickOk || !r.tsStormNoteText.includes('目前 Kp 仍低')) {
+        errs.push(`Clicking reconciled #stormBanner must open matching Trust Sheet note, got ok=${r.stormClickOk} "${r.tsStormNoteText}"`);
+      }
+      if (r.bodyMood === 'storm') {
+        errs.push('Shock-pending-Kp (weak Kp 1.4) must not trigger crimson body.dataset.mood="storm"');
+      }
+      if (r.citySwitchBannerPurged !== true) {
+        errs.push(`Switching city must purge #stormBanner immediately before fetch settles, got ${r.citySwitchBannerPurged}`);
+      }
       return errs;
     }
   }
