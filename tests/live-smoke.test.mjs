@@ -149,7 +149,7 @@ test('live-smoke 3: Independent verification archive (GFZ Potsdam Hp30)', async 
   assert.ok(Array.isArray(gfz?.Hp30) && gfz.Hp30.length >= 24, 'Expected >=24 live GFZ Hp30 bins');
 });
 
-test('live-smoke 4: Live Real-Time 6-City × Bilingual × Mobility Full-Screen Semantic Coherence Audit (24 Live Screens)', async () => {
+test('live-smoke 4: Live Real-Time 6-City × 5-Locale × Mobility Full-Screen Semantic Coherence Audit (60 Live Screens)', async () => {
   assert.ok(sharedNoaaRaw, 'live-smoke 1 must populate shared live NOAA bundle');
   const { now, nowMs, mag, wind, kp1m, ov, hpi, goes1, goes2, kpfc, scales, geo1h, alerts, dst, propSw } = sharedNoaaRaw;
 
@@ -216,31 +216,32 @@ test('live-smoke 4: Live Real-Time 6-City × Bilingual × Mobility Full-Screen S
         });
 
     for (const travelMode of ['car', 'foot']) {
-      for (const en of [false, true]) {
+      for (const lang of ['zh', 'en', 'ja', 'ko', 'zh-Hans']) {
+        const en = lang === 'en';
         const stormNote = st.sc.outOfZone === 'low-lat'
           ? null
           : formatStormAlertDetail({
               scales: st.noaaScales, noaaAlert: st.noaaAlert, sc: st.sc,
-              lat: city.lat, lon: city.lon, en,
+              lat: city.lat, lon: city.lon, en, lang,
               liveKp: st.kp, effKp: st.sc.effKp, bal: st.bal, fmiMag: st.fmiMag, goesSub: st.goesSub
             });
         const act = api.synthesizeTonightAction({
           lat: city.lat, lon: city.lon, sc: st.sc, scNext: st.scNext, bal: st.bal,
           goesSub: st.goesSub, fmiMag: st.fmiMag, substormPhase: st.substormPhase,
           bestDark: st.bestDark, kp: st.kp, mlt: st.mltNow, effMoonPct: st.moon.effMoonPct,
-          travelMode, nowDate: now, timeZone: city.tz, lang: en ? 'en' : 'zh'
+          travelMode, nowDate: now, timeZone: city.tz, lang
         });
         const heroVm = buildHeroViewModel({
           pos: city, sc: st.sc, kp: st.kp, mltNow: st.mltNow, act,
-          activeHrs: snap.scoredHours, refNowMs: nowMs, sunAltNow: st.sunAltNow, en
+          activeHrs: snap.scoredHours, refNowMs: nowMs, sunAltNow: st.sunAltNow, en, lang
         });
         const standbyVm = buildStandbyHudViewModel({
           sc: st.sc, bal: st.bal, bz: st.bz, speed: st.speed, kp: st.kp,
-          fmiMag: st.fmiMag, goesSub: st.goesSub, heroVm, sunAltNow: st.sunAltNow, en
+          fmiMag: st.fmiMag, goesSub: st.goesSub, heroVm, sunAltNow: st.sunAltNow, en, lang
         });
         const shareCard = buildShareCardPayload({
-          pos: city, posName: en ? city.nameEn : city.name, sc: st.sc,
-          heroCue: heroVm.heroCue, lang: en ? 'en' : 'zh'
+          pos: city, posName: api.resolveCityDisplayName(city, lang), sc: st.sc,
+          heroCue: heroVm.heroCue, lang
         });
 
         const v = assertFullScreenCoherence({
@@ -248,8 +249,8 @@ test('live-smoke 4: Live Real-Time 6-City × Bilingual × Mobility Full-Screen S
           fmiMag: st.fmiMag, goesSub: st.goesSub, substormPhase: st.substormPhase,
           noaaAlert: st.noaaAlert, noaaScales: st.noaaScales,
           stormEv, stormNote, act, heroVm, standbyVm, shareCard,
-          travelMode, en,
-          label: `LIVE(${city.nameEn}/${travelMode}/${en ? 'en' : 'zh'} Kp=${st.kp} sc=${st.sc.total})`
+          travelMode, en, lang,
+          label: `LIVE(${city.nameEn}/${travelMode}/${lang} Kp=${st.kp} sc=${st.sc.total})`
         });
         violations.push(...v);
       }

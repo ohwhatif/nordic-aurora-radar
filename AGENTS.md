@@ -41,6 +41,7 @@ node tests/field-utility-audit.mjs
 node tests/mirofish-crowd.test.mjs
 node tests/governance-guard.mjs
 node tests/state-machine-audit.mjs
+node tests/i18n-contract.mjs
 node tests/ui-qa.mjs
 node tests/e2e-real-app.mjs
 node scripts/visual-audit.mjs --out /tmp/visual-audit-out

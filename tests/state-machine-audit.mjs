@@ -6,7 +6,7 @@
  *      — never rely solely on programmer-imagined third-party API mocks.
  *   2. Reusable 12-Invariant Full-Screen Semantic Coherence Auditor (assertFullScreenCoherence)
  *      — shared by Gate 12, live-smoke.test.mjs (every 6h on live feeds), and weekly-self-audit.mjs.
- *   3. 2,688-Combination Adversarial Cross-Panel Matrix across 7 global cities × sky regimes × NOAA alerts
+ *   3. 7,680-Combination Adversarial Cross-Panel Matrix across 7 global cities × sky regimes × NOAA alerts
  *      × geomagnetic states × travel modes × bilingual ZH/EN.
  *   4. Multi-Step Stateful Transition Fuzzing (storm lifecycle, city switch, sensitivity flip, 90m offline drift).
  *
@@ -79,7 +79,7 @@ export function assertFullScreenCoherence({
   substormPhase = null, noaaAlert = null, noaaScales = null,
   stormEv = undefined, stormNote = undefined,
   act = null, heroVm = null, standbyVm = null, shareCard = null,
-  travelMode = 'car', en = false, noaaBlind = false, label = 'screen'
+  travelMode = 'car', en = false, lang = null, noaaBlind = false, label = 'screen'
 } = {}) {
   const violations = [];
   const push = (id, msg) => violations.push(`[${id}] ${label}: ${msg}`);
@@ -203,7 +203,8 @@ export function assertFullScreenCoherence({
     }
   }
 
-  // COH-10: Copy hygiene, zero jargon, zero EN em-dash, zero EN CJK leak, zero undefined/NaN
+  // COH-10: Copy hygiene, zero jargon, zero EN/JA/KO em-dash, strict script purity, zero undefined/NaN
+  const curLang = typeof lang === 'string' && lang ? lang : (en ? 'en' : 'zh');
   const textBag = [
     act?.title, act?.lead,
     heroVm?.headline, heroVm?.heroCue, heroVm?.heroSub, heroVm?.eyeText, heroVm?.camText,
@@ -216,20 +217,23 @@ export function assertFullScreenCoherence({
     const str = String(s);
     if (UNDEFINED_LEAK_RE.test(str)) push('COH-09', `Template leak in "${str}"`);
     if (TRAVELER_JARGON_RE.test(str)) push('COH-10', `Engineering jargon leaked in "${str}"`);
-    if (en && str.includes('—')) push('COH-10', `Forbidden EN em-dash in "${str}"`);
-    if (en && CJK_RE.test(str)) push('COH-10', `CJK leaked into EN copy: "${str}"`);
+    if ((curLang === 'en' || curLang === 'ja' || curLang === 'ko') && str.includes('—')) push('COH-10', `Forbidden ${curLang.toUpperCase()} em-dash in "${str}"`);
+    if (curLang === 'en' && CJK_RE.test(str)) push('COH-10', `CJK leaked into EN copy: "${str}"`);
+    if (curLang === 'ko' && /[\u3040-\u30ff\u3400-\u9fff]/.test(str)) push('COH-10', `Han/Kana leaked into KO copy: "${str}"`);
+    if (curLang === 'ja' && /[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/.test(str)) push('COH-10', `Hangul leaked into JA copy: "${str}"`);
+    if (curLang === 'zh-Hans' && /資訊|機率|螢幕|預設|紐西蘭|荷巴特|「|」|快取|設定|觀測|極光|預報|雲量/.test(str)) push('COH-10', `TW term/glyph leaked into zh-Hans copy: "${str}"`);
   }
 
   // COH-11: Hemisphere & Polar-Cap direction parity inside stormNote
   if (stormNote && sc.outOfZone !== 'low-lat' && Number.isFinite(pos?.lat) && Number.isFinite(sc.magLat)) {
     const isPolarCap = sc.magLat >= 74;
-    if (!isPolarCap && pos.lat < 0 && stormNote.stormKp >= (sc.neededKp ?? 0) && /北方|northern/i.test(stormNote.body)) {
+    if (!isPolarCap && pos.lat < 0 && stormNote.stormKp >= (sc.neededKp ?? 0) && /北方|northern|北の|北側|북쪽/i.test(stormNote.body)) {
       push('COH-11', `Southern Hemisphere stormNote says north: "${stormNote.body}"`);
     }
-    if (!isPolarCap && pos.lat >= 0 && stormNote.stormKp >= (sc.neededKp ?? 0) && /南方|southern/i.test(stormNote.body)) {
+    if (!isPolarCap && pos.lat >= 0 && stormNote.stormKp >= (sc.neededKp ?? 0) && /南方|southern|南の|南側|남쪽/i.test(stormNote.body)) {
       push('COH-11', `Northern Hemisphere stormNote says south: "${stormNote.body}"`);
     }
-    if (isPolarCap && pos.lat >= 0 && !/南方|southern/i.test(stormNote.body)) {
+    if (isPolarCap && pos.lat >= 0 && !/南方|southern|南|남쪽/i.test(stormNote.body)) {
       push('COH-11', `Northern polar-cap stormNote must point equatorward (south): "${stormNote.body}"`);
     }
   }
@@ -304,13 +308,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   assertCheck(gInter?.code === 'MMB', `Golden INTERMAGNET MMB parse failed (${JSON.stringify(gInter)})`);
 
   // -----------------------------------------------------------------------
-  // STAGE 2: 2,688-Combination Adversarial Full-Screen State-Machine Matrix
+  // STAGE 2: 7,680-Combination Adversarial Full-Screen State-Machine Matrix (8 cities × 5 locales)
   // -----------------------------------------------------------------------
   const CITIES = [
     { name: '特羅姆瑟', nameEn: 'Tromsø', lat: 69.65, lon: 18.96, tz: 'Europe/Oslo' },
     { name: '朗伊爾城', nameEn: 'Longyearbyen', lat: 78.22, lon: 15.63, tz: 'Arctic/Longyearbyen' },
     { name: '費爾班克斯', nameEn: 'Fairbanks', lat: 64.84, lon: -147.72, tz: 'America/Anchorage' },
     { name: '奧斯陸', nameEn: 'Oslo', lat: 59.91, lon: 10.75, tz: 'Europe/Oslo' },
+    { name: '北海道陸別', nameEn: 'Rikubetsu', lat: 43.46, lon: 143.77, tz: 'Asia/Tokyo' },
     { name: '哈爾濱', nameEn: 'Harbin', lat: 45.75, lon: 126.65, tz: 'Asia/Shanghai' },
     { name: '皇后鎮', nameEn: 'Queenstown', lat: -45.03, lon: 168.66, tz: 'Pacific/Auckland' },
     { name: '台北', nameEn: 'Taipei', lat: 25.03, lon: 121.56, tz: 'Asia/Taipei' }
@@ -369,38 +374,46 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
               });
 
           for (const travelMode of ['car', 'foot']) {
-            for (const en of [false, true]) {
+            let refEquiv = null;
+            for (const curLang of ['zh', 'en', 'ja', 'ko', 'zh-Hans']) {
+              const en = curLang === 'en';
               const stormNote = sc.outOfZone === 'low-lat'
                 ? null
                 : formatStormAlertDetail({
                     scales: ac.scales, noaaAlert: ac.alert, sc,
-                    lat: city.lat, lon: city.lon, en,
+                    lat: city.lat, lon: city.lon, en, lang: curLang,
                     liveKp: gm.kp, effKp: sc.effKp, bal: gm.bal, fmiMag: gm.fmiMag, goesSub: gm.goesSub
                   });
               const act = api.synthesizeTonightAction({
                 lat: city.lat, lon: city.lon, sc, scNext, bal: gm.bal,
                 goesSub: gm.goesSub, fmiMag: gm.fmiMag, substormPhase,
                 dirResults: sky.cloud >= 80 ? clearCorridor : null,
-                kp: gm.kp, mlt: 0.2, effMoonPct: sky.moonPct, travelMode, lang: en ? 'en' : 'zh'
+                kp: gm.kp, mlt: 0.2, effMoonPct: sky.moonPct, travelMode, lang: curLang
               });
               const heroVm = buildHeroViewModel({
-                pos: city, sc, kp: gm.kp, mltNow: 0.2, act, sunAltNow: sky.sunAlt, en
+                pos: city, sc, kp: gm.kp, mltNow: 0.2, act, sunAltNow: sky.sunAlt, en, lang: curLang
               });
               const standbyVm = buildStandbyHudViewModel({
                 sc, bal: gm.bal, bz: gm.bz, speed: gm.speed, kp: gm.kp,
-                fmiMag: gm.fmiMag, goesSub: gm.goesSub, heroVm, sunAltNow: sky.sunAlt, en
+                fmiMag: gm.fmiMag, goesSub: gm.goesSub, heroVm, sunAltNow: sky.sunAlt, en, lang: curLang
               });
               const shareCard = buildShareCardPayload({
-                pos: city, posName: en ? city.nameEn : city.name, sc,
-                heroCue: heroVm.heroCue, lang: en ? 'en' : 'zh'
+                pos: city, posName: api.resolveCityDisplayName(city, curLang), sc,
+                heroCue: heroVm.heroCue, lang: curLang
               });
+              // COH-13: Bit-exact cross-locale decision & tone equivalence
+              const equiv = `${act?.actionType}|${heroVm?.pillTone}|${standbyVm?.tiles?.index?.val}|${shareCard?.tier}`;
+              if (refEquiv === null) refEquiv = equiv;
+              else if (equiv !== refEquiv) {
+                failures.push(`[COH-13] ${city.nameEn}/${sky.name}/${ac.name}/${gm.name}/${travelMode}/${curLang}: drift ${equiv} != zh ${refEquiv}`);
+              }
 
               const v = assertFullScreenCoherence({
                 pos: city, sc, scNext, kp: gm.kp, bal: gm.bal, fmiMag: gm.fmiMag, goesSub: gm.goesSub,
                 substormPhase, noaaAlert: ac.alert, noaaScales: ac.scales,
                 stormEv, stormNote, act, heroVm, standbyVm, shareCard,
-                travelMode, en,
-                label: `${city.nameEn}/${sky.name}/${ac.name}/${gm.name}/${travelMode}/${en ? 'en' : 'zh'}`
+                travelMode, en, lang: curLang,
+                label: `${city.nameEn}/${sky.name}/${ac.name}/${gm.name}/${travelMode}/${curLang}`
               });
               failures.push(...v);
               matrixTotal++;
@@ -461,7 +474,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log(`  GATE 12 — STATE-MACHINE, REAL-API GOLDEN & COHERENCE AUDIT (${dtMs}ms)`);
   console.log('====================================================================');
   console.log(`  Stage 1 (Verbatim Real-API Golden)  : 17/17 upstream payloads parsed | PIDs=[${alertAudit.seenPids.join(',')}]`);
-  console.log(`  Stage 2 (Adversarial Screen Matrix) : ${matrixTotal} full-screen combinations × 12 invariants`);
+  console.log(`  Stage 2 (Adversarial Screen Matrix) : ${matrixTotal} full-screen combinations × 13 invariants`);
   console.log(`  Stage 3 (Stateful Lifecycle Fuzz)   : ${lifecycleSteps} multi-step FSM & offline transitions`);
   console.log(`  Total Coherence Violations          : ${failures.length}`);
   console.log('====================================================================');

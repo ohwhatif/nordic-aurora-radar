@@ -1,11 +1,15 @@
 const CACHE_PREFIX = 'aurora-radar-shell-';
-const CACHE_NAME = 'aurora-radar-shell-v102';
+const CACHE_NAME = 'aurora-radar-shell-v103';
 const FETCH_TIMEOUT_MS = 3500;
 const SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './src/glossary.js',
+  './src/locale-runtime.js',
+  './src/locale-ja.js',
+  './src/locale-ko.js',
+  './src/locale-zh-hans.js',
   './src/horizon-data.js',
   './src/geo-catalog.js',
   './src/aurora-engine.js',

@@ -43,13 +43,17 @@ jobs:
         run: node tests/mirofish-crowd.test.mjs
       - name: Run Gate 11 Governance, 3-Bucket Dead-Code, Complexity Ratchets & Immutable-Judge PR Guard
         run: node tests/governance-guard.mjs --pr-guard
-      - name: Run Gate 12 Exhaustive State-Machine, 17-Source Real-API Golden & 2,688-Case Cross-Panel Coherence Audit
+      - name: Run Gate 12 Exhaustive State-Machine, 17-Source Real-API Golden & 7,680-Case Cross-Panel Coherence Audit
         run: node tests/state-machine-audit.mjs
-      - name: Run 29-case real-iPhone (Portrait + Safe-Area Landscape), iPad Mini/Air, Desktop (1024/1280 ZH+EN), multi-font & red-mode UI QA gate
+      - name: Run Gate 13 5-Locale i18n Contract, Script Purity, Width Budget & Cross-Locale Physics Parity
+        run: node tests/i18n-contract.mjs
+      - name: Install CJK/Japanese/Korean fonts for Chromium rendering audits
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - name: Run 47-case real-iPhone (Portrait + Safe-Area Landscape), iPad Mini/Air, Desktop (1024/1280 5-Locale), multi-font & red-mode UI QA gate
         run: node tests/ui-qa.mjs
-      - name: Run 32-scenario real-app E2E suite (global regions + Desktop/iPad/iPhone Landscape, EF3A/SUMSUD State Machines, Offline Fjord & OLED HUD)
+      - name: Run 42-scenario real-app E2E suite (global regions + 5-locale hot switch + Desktop/iPad/iPhone Landscape, EF3A/SUMSUD State Machines, Offline Fjord & OLED HUD)
         run: node tests/e2e-real-app.mjs
-      - name: Run 4-sheet (19-state) visual audit pack & 3-viewport dark-navy-aware PNG RGB pixel guards
+      - name: Run 5-sheet (incl. multi-locale) visual audit pack & dark-navy-aware PNG RGB pixel guards
         run: node scripts/visual-audit.mjs --out visual-audit-out
       - name: Upload VLM-ready visual audit screenshots artifact
         if: always()
@@ -69,7 +73,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Run live NOAA + MET Norway + Open-Meteo + METAR + 4-Network Mags + 24-Screen Semantic Coherence Audit
+      - name: Run live NOAA + MET Norway + Open-Meteo + METAR + 4-Network Mags + 60-Screen 5-Locale Semantic Coherence Audit
         run: LIVE_TEST=1 node --test tests/live-smoke.test.mjs
       - name: Run live multi-source cross-validation benchmark
         run: LIVE_TEST=1 node tests/benchmark.mjs

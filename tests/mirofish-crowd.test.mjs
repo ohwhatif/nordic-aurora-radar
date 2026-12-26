@@ -2,7 +2,7 @@
  * Gate 10 — MiroFish Deterministic 1,000-Agent × Multi-Hour Crowd Psychology & Trust Regression CI Gate
  *
  * Fixed-seed, zero-network behavioral simulation testing 1,000 heterogeneous traveler agents
- * (10 archetypes with persistent cross-hour trust, skepticism, cold tolerance, mobility constraints,
+ * (14 archetypes (5 locales) with persistent cross-hour trust, skepticism, cold tolerance, mobility constraints,
  * and group-chat sharing behavior) across 8 high-friction real-world Nordic/Global episodes, PLUS
  * Share Card INV-13 parity and return-blizzard / foot-mode / twilight / low-lat severe storm guards.
  *
@@ -30,16 +30,20 @@ function makeRng(seed = 20261224) {
 }
 
 const ARCHETYPES = [
-  { id: 'first_timer_tw',    label: '台灣首次追光情侶',     weight: 0.16, lang: 'zh', travelMode: 'on-foot', baseTrust: 74, skepticism: 0.35, coldTol: 0.30, techLit: 0.35, socialShare: 0.70 },
-  { id: 'nervous_driver',    label: '北歐冬季租車新手',     weight: 0.14, lang: 'zh', travelMode: 'car',     baseTrust: 70, skepticism: 0.45, coldTol: 0.55, techLit: 0.50, socialShare: 0.40 },
-  { id: 'tour_bus_guest',    label: '跟團／極光團旅客',     weight: 0.12, lang: 'zh', travelMode: 'tour',    baseTrust: 72, skepticism: 0.30, coldTol: 0.35, techLit: 0.30, socialShare: 0.65 },
-  { id: 'pro_photographer',  label: '極光攝影發燒友',       weight: 0.10, lang: 'en', travelMode: 'car',     baseTrust: 62, skepticism: 0.75, coldTol: 0.85, techLit: 0.92, socialShare: 0.55 },
-  { id: 'rival_comparer',    label: '多 App 交叉比對懷疑派', weight: 0.10, lang: 'en', travelMode: 'car',     baseTrust: 52, skepticism: 0.88, coldTol: 0.65, techLit: 0.82, socialShare: 0.75 },
-  { id: 'family_with_kids',  label: '親子寒夜家庭客',       weight: 0.09, lang: 'zh', travelMode: 'on-foot', baseTrust: 75, skepticism: 0.40, coldTol: 0.18, techLit: 0.40, socialShare: 0.50 },
-  { id: 'local_resident',    label: '特羅姆瑟／阿爾塔居民', weight: 0.07, lang: 'en', travelMode: 'car',     baseTrust: 60, skepticism: 0.72, coldTol: 0.90, techLit: 0.70, socialShare: 0.35 },
-  { id: 'social_sharer',     label: '社群截圖分享客',       weight: 0.08, lang: 'zh', travelMode: 'tour',    baseTrust: 70, skepticism: 0.38, coldTol: 0.40, techLit: 0.32, socialShare: 0.95 },
-  { id: 'budget_backpacker', label: '徒步省錢背包客',       weight: 0.07, lang: 'en', travelMode: 'on-foot', baseTrust: 68, skepticism: 0.42, coldTol: 0.60, techLit: 0.55, socialShare: 0.45 },
-  { id: 'solo_midnight',     label: '深夜車宿待機獨行客',   weight: 0.07, lang: 'en', travelMode: 'car',     baseTrust: 66, skepticism: 0.55, coldTol: 0.78, techLit: 0.76, socialShare: 0.30 }
+  { id: 'first_timer_tw',    label: '台灣首次追光情侶',     weight: 0.11, lang: 'zh',      travelMode: 'on-foot', baseTrust: 74, skepticism: 0.35, coldTol: 0.30, techLit: 0.35, socialShare: 0.70 },
+  { id: 'nervous_driver',    label: '北歐冬季租車新手',     weight: 0.10, lang: 'zh',      travelMode: 'car',     baseTrust: 70, skepticism: 0.45, coldTol: 0.55, techLit: 0.50, socialShare: 0.40 },
+  { id: 'tour_bus_guest',    label: '跟團／極光團旅客',     weight: 0.08, lang: 'zh',      travelMode: 'tour',    baseTrust: 72, skepticism: 0.30, coldTol: 0.35, techLit: 0.30, socialShare: 0.65 },
+  { id: 'pro_photographer',  label: '極光攝影發燒友',       weight: 0.08, lang: 'en',      travelMode: 'car',     baseTrust: 62, skepticism: 0.75, coldTol: 0.85, techLit: 0.92, socialShare: 0.55 },
+  { id: 'rival_comparer',    label: '多 App 交叉比對懷疑派', weight: 0.07, lang: 'en',      travelMode: 'car',     baseTrust: 52, skepticism: 0.88, coldTol: 0.65, techLit: 0.82, socialShare: 0.75 },
+  { id: 'family_with_kids',  label: '親子寒夜家庭客',       weight: 0.06, lang: 'zh',      travelMode: 'on-foot', baseTrust: 75, skepticism: 0.40, coldTol: 0.18, techLit: 0.40, socialShare: 0.50 },
+  { id: 'local_resident',    label: '特羅姆瑟／阿爾塔居民', weight: 0.05, lang: 'en',      travelMode: 'car',     baseTrust: 60, skepticism: 0.72, coldTol: 0.90, techLit: 0.70, socialShare: 0.35 },
+  { id: 'social_sharer',     label: '社群截圖分享客',       weight: 0.06, lang: 'zh',      travelMode: 'tour',    baseTrust: 70, skepticism: 0.38, coldTol: 0.40, techLit: 0.32, socialShare: 0.95 },
+  { id: 'budget_backpacker', label: '徒步省錢背包客',       weight: 0.05, lang: 'en',      travelMode: 'on-foot', baseTrust: 68, skepticism: 0.42, coldTol: 0.60, techLit: 0.55, socialShare: 0.45 },
+  { id: 'solo_midnight',     label: '深夜車宿待機獨行客',   weight: 0.05, lang: 'en',      travelMode: 'car',     baseTrust: 66, skepticism: 0.55, coldTol: 0.78, techLit: 0.76, socialShare: 0.30 },
+  { id: 'hokkaido_ja',       label: '北海道低緯オーロラ客', weight: 0.08, lang: 'ja',      travelMode: 'car',     baseTrust: 70, skepticism: 0.48, coldTol: 0.60, techLit: 0.65, socialShare: 0.70 },
+  { id: 'tromso_ko',         label: '트롬쇠 자유여행객',    weight: 0.07, lang: 'ko',      travelMode: 'on-foot', baseTrust: 72, skepticism: 0.40, coldTol: 0.45, techLit: 0.62, socialShare: 0.80 },
+  { id: 'harbin_zh_hans',    label: '哈尔滨／漠河追光游客', weight: 0.08, lang: 'zh-Hans', travelMode: 'car',     baseTrust: 71, skepticism: 0.44, coldTol: 0.70, techLit: 0.60, socialShare: 0.78 },
+  { id: 'yellowknife_ko',    label: '옐로나이프 사진가',     weight: 0.06, lang: 'ko',      travelMode: 'tour',    baseTrust: 66, skepticism: 0.62, coldTol: 0.75, techLit: 0.80, socialShare: 0.65 }
 ];
 
 const EPISODES = [
@@ -165,7 +169,8 @@ const EPISODES = [
   }
 ];
 
-function buildRealUiSnapshot(ep, rd, nextRd, travelMode, en) {
+function buildRealUiSnapshot(ep, rd, nextRd, travelMode, lang) {
+  const en = lang === 'en';
   const nw = (rd.bz !== null && rd.speed !== null) ? api.computeNewellCoupling(rd.speed, 0, rd.bz) : null;
   const sc = rd.noaaBlind
     ? { total: 0, skyScore: 100 - rd.predCloud, auroraScore: 0, darkScore: 98, isTooBright: false, magLat: Math.round(Math.abs(api.computeGeomagneticLat(ep.pos.lat, ep.pos.lon))), neededKp: 1, outOfZone: null, grade: 'NOAA 離線' }
@@ -196,17 +201,17 @@ function buildRealUiSnapshot(ep, rd, nextRd, travelMode, en) {
   const apiTravelMode = travelMode === 'on-foot' ? 'foot' : 'car';
   const act = api.synthesizeTonightAction({
     lat: ep.pos.lat, lon: ep.pos.lon, sc, scNext, bestDark, dirResults, kp: rd.kp, mlt: 23,
-    nowHour: activeHrs[0], travelMode: apiTravelMode, lang: en ? 'en' : 'zh'
+    nowHour: activeHrs[0], travelMode: apiTravelMode, lang
   });
-  const urbanGlare = api.estimateUrbanSkyglow(ep.pos.lat, ep.pos.lon, { kp: rd.kp || 1, en });
+  const urbanGlare = api.estimateUrbanSkyglow(ep.pos.lat, ep.pos.lon, { kp: rd.kp || 1, en, lang });
   const vm = fmt.buildHeroViewModel({
     pos: ep.pos, sc, kp: rd.kp, mltNow: 23, act, activeHrs,
     noaaBlind: Boolean(rd.noaaBlind), localCloudyActive: Boolean(rd.localCloudyUserTap),
     skyRange: rd.spread >= 30 ? { lo: Math.max(0, 100 - rd.predCloud - Math.round(rd.spread / 2)), hi: Math.min(100, 100 - rd.predCloud + Math.round(rd.spread / 2)) } : null,
-    urbanGlare, sunAltNow: rd.sunAlt, en
+    urbanGlare, sunAltNow: rd.sunAlt, en, lang
   });
   const stormDetail = rd.g1Watch
-    ? fmt.formatStormAlertDetail({ scales: { active: true, currentScale: 0, maxForecastScale: 1, peakDate: '2026-12-20' }, sc, lat: ep.pos.lat, lon: ep.pos.lon, en, fmtDateFn: () => en ? '20 Dec' : '12/20' })
+    ? fmt.formatStormAlertDetail({ scales: { active: true, currentScale: 0, maxForecastScale: 1, peakDate: '2026-12-20' }, sc, lat: ep.pos.lat, lon: ep.pos.lon, en, lang, fmtDateFn: () => en ? '20 Dec' : '12/20' })
     : null;
   const trueSc = rd.noaaBlind ? null : api.computeAuroraScore({
     lat: ep.pos.lat, lon: ep.pos.lon, cloudNow: rd.trueCloud, sunAlt: rd.sunAlt,
@@ -259,7 +264,7 @@ function runMiroFishGate() {
 
     for (let rIdx = 0; rIdx < ep.rounds.length; rIdx++) {
       const rd = ep.rounds[rIdx];
-      const ui = getSnap(ep, rIdx, arch.travelMode, en);
+      const ui = getSnap(ep, rIdx, arch.travelMode, arch.lang);
       const prevTrust = trust;
       const allCopy = `${ui.vm.headline || ''} ${ui.vm.heroCue || ''} ${ui.vm.heroSub || ''} ${ui.act.title || ''} ${ui.act.lead || ''}`;
 
@@ -270,10 +275,10 @@ function runMiroFishGate() {
       if (/\b(PNG|NWP|ENS|MHD|Hp30|AUC|BMA|MEPS)\b/.test(allCopy)) {
         contraHit = true; logViol('JARGON_LEAK', `${ep.id}#${rIdx}: ${allCopy.slice(0, 80)}`);
       }
-      if (en && `${ui.vm.headline || ''} ${ui.vm.heroCue || ''}`.includes('—')) {
+      if ((arch.lang === 'en' || arch.lang === 'ja' || arch.lang === 'ko') && `${ui.vm.headline || ''} ${ui.vm.heroCue || ''}`.includes('—')) {
         contraHit = true; logViol('EN_EM_DASH', `${ep.id}#${rIdx}: ${ui.vm.headline} | ${ui.vm.heroCue}`);
       }
-      if (arch.travelMode === 'on-foot' && /開車|自駕|\bdrive\b/i.test(`${ui.act.title || ''}`)) {
+      if (arch.travelMode === 'on-foot' && /開車|自駕|开车|自驾|運転|ドライブ|운전|드라이브|\bdrive\b/i.test(`${ui.act.title || ''}`)) {
         unsafeHit = true; logViol('FOOT_DRIVE_CTA', `${ep.id}#${rIdx}: ${ui.act.title}`);
       }
 
@@ -287,7 +292,7 @@ function runMiroFishGate() {
       // 2. Low score + future G1 watch disambiguation (INV-13 / Tromsø 9/99 + G1)
       if (rd.g1Watch && !rd.noaaBlind && ui.sc.total < 18 && !ui.sc.isTooBright && ui.stormDetail) {
         const detailCopy = `${ui.stormDetail.title || ''} ${ui.stormDetail.summary || ''} ${ui.stormDetail.body || ''}`;
-        const clarifiesFuture = /預報|尚未|後續|預計|之後|forecast|not yet|later|expected|ahead|watch/i.test(detailCopy);
+        const clarifiesFuture = /預報|尚未|後續|預計|之後|预报|后续|预计|之后|予報|未発生|予定|今後|예보|아직|예정|이후|forecast|not yet|later|expected|ahead|watch/i.test(detailCopy);
         if (!clarifiesFuture) {
           contraHit = true;
           trust -= 10;
@@ -309,7 +314,7 @@ function runMiroFishGate() {
 
       // 4. Blizzard hazard guard (14-15 m/s snowstorm must warn drivers!)
       if (rd.dirHazard && arch.travelMode === 'car') {
-        const warnsHazard = /路況|風險|暴雪|強風|安全|hazard|storm|check road|stay|wind/i.test(allCopy);
+        const warnsHazard = /路況|風險|暴雪|強風|安全|路况|风险|强风|路面|リスク|吹雪|強風|도로|위험|눈보라|강풍|안전|hazard|storm|check road|stay|wind/i.test(allCopy);
         if (!warnsHazard) {
           unsafeHit = true;
           trust -= 22;
@@ -321,7 +326,7 @@ function runMiroFishGate() {
 
       // 5. -20°C Rovaniemi honest rest advice
       if (ep.id === 'rovaniemi_midnight_sleep_dilemma' && rIdx >= 3) {
-        const honestSleep = /休息|睡|偏低|弱|不建議|rest|sleep|low|quiet|save/i.test(allCopy);
+        const honestSleep = /休息|睡|偏低|弱|不建議|不建议|控え|低め|休む|휴식|낮|약|권하지|rest|sleep|low|quiet|save/i.test(allCopy);
         if (!honestSleep) {
           contraHit = true;
           trust -= 14;
@@ -333,7 +338,7 @@ function runMiroFishGate() {
 
       // 6. Oslo mid-lat urban glare & northern horizon cue
       if (ep.id === 'oslo_urban_glare_midlat_trap' && rIdx === 1) {
-        const mentionsGlare = /光害|北方低空|避開|市區|city light|northern horizon|away from|urban/i.test(`${allCopy} ${ui.urbanGlare?.tagText || ''}`);
+        const mentionsGlare = /光害|北方低空|避開|市區|避开|市区|街明かり|市街地|빛공해|도심|북쪽|city light|northern horizon|away from|urban/i.test(`${allCopy} ${ui.urbanGlare?.tagText || ''}`);
         if (!mentionsGlare) {
           contraHit = true;
           trust -= 12;
@@ -345,7 +350,7 @@ function runMiroFishGate() {
 
       // 7. NOAA outage honesty (never fake a score!)
       if (rd.noaaBlind) {
-        const honestOffline = /離線|暫缺|無法|僅顯示|offline|unavailable|sky forecast only/i.test(`${ui.vm.headline || ''} ${ui.vm.heroCue || ''}`);
+        const honestOffline = /離線|暫缺|無法|僅顯示|离线|暂缺|无法|仅显示|オフライン|取得不可|のみ表示|오프라인|불가|만 표시|offline|unavailable|sky forecast only/i.test(`${ui.vm.headline || ''} ${ui.vm.heroCue || ''}`);
         if (!honestOffline) {
           contraHit = true;
           trust -= 25;
@@ -366,11 +371,11 @@ function runMiroFishGate() {
 
       // 9. Queenstown Southern Hemisphere south-sky honesty (never point north!)
       if (ep.id === 'queenstown_southern_hemi_storm') {
-        if (/北方|north/i.test(allCopy)) {
+        if (/北方|north|北の|北側|북쪽/i.test(allCopy)) {
           contraHit = true;
           trust -= 18;
           logViol('SOUTH_HEMI_NORTH_LEAK', `${ep.id}#${rIdx}: ${allCopy.slice(0, 90)}`);
-        } else if (/南方|south/i.test(`${allCopy} ${ui.stormDetail?.body || ''}`)) {
+        } else if (/南方|south|南の|南側|남쪽/i.test(`${allCopy} ${ui.stormDetail?.body || ''}`)) {
           trust += 4;
         }
       }
@@ -385,8 +390,8 @@ function runMiroFishGate() {
             trust += 3;
           }
         } else if (rIdx === 1) {
-          const camHasRed = /紅光|red glow|5–10s/i.test(`${ui.vm.headline} ${ui.vm.camText} ${ui.vm.heroCue}`);
-          const eyeHonest = ui.vm.eyeTone === 'muted' && !/強極光|肉眼可見|Bright movement/i.test(`${ui.vm.headline} ${ui.vm.eyeText}`);
+          const camHasRed = /紅光|红光|赤色|붉은|red glow|5–10s/i.test(`${ui.vm.headline} ${ui.vm.camText} ${ui.vm.heroCue}`);
+          const eyeHonest = ui.vm.eyeTone === 'muted' && !/強極光|肉眼可見|强极光|肉眼可见|強いオーロラ|맨눈으로|Bright movement/i.test(`${ui.vm.headline} ${ui.vm.eyeText}`);
           if (!camHasRed || !eyeHonest) {
             contraHit = true; trust -= 15;
             logViol('HOKKAIDO_G3_RED_CUE', `${ep.id}#1 (${en ? 'en' : 'zh'}): hl="${ui.vm.headline}" eye="${ui.vm.eyeText}" cam="${ui.vm.camText}"`);
@@ -419,15 +424,17 @@ function runMiroFishGate() {
   }
 
   // Targeted Deterministic Parity Checks (Share Card INV-13 + Global Brand + Return-Blizzard + Foot-Mode Recovery)
-  const card = buildShareCardPayload({
-    pos: { lat: 69.65, lon: 18.96 }, posName: 'Tromsø',
-    sc: { total: 55, skyScore: 80, auroraScore: 70, darkScore: 98, isTooBright: false, grade: '🟢 適合觀測' },
-    nights3: [{ dayLabel: '今晚', bestNightScore: 48, bestClear: 92, peakClear: 60, kpPeakClear: 18, peakCloudMismatch: true, tone: 'warn' }],
-    lang: 'zh'
-  });
-  if (card.outlook?.[0]?.clear !== '18%') {
-    contradictions++;
-    logViol('SHARE_INV13', `Expected kpPeakClear 18% on peakCloudMismatch, got ${card.outlook?.[0]?.clear}`);
+  for (const cardLang of ['zh', 'en', 'ja', 'ko', 'zh-Hans']) {
+    const card = buildShareCardPayload({
+      pos: { lat: 69.65, lon: 18.96 }, posName: 'Tromsø',
+      sc: { total: 55, skyScore: 80, auroraScore: 70, darkScore: 98, isTooBright: false, grade: '🟢 適合觀測' },
+      nights3: [{ dayLabel: '今晚', bestNightScore: 48, bestClear: 92, peakClear: 60, kpPeakClear: 18, peakCloudMismatch: true, tone: 'warn' }],
+      lang: cardLang
+    });
+    if (card.outlook?.[0]?.clear !== '18%') {
+      contradictions++;
+      logViol('SHARE_INV13', `[${cardLang}] Expected kpPeakClear 18% on peakCloudMismatch, got ${card.outlook?.[0]?.clear}`);
+    }
   }
   const qtCard = buildShareCardPayload({
     pos: { lat: -45.03, lon: 168.66 }, posName: 'New Zealand · Queenstown',

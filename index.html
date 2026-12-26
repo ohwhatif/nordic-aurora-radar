@@ -39,7 +39,7 @@
         "applicationCategory": "WeatherApplication",
         "operatingSystem": "Web, iOS, Android (PWA)",
         "isAccessibleForFree": true,
-        "inLanguage": ["zh-Hant", "en"],
+        "inLanguage": ["zh-Hant", "en", "ja", "ko", "zh-Hans"],
         "description": "Free, open-source global real-time aurora forecast radar (North & South Hemispheres) combining MET Norway (Yr.no) 2.5 km & global multi-center NWP layered clouds, 120+ live airport METAR ceilometers, 15 NOAA SWPC space-weather feeds, NASA JPL DE441-verified twilight/moonlight physics, and a 360° clear-sky driving radar.",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "codeRepository": "https://github.com/ohwhatif/nordic-aurora-radar",
@@ -139,9 +139,18 @@
         <span id="railStandbyTxt">待機模式</span>
       </button>
       <div class="rail-foot-sub">
-        <button id="railLangBtn" class="rail-util-btn" type="button">
-          <span id="railLangTxt">English</span>
-        </button>
+        <div class="rail-lang-wrap">
+          <button id="railLangBtn" class="rail-util-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="railLangMenu">
+            <span id="railLangTxt">繁體中文</span>
+          </button>
+          <div id="railLangMenu" class="rail-lang-menu" role="group" aria-label="Language" hidden>
+            <button class="rail-lang-opt on" type="button" data-lang-opt="zh" aria-pressed="true">繁體中文</button>
+            <button class="rail-lang-opt" type="button" data-lang-opt="en" aria-pressed="false">English</button>
+            <button class="rail-lang-opt" type="button" data-lang-opt="ja" aria-pressed="false">日本語</button>
+            <button class="rail-lang-opt" type="button" data-lang-opt="ko" aria-pressed="false">한국어</button>
+            <button class="rail-lang-opt" type="button" data-lang-opt="zh-Hans" aria-pressed="false">简体中文</button>
+          </div>
+        </div>
         <button id="railUnitBtn" class="rail-util-btn rail-unit-btn" type="button" title="切換溫度單位" aria-label="切換溫度單位">
           <span class="u-on">°C</span><span class="u-sep">/</span><span>°F</span>
         </button>
@@ -555,6 +564,9 @@
             <div class="chips">
               <button class="chip" type="button" data-zh="日本 · 北海道稚內" data-en="Japan · Wakkanai" data-lbl-zh="北海道稚內 Wakkanai" data-lbl-en="Wakkanai" data-lat="45.4156" data-lon="141.6731">北海道稚內 Wakkanai</button>
               <button class="chip" type="button" data-zh="日本 · 北海道陸別" data-en="Japan · Rikubetsu" data-lbl-zh="北海道陸別 Rikubetsu" data-lbl-en="Rikubetsu" data-lat="43.4622" data-lon="143.7736">北海道陸別 Rikubetsu</button>
+              <button class="chip" type="button" data-zh="日本 · 北海道網走" data-en="Japan · Abashiri" data-lbl-zh="北海道網走 Abashiri" data-lbl-en="Abashiri" data-lat="44.0206" data-lon="144.2735">北海道網走 Abashiri</button>
+              <button class="chip" type="button" data-zh="日本 · 札幌" data-en="Japan · Sapporo" data-lbl-zh="札幌 Sapporo" data-lbl-en="Sapporo" data-lat="43.0618" data-lon="141.3545">札幌 Sapporo</button>
+              <button class="chip" type="button" data-zh="中國 · 哈爾濱" data-en="China · Harbin" data-lbl-zh="哈爾濱 Harbin" data-lbl-en="Harbin" data-lat="45.7567" data-lon="126.6424">哈爾濱 Harbin</button>
               <button class="chip" type="button" data-zh="中國 · 漠河" data-en="China · Mohe" data-lbl-zh="漠河 Mohe" data-lbl-en="Mohe" data-lat="52.9718" data-lon="122.5362">漠河 Mohe</button>
               <button class="chip" type="button" data-zh="中國 · 阿勒泰禾木" data-en="China · Altay / Hemu" data-lbl-zh="阿勒泰禾木 Altay" data-lbl-en="Altay / Hemu" data-lat="48.5720" data-lon="87.4410">阿勒泰禾木 Altay</button>
               <button class="chip" type="button" data-zh="俄國 · 摩爾曼斯克" data-en="Russia · Murmansk" data-lbl-zh="摩爾曼斯克 Murmansk" data-lbl-en="Murmansk" data-lat="68.9585" data-lon="33.0827">摩爾曼斯克 Murmansk</button>
@@ -603,8 +615,15 @@
             <svg class="qa-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
             <span id="shareBtnTxt">分享</span>
           </button>
-          <button id="langBtn" class="qa-btn" type="button" title="Switch Language" aria-label="Switch Language">English</button>
+          <button id="langBtn" class="qa-btn" type="button" title="Switch Language" aria-label="Switch Language" aria-expanded="false" aria-controls="langPickerBar">繁體中文</button>
           <button id="unitBtn" class="qa-btn qa-unit" type="button" title="溫度單位：攝氏 °C" aria-label="溫度單位：攝氏 °C"><span class="u-on">°C</span><span class="u-sep">/</span><span>°F</span></button>
+        </div>
+        <div id="langPickerBar" class="lang-picker-bar" role="group" aria-label="Language" hidden>
+          <button class="lang-pill on" type="button" data-lang-opt="zh" aria-pressed="true">繁體中文</button>
+          <button class="lang-pill" type="button" data-lang-opt="en" aria-pressed="false">English</button>
+          <button class="lang-pill" type="button" data-lang-opt="ja" aria-pressed="false">日本語</button>
+          <button class="lang-pill" type="button" data-lang-opt="ko" aria-pressed="false">한국어</button>
+          <button class="lang-pill" type="button" data-lang-opt="zh-Hans" aria-pressed="false">简体中文</button>
         </div>
 
         <!-- 1. LIVE SCORE BREAKDOWN (CONCISE) -->

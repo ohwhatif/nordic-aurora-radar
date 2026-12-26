@@ -6,9 +6,19 @@
  */
 
 import { tGrade, isInNordicMetBox } from './aurora-engine.js';
+import { resolveLang } from './glossary.js';
+import { tx } from './locale-runtime.js';
 
 const CARD_W = 1080;
 const CARD_H = 1350;
+
+const CANVAS_FONT_STACKS = Object.freeze({
+  zh:        '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Noto Sans TC", "PingFang TC", "Noto Sans CJK TC", system-ui, sans-serif',
+  en:        '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Noto Sans TC", "PingFang TC", system-ui, sans-serif',
+  ja:        '-apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans JP", system-ui, sans-serif',
+  ko:        '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", system-ui, sans-serif',
+  'zh-Hans': '-apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif'
+});
 
 const TIER_PALETTE = {
   prime: { accent: '#34d399', glow: 'rgba(52, 211, 153, 0.28)', badgeBg: 'rgba(52, 211, 153, 0.16)', badgeBorder: 'rgba(52, 211, 153, 0.45)' },
@@ -26,7 +36,8 @@ function getTierKey(sc) {
 }
 
 function cleanGradeLabel(grade, lang) {
-  return String(tGrade(grade, lang) || '').replace(/^[^\p{L}\p{N}]+\s*/u, '').trim() || (lang === 'en' ? 'Low' : '偏低');
+  const L = resolveLang(lang, 'zh');
+  return String(tGrade(grade, L) || '').replace(/^[^\p{L}\p{N}]+\s*/u, '').trim() || tx(L, 'card.low', null, '偏低', 'Low');
 }
 
 /** Pure normalizer so tests can verify exact card data without a browser Canvas */
@@ -36,17 +47,18 @@ export function buildShareCardPayload({
   heroCue = '', bestAurora = null, bestIsNextNight = false,
   nights3 = [], localTimeStr = '', noaaBlind = false, localCloudyOverride = false, lang = 'zh'
 } = {}) {
-  const en = lang === 'en';
+  const L = resolveLang(lang, 'zh');
+  const en = L === 'en';
   const isBlind = Boolean(noaaBlind) && !sc?.isTooBright && !sc?.outOfZone;
   const isLocalCloudy = Boolean(localCloudyOverride) && !sc?.isTooBright && !sc?.outOfZone;
   const total = Number.isFinite(sc?.total) ? Math.round(sc.total) : 0;
   const totalText = isBlind ? '--' : String(total);
   const tier = isBlind ? 'mid' : getTierKey(sc);
   const gradeText = isBlind
-    ? (en ? 'NOAA Offline' : 'NOAA 離線')
+    ? tx(L, 'card.noaaOffline', null, 'NOAA 離線', 'NOAA Offline')
     : (isLocalCloudy
-        ? (en ? 'Cloudy Here' : '現場陰天')
-        : (sc ? cleanGradeLabel(sc.grade, en ? 'en' : 'zh') : (en ? 'Updating' : '更新中')));
+        ? tx(L, 'card.cloudyHere', null, '現場陰天', 'Cloudy Here')
+        : (sc ? cleanGradeLabel(sc.grade, L) : tx(L, 'card.updating', null, '更新中', 'Updating')));
   const safeName = String(posName || pos.name || 'Tromsø').trim();
   const slugBase = String(pos.nameEn || pos.name || 'aurora')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28) || 'aurora';
@@ -55,15 +67,19 @@ export function buildShareCardPayload({
   const inNordic = hasCoords ? isInNordicMetBox(Number(pos.lat), Number(pos.lon)) : true;
 
   const pillars = [
-    { label: en ? 'Clear Sky' : '晴空率', val: String(skyVal || '--'), sub: String(skySub || '') },
-    { label: en ? 'Aurora' : '極光活動', val: String(aurVal || '--'), sub: String(aurSub || '') },
-    { label: en ? 'Darkness' : '夜空暗度', val: String(darkVal || '--'), sub: String(darkSub || '') }
+    { label: tx(L, 'card.pillarClear', null, '晴空率', 'Clear Sky'), val: String(skyVal || '--'), sub: String(skySub || '') },
+    { label: tx(L, 'card.pillarAurora', null, '極光活動', 'Aurora'), val: String(aurVal || '--'), sub: String(aurSub || '') },
+    { label: tx(L, 'card.pillarDark', null, '夜空暗度', 'Darkness'), val: String(darkVal || '--'), sub: String(darkSub || '') }
   ];
 
   const peakLine = (!isBlind && bestAurora && bestAurora.time && Number.isFinite(bestAurora.score) && bestAurora.score >= 18)
-    ? (en
-        ? `${bestIsNextNight ? 'Best in 24h' : 'Best tonight'}: ${bestAurora.time} (Score ${bestAurora.score}/99)`
-        : `${bestIsNextNight ? '24 小時最佳時段' : '今晚最佳時段'}：${bestAurora.time}（指數 ${bestAurora.score}/99）`)
+    ? (bestIsNextNight
+        ? tx(L, 'card.peakNext24h', { time: bestAurora.time, score: bestAurora.score },
+            `24 小時最佳時段：${bestAurora.time}（指數 ${bestAurora.score}/99）`,
+            `Best in 24h: ${bestAurora.time} (Score ${bestAurora.score}/99)`)
+        : tx(L, 'card.peakTonight', { time: bestAurora.time, score: bestAurora.score },
+            `今晚最佳時段：${bestAurora.time}（指數 ${bestAurora.score}/99）`,
+            `Best tonight: ${bestAurora.time} (Score ${bestAurora.score}/99)`))
     : '';
 
   const rawNights = (Array.isArray(nights3) ? nights3 : []).slice(0, 3);
@@ -103,10 +119,11 @@ export function buildShareCardPayload({
   });
 
   const footerMeta = inNordic
-    ? (en ? 'NOAA SWPC · Yr.no · FMI · Free & No-Ads' : 'NOAA SWPC · Yr.no · FMI · 免費無廣告')
-    : (en ? 'NOAA SWPC · Open-Meteo · Free & No-Ads' : 'NOAA SWPC · Open-Meteo · 免費無廣告');
+    ? tx(L, 'card.footerNordic', null, 'NOAA SWPC · Yr.no · FMI · 免費無廣告', 'NOAA SWPC · Yr.no · FMI · Free & No-Ads')
+    : tx(L, 'card.footerGlobal', null, 'NOAA SWPC · Open-Meteo · 免費無廣告', 'NOAA SWPC · Open-Meteo · Free & No-Ads');
 
   return {
+    lang: L,
     en,
     tier,
     total,
@@ -115,7 +132,7 @@ export function buildShareCardPayload({
     gradeText,
     posName: safeName,
     localTimeStr: String(localTimeStr || ''),
-    heroCue: String(heroCue || (en ? 'Live aurora & cloud radar' : '即時極光與分層雲量雷達')),
+    heroCue: String(heroCue || tx(L, 'card.defaultCue', null, '即時極光與分層雲量雷達', 'Live aurora & cloud radar')),
     pillars,
     peakLine,
     outlook,
@@ -136,11 +153,13 @@ function drawRoundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// Keep Hangul (\uAC00-\uD7AF) OUT of per-char CJK wrapping so Korean wraps naturally on word (eojeol) spaces
 const CJK_CHAR_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
-const CLOSE_PUNCT_RE = /^[，。、：；！？）】」』》〉.,:;!?)\]]+$/;
-const OPEN_PUNCT_RE = /^[（(【「『《〈\[]+$/;
+// Full CJK + Japanese gyoto-kinsoku (small kana, prolonged sound mark, middle dot, closing brackets/punct)
+const CLOSE_PUNCT_RE = /^[，。、：；！？）】」』》〉ー・ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ々〜～….,:;!?)\]”’]+$/;
+const OPEN_PUNCT_RE = /^[（(【「『《〈\[“‘]+$/;
 
-/** Tokenize mixed CJK + Latin strings so CJK wraps per character while Latin words & numbers stay intact */
+/** Tokenize mixed CJK/JA + Korean/Latin strings so CJK/JA wraps per character with kinsoku while Korean/Latin words stay intact */
 function tokenizeWrapText(s) {
   const raw = [];
   const runs = s.split(/\s+/).filter(Boolean);
@@ -169,7 +188,7 @@ function tokenizeWrapText(s) {
     }
     flushBuf();
   }
-  // Basic kinsoku: keep closing punctuation attached to preceding token and opening punctuation to following token
+  // Kinsoku: keep closing punct & Japanese small kana/prolonged marks attached to preceding token; opening punct attached to following
   const out = [];
   for (let i = 0; i < raw.length; i++) {
     const tok = raw[i];
@@ -251,8 +270,9 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
+  const L = resolveLang(payload.lang ?? payload.en, 'zh');
   const pal = TIER_PALETTE[payload.tier] || TIER_PALETTE.low;
-  const fontStack = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Noto Sans TC", "PingFang TC", system-ui, sans-serif';
+  const fontStack = CANVAS_FONT_STACKS[L] || CANVAS_FONT_STACKS.zh;
 
   // 1. Deep Arctic night OLED backdrop
   const bgGrad = ctx.createLinearGradient(0, 0, 0, CARD_H);
@@ -326,7 +346,7 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
   };
 
   ctx.fillStyle = '#94a3b8';
-  const ringLbl = payload.en ? 'SCORE · 0–99' : '觀測指數 · 0–99';
+  const ringLbl = tx(L, 'card.ringLabel', null, '觀測指數 · 0–99', 'SCORE · 0–99');
   fitFont(700, 21, 15, ringLbl, 196);
   ctx.fillText(ringLbl, cx, cy - 68);
 
@@ -334,9 +354,9 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
   ctx.font = `900 124px ${fontStack}`;
   ctx.fillText(String(payload.totalText ?? payload.total), cx, cy + 40);
 
-  // Grade pill inside ring bottom
-  ctx.font = `800 28px ${fontStack}`;
-  const badgeW = Math.max(128, ctx.measureText(payload.gradeText).width + 44);
+  // Grade pill inside ring bottom (bounded inside ring chord width across all 5 scripts)
+  fitFont(800, 28, 18, payload.gradeText, 224);
+  const badgeW = Math.min(268, Math.max(128, ctx.measureText(payload.gradeText).width + 44));
   drawRoundRect(ctx, cx - badgeW / 2, cy + 68, badgeW, 46, 23);
   ctx.fillStyle = pal.badgeBg;
   ctx.fill();
@@ -370,7 +390,7 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#94a3b8';
-    ctx.font = `700 24px ${fontStack}`;
+    fitFont(700, 24, 17, p.label, cardW - 24);
     ctx.fillText(p.label, x + cardW / 2, cardTop + 48);
 
     ctx.fillStyle = '#ffffff';
@@ -414,8 +434,9 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
 
       ctx.textAlign = 'center';
       ctx.fillStyle = o.isBest ? '#6ee7b7' : '#94a3b8';
-      ctx.font = `700 23px ${fontStack}`;
-      ctx.fillText(o.isBest ? `★ ${o.day}` : o.day, x + outW / 2, nextY + 38);
+      const dayTxt = o.isBest ? `★ ${o.day}` : o.day;
+      fitFont(700, 23, 17, dayTxt, outW - 20);
+      ctx.fillText(dayTxt, x + outW / 2, nextY + 38);
 
       if (o.score !== '--') {
         ctx.font = `800 38px ${fontStack}`;
@@ -438,8 +459,9 @@ export function renderShareCardCanvas(payload, canvasOpt = null) {
       }
 
       ctx.fillStyle = '#94a3b8';
-      ctx.font = `600 20px ${fontStack}`;
-      ctx.fillText(payload.en ? `Clear ${o.clear}` : `晴空 ${o.clear}`, x + outW / 2, nextY + 112);
+      const clrTxt = tx(L, 'card.outlookClear', { clear: o.clear }, `晴空 ${o.clear}`, `Clear ${o.clear}`);
+      fitFont(600, 20, 15, clrTxt, outW - 20);
+      ctx.fillText(clrTxt, x + outW / 2, nextY + 112);
     });
   }
 

@@ -10,8 +10,8 @@ function makeMockCanvas() {
   const measureWidth = (str) => {
     let w = 0;
     for (const ch of String(str || '')) {
-      // CJK/full-width glyphs ~1.0em, Latin/digits ~0.58em
-      w += /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? fontPx * 1.0 : fontPx * 0.58;
+      // CJK/Hangul/full-width glyphs ~1.0em, Latin/digits ~0.58em
+      w += /[\u3000-\u9fff\uac00-\ud7af\u1100-\u11ff\u3130-\u318f\uff00-\uffef]/.test(ch) ? fontPx * 1.0 : fontPx * 0.58;
     }
     return w;
   };
@@ -272,4 +272,89 @@ test('charts-sharecard 3: full 10-export SVG chaos fuzzer (NaN/null/empty/extrem
   assert.ok(fmiSvg.includes('<polyline'), 'buildFmiMagChartSVG with >=4 valid points must render SVG polyline');
   assertCleanSvg('buildFmiMagChartSVG(allBad)', Charts.buildFmiMagChartSVG({ series: [null, { tMs: NaN }] }, 'UTC', 'zh'));
   assertCleanSvg('buildFmiMagChartSVG(empty)', Charts.buildFmiMagChartSVG(null, 'UTC', 'en'));
+});
+
+test('charts-sharecard 4: 5-locale wrapLines (JA kinsoku, KO eojeol, zh-Hans), 40-render Share Card bounds & 5-locale SVG bounds', () => {
+  const canvas0 = makeMockCanvas();
+  const ctx0 = canvas0.getContext('2d');
+  ctx0.font = '800 36px sans-serif';
+
+  // Japanese 行頭禁則: closing punctuation must never start line 2
+  const jaWrap = wrapLines(ctx0, '晴天率 82% · オーロラ活動は穏やか。今夜 22:00 以降に北の空を確認してください。', 936, 2);
+  assert.ok(jaWrap.length >= 1 && jaWrap.length <= 2);
+  if (jaWrap[1]) assert.ok(!/^[、。・：；！？）」』]/.test(jaWrap[1]), `JA kinsoku violation: "${jaWrap[1]}"`);
+
+  // Korean 어절 word wrapping: must keep Korean words intact instead of slicing mid-word where spaces exist
+  const koSample = '지금 하늘이 맑고 오로라 활동이 매우 활발합니다. 빛공해를 피해 북쪽을 확인하세요.';
+  const koWrap = wrapLines(ctx0, koSample, 620, 3);
+  assert.ok(koWrap.length >= 2 && koWrap.length <= 3, `Expected 2-3 KO lines, got ${koWrap.length}`);
+  for (const ln of koWrap) {
+    assert.ok(ctx0.measureText(ln).width <= 620.01, `KO line overflow: "${ln}"`);
+  }
+
+  // zh-Hans wrapping
+  const scWrap = wrapLines(ctx0, '晴空率 85% · 极光活动较弱，建议今晚 22:00 后向北抬头确认。', 760, 2);
+  assert.ok(scWrap.length >= 1 && scWrap.length <= 2);
+  if (scWrap[1]) assert.ok(!/^[，。、：；！？）”』]/.test(scWrap[1]), `zh-Hans kinsoku violation: "${scWrap[1]}"`);
+
+  // 40-render 5-locale Share Card bounds audit (8 states × 5 locales)
+  const LOCALES = ['zh', 'en', 'ja', 'ko', 'zh-Hans'];
+  const states = [
+    { total: 88, grade: '🔥 極佳爆棚', isTooBright: false, outOfZone: null },
+    { total: 54, grade: '✨ 很有機會', isTooBright: false, outOfZone: null },
+    { total: 28, grade: '📷 相機可拍', isTooBright: false, outOfZone: null },
+    { total: 0,  grade: '☀️ 天色過亮', isTooBright: true,  outOfZone: null },
+    { total: 0,  grade: '🌍 極光帶偏北', isTooBright: false, outOfZone: 'need-storm' },
+    { total: 0,  grade: '🌏 緯度過低', isTooBright: false, outOfZone: 'low-lat' },
+    { total: 12, grade: '☁️ 雲層偏厚', isTooBright: false, outOfZone: null },
+    { total: 9,  grade: '☁️ 雲層偏厚', isTooBright: false, outOfZone: null, noaaBlind: true }
+  ];
+  let renders = 0;
+  for (const lang of LOCALES) {
+    for (const sc of states) {
+      const payload = buildShareCardPayload({
+        pos: { name: '挪威 · Tromsø', nameEn: 'Norway · Tromsø', lat: 69.65, lon: 18.96 },
+        posName: lang === 'ja' ? 'ノルウェー · トロムソ' : (lang === 'ko' ? '노르웨이 · 트롬쇠' : (lang === 'zh-Hans' ? '挪威 · 特罗姆瑟' : (lang === 'en' ? 'Norway · Tromsø' : '挪威 · Tromsø'))),
+        sc, skyVal: '82%', aurVal: 'Kp 4.5', darkVal: '94%',
+        heroCue: lang === 'ja' ? '晴れ間あり、北の空を確認してください' : (lang === 'ko' ? '맑음 · 북쪽 하늘을 확인하세요' : (lang === 'zh-Hans' ? '当前晴朗，建议向北抬头观察' : (lang === 'en' ? 'Clear skies; look north' : '目前晴空，建議往北抬頭確認'))),
+        bestAurora: { time: '23:00', score: 62 },
+        nights3: [{ dayLabel: lang === 'ko' ? '오늘 밤' : '今晚', bestNightScore: 62, bestClearPct: 82, tone: 'good' }],
+        noaaBlind: Boolean(sc.noaaBlind),
+        lang
+      });
+      const c = makeMockCanvas();
+      renderShareCardCanvas(payload, c);
+      renders++;
+      for (const op of c.ops.filter(o => o.op === 'fillText')) {
+        assert.ok(!/\bNaN\b|\bundefined\b/.test(op.text), `${lang} bad text: ${op.text}`);
+        assert.ok(op.left >= -2 && op.right <= 1082, `${lang} X overflow [${op.left.toFixed(1)}, ${op.right.toFixed(1)}]: "${op.text}"`);
+        assert.ok(op.y >= 0 && op.y <= 1350, `${lang} Y overflow (${op.y}): "${op.text}"`);
+      }
+    }
+  }
+  assert.equal(renders, 40);
+
+  // 5-locale SVG geometric sanity (incl. Korean radar pill non-overlap)
+  const hrs = Array.from({ length: 12 }, (_, i) => ({
+    time: `${String((20 + i) % 24).padStart(2, '0')}:00`, dtMs: Date.parse('2026-12-26T20:00:00Z') + i * 3600000,
+    score: 25 + (i % 5) * 14, clear: 75 - i * 4, block: 25 + i * 4, isDay: i >= 10, kp: 4.0
+  }));
+  const bz = Array.from({ length: 24 }, (_, i) => ({ time_tag: new Date(Date.parse('2026-12-26T20:00:00Z') + i * 60000).toISOString().slice(0, 19), bz: -5 + i * 0.2, by: 1, speed: 500 }));
+  const dirs = [
+    { key: 'here', label: '目前位置', labelEn: 'Current Spot', avg3h: 72, isOcean: false },
+    { key: 'N', label: '往北 Skibotn', labelEn: 'North · Skibotn', avg3h: 15, isOcean: false, roadKm: 42, lat: 69.39, lon: 20.27 },
+    { key: 'W', label: '往西 Norwegian Sea', labelEn: 'West · Sea', avg3h: 20, isOcean: true, lat: 69.65, lon: 17.0 },
+    { key: 'S', label: '往南 Narvik', labelEn: 'South · Narvik', avg3h: 25, maxWind3h: 16, isOcean: false, lat: 68.44, lon: 17.43 }
+  ];
+  for (const L of LOCALES) {
+    for (const [name, svg] of [
+      [`skyWave(${L})`, Charts.buildSkyWaveSVG(hrs, hrs[2], 2, L)],
+      [`bz(${L})`, Charts.buildBzChartSVG(bz, 'Europe/Oslo', 500, null, L, 10)],
+      [`radar(${L})`, Charts.buildCompassRadarSVG(dirs, { lat: 69.65, lon: 18.95 }, L)],
+      [`meter(${L})`, Charts.buildSolarWindMeterHtml({ bz: -5, speed: 500, energy: 58, lang: L })]
+    ]) {
+      assert.ok(typeof svg === 'string' && svg.length > 40, `${name} empty`);
+      assert.ok(!/\bNaN\b|\bundefined\b|Infinity/.test(svg), `${name} NaN/undefined`);
+    }
+  }
 });

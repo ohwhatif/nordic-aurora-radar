@@ -5,7 +5,8 @@
  * metadata so DOM strings never drift between Traditional Chinese and English.
  */
 
-import { TERMS } from './glossary.js';
+import { TERMS, LOCALE_META, resolveLang } from './glossary.js';
+import { tStatic, tLoading, tAria, tSkyCam, tPresetChip, tx } from './locale-runtime.js';
 import { isInNordicMetBox, isInFmiNordicBox, findNearestUsgsMagStation, isInUkMagBox, findNearestIntermagnetStation } from './aurora-engine.js';
 
 const pair = (e) => [e.zh, e.en];
@@ -135,7 +136,7 @@ export const SKY_CAMS = {
 
 /** Declarative [zh, en] text map for every static element ID in index.html */
 export const STATIC_TEXT_MAP = {
-  langBtn: ['English', '繁體中文'],
+  langBtn: ['繁體中文', 'English'],
   ptrText: ['下拉更新', 'Pull to refresh'],
   lineTipTxt: [
     '若在 App 內建瀏覽器無法使用 GPS，請改用 Safari / Chrome 開啟，或點上方地名切換。',
@@ -193,7 +194,7 @@ export const STATIC_TEXT_MAP = {
   railMoreTxt: ['更多地點與行程…', 'More cities & trip…'],
   railRedTxt: ['紅光夜視', 'Red light'],
   railStandbyTxt: ['待機模式', 'Standby'],
-  railLangTxt: ['English', '繁體中文'],
+  railLangTxt: ['繁體中文', 'English'],
   railTrustTxt: ['說明', 'Info'],
   hdrShareCardTxt: ['存成圖卡', 'Save card'],
   hdrShareLinkTxt: ['分享連結', 'Share'],
@@ -330,12 +331,13 @@ const ARIA_LABELS = {
   bzNextBtn: ['後 5 分鐘', 'Next 5 minutes', false]
 };
 
-export function renderSkyCamCaption($, key, en) {
+export function renderSkyCamCaption($, key, langOrEn) {
+  const L = resolveLang(langOrEn, 'zh');
   const cap = $('skyCamCap');
   const note = $('skyCamNote');
   const cam = SKY_CAMS[key];
   if (!cap || !cam) return;
-  const txt = en ? cam.capEn : cam.capZh;
+  const txt = tSkyCam(key, L, cam.capZh, cam.capEn);
   cap.innerHTML = `<a class="src-link" target="_blank" rel="noopener noreferrer" href="${cam.page}">${txt} ↗</a>`;
   if (note) {
     if (cam.isMag) {
@@ -343,19 +345,20 @@ export function renderSkyCamCaption($, key, en) {
       note.textContent = '';
     } else if (cam.isRoadCam) {
       note.style.display = '';
-      note.textContent = en
-        ? 'Road camera sits miles away; local clouds may differ.'
-        : '公路鏡頭相距數十公里，局部雲況僅供參考';
+      note.textContent = tx(L, 'i18n.roadCamNote', null,
+        '公路鏡頭相距數十公里，局部雲況僅供參考',
+        'Road camera sits miles away; local clouds may differ.');
     } else {
       note.style.display = '';
-      note.textContent = en
-        ? 'Note: multi-second exposures look brighter than naked eye; clouds miles away can differ.'
-        : '長曝光畫面較肉眼亮；距數十公里外雲況可能不同';
+      note.textContent = tx(L, 'i18n.skyCamNote', null,
+        '長曝光畫面較肉眼亮；距數十公里外雲況可能不同',
+        'Note: multi-second exposures look brighter than naked eye; clouds miles away can differ.');
     }
   }
 }
 
-export function renderTrustStatGrid($, pos, en) {
+export function renderTrustStatGrid($, pos, langOrEn) {
+  const L = resolveLang(langOrEn, 'zh');
   const tsG = $('tsStatGrid');
   if (!tsG) return;
   const lat = typeof pos?.lat === 'number' ? pos.lat : NaN;
@@ -366,126 +369,140 @@ export function renderTrustStatGrid($, pos, en) {
   const usgsMag = !inFmiMag ? findNearestUsgsMagStation(lat, lon) : null;
   const inAwuk = !inFmiMag && !usgsMag && isInUkMagBox(lat, lon);
   const interMag = (!inFmiMag && !usgsMag && !inAwuk) ? findNearestIntermagnetStation(lat, lon) : null;
-  if (en) {
-    tsG.innerHTML =
-      `<div class="ts-stat"><strong>Sun 0.006° · Mag 0.24°</strong><span>JPL DE441 (Moon ≤0.74°) · IGRF-14</span></div>` +
-      (inFmiMag
-        ? `<div class="ts-stat"><strong>NOAA + FMI Ground Mag</strong><span>L1 Wind · GOES · 1h Geomag · Nordic Bx</span></div>`
-        : (usgsMag
-            ? `<div class="ts-stat"><strong>NOAA + USGS Ground Mag</strong><span>L1 Wind · GOES · 1h Geomag · ${usgsMag.code} 1m H</span></div>`
-            : (inAwuk
-                ? `<div class="ts-stat"><strong>NOAA + AuroraWatch UK</strong><span>L1 Wind · GOES · 1h Geomag · UK Ground Mag</span></div>`
-                : (interMag
-                    ? `<div class="ts-stat"><strong>NOAA + INTERMAGNET</strong><span>L1 Wind · GOES · 1h Geomag · ${interMag.code} 1m Mag</span></div>`
-                    : `<div class="ts-stat"><strong>15 NOAA Space Feeds</strong><span>1m L1 Wind · GOES · OVATION · 1h Geomag</span></div>`)))) +
-      (inNordic
-        ? `<div class="ts-stat"><strong>Tri-Nation Sky Sensors</strong><span>METAR · SMHI · FMI ≤55 km (+0–6h)</span></div>`
-        : `<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live METAR 6h bias ≤55 km (+0–6h)</span></div>`) +
-      (inNordic
-        ? `<div class="ts-stat"><strong>4 Global Weather Models</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON (51 runs)</span></div>`
-        : (inJapan
-            ? `<div class="ts-stat"><strong>4 Global Weather Models</strong><span>JMA 5 km · ECMWF · UKMO · ICON (51 runs)</span></div>`
-            : `<div class="ts-stat"><strong>4 Global Weather Models</strong><span>ECMWF · UKMO · ICON · 51-run blend</span></div>`));
-  } else {
-    tsG.innerHTML =
-      `<div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°）· IGRF-14</span></div>` +
-      (inFmiMag
-        ? `<div class="ts-stat"><strong>NOAA + 北歐 FMI 地磁網</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · 當地磁力儀</span></div>`
-        : (usgsMag
-            ? `<div class="ts-stat"><strong>NOAA + 美國 USGS 地磁</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · ${usgsMag.code} 實測</span></div>`
-            : (inAwuk
-                ? `<div class="ts-stat"><strong>NOAA + 英國 AuroraWatch</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · 英國地磁實測</span></div>`
-                : (interMag
-                    ? `<div class="ts-stat"><strong>NOAA + INTERMAGNET 地磁</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · ${interMag.code} 觀測站</span></div>`
-                    : `<div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · 1h 地磁預報</span></div>`)))) +
-      (inNordic
-        ? `<div class="ts-stat"><strong>北歐三國地面雲量實測</strong><span>METAR · SMHI · FMI 6h 校正（+0–6h）</span></div>`
-        : `<div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內 METAR 6h 偏差融合（+0–6h）</span></div>`) +
-      (inNordic
-        ? `<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>`
-        : (inJapan
-            ? `<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>JMA 5 km · ECMWF · UKMO · ICON</span></div>`
-            : `<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>ECMWF · UKMO · ICON · 51 組動態加權</span></div>`));
-  }
+
+  const stat1 = tx(L, 'i18n.statAstro', null,
+    '<div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°）· IGRF-14</span></div>',
+    '<div class="ts-stat"><strong>Sun 0.006° · Mag 0.24°</strong><span>JPL DE441 (Moon ≤0.74°) · IGRF-14</span></div>');
+
+  const stat2 = inFmiMag
+    ? tx(L, 'i18n.statMagFmi', null,
+        '<div class="ts-stat"><strong>NOAA + 北歐 FMI 地磁網</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · 當地磁力儀</span></div>',
+        '<div class="ts-stat"><strong>NOAA + FMI Ground Mag</strong><span>L1 Wind · GOES · 1h Geomag · Nordic Bx</span></div>')
+    : (usgsMag
+        ? tx(L, 'i18n.statMagUsgs', { code: usgsMag.code },
+            `<div class="ts-stat"><strong>NOAA + 美國 USGS 地磁</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · ${usgsMag.code} 實測</span></div>`,
+            `<div class="ts-stat"><strong>NOAA + USGS Ground Mag</strong><span>L1 Wind · GOES · 1h Geomag · ${usgsMag.code} 1m H</span></div>`)
+        : (inAwuk
+            ? tx(L, 'i18n.statMagAwuk', null,
+                '<div class="ts-stat"><strong>NOAA + 英國 AuroraWatch</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · 英國地磁實測</span></div>',
+                '<div class="ts-stat"><strong>NOAA + AuroraWatch UK</strong><span>L1 Wind · GOES · 1h Geomag · UK Ground Mag</span></div>')
+            : (interMag
+                ? tx(L, 'i18n.statMagInter', { code: interMag.code },
+                    `<div class="ts-stat"><strong>NOAA + INTERMAGNET 地磁</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · ${interMag.code} 觀測站</span></div>`,
+                    `<div class="ts-stat"><strong>NOAA + INTERMAGNET</strong><span>L1 Wind · GOES · 1h Geomag · ${interMag.code} 1m Mag</span></div>`)
+                : tx(L, 'i18n.statMagNoaa', null,
+                    '<div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · 1h 地磁預報</span></div>',
+                    '<div class="ts-stat"><strong>15 NOAA Space Feeds</strong><span>1m L1 Wind · GOES · OVATION · 1h Geomag</span></div>'))));
+
+  const stat3 = inNordic
+    ? tx(L, 'i18n.statObsNordic', null,
+        '<div class="ts-stat"><strong>北歐三國地面雲量實測</strong><span>METAR · SMHI · FMI 6h 校正（+0–6h）</span></div>',
+        '<div class="ts-stat"><strong>Tri-Nation Sky Sensors</strong><span>METAR · SMHI · FMI ≤55 km (+0–6h)</span></div>')
+    : tx(L, 'i18n.statObsGlobal', null,
+        '<div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內 METAR 6h 偏差融合（+0–6h）</span></div>',
+        '<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live METAR 6h bias ≤55 km (+0–6h)</span></div>');
+
+  const stat4 = inNordic
+    ? tx(L, 'i18n.statModelNordic', null,
+        '<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>',
+        '<div class="ts-stat"><strong>4 Global Weather Models</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON (51 runs)</span></div>')
+    : (inJapan
+        ? tx(L, 'i18n.statModelJapan', null,
+            '<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>JMA 5 km · ECMWF · UKMO · ICON</span></div>',
+            '<div class="ts-stat"><strong>4 Global Weather Models</strong><span>JMA 5 km · ECMWF · UKMO · ICON (51 runs)</span></div>')
+        : tx(L, 'i18n.statModelGlobal', null,
+            '<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>ECMWF · UKMO · ICON · 51 組動態加權</span></div>',
+            '<div class="ts-stat"><strong>4 Global Weather Models</strong><span>ECMWF · UKMO · ICON · 51-run blend</span></div>'));
+
+  tsG.innerHTML = stat1 + stat2 + stat3 + stat4;
 }
 
-export function applyStaticI18n({ $, en, currentPos, currentCamKey, hasLiveState, onUpdateCamDayNotice }) {
-  document.documentElement.lang = en ? 'en' : 'zh-Hant';
-  document.title = en ? 'Aurora Radar · Global Live Aurora Forecast' : '極光即時雷達｜全球南北半球即時預報';
+export function applyStaticI18n({ $, en, lang, currentPos, currentCamKey, hasLiveState, onUpdateCamDayNotice }) {
+  const L = resolveLang(lang ?? en, 'zh');
+  const meta = LOCALE_META[L] || LOCALE_META.zh;
+  document.documentElement.lang = meta.bcp47;
+  document.title = tx(L, 'i18n.docTitle', null,
+    '極光即時雷達｜全球南北半球即時預報',
+    'Aurora Radar · Global Live Aurora Forecast');
 
-  const applyMap = (map) => {
-    for (const [id, [zh, enT]] of Object.entries(map)) {
-      const el = $(id);
-      if (el) el.textContent = en ? enT : zh;
-    }
-  };
-  applyMap(STATIC_TEXT_MAP);
+  for (const [id, [zh, enT]] of Object.entries(STATIC_TEXT_MAP)) {
+    const el = $(id);
+    if (el) el.textContent = tStatic(id, L, zh, enT);
+  }
 
   for (const [id, [zh, enT, setTitle]] of Object.entries(ARIA_LABELS)) {
     const el = $(id);
     if (!el) continue;
-    const lbl = en ? enT : zh;
+    const lbl = tAria(id, L, zh, enT);
     if (setTitle) el.title = lbl;
     el.setAttribute('aria-label', lbl);
   }
 
   const ci = $('cityInput');
-  if (ci) ci.placeholder = en ? 'Search city (e.g. Tromsø)' : '搜尋城市（如特羅姆瑟）';
+  if (ci) ci.placeholder = tx(L, 'i18n.searchPlaceholder', null, '搜尋城市（如特羅姆瑟）', 'Search city (e.g. Tromsø)');
 
   const rl = $('radarLeg');
   if (rl) {
-    rl.innerHTML = en
-      ? `<span>3h clear:</span><span><span class="leg-dot" style="background:var(--green);"></span>✓ ≥65%</span><span><span class="leg-dot" style="background:var(--amber);"></span>~ 35–64%</span><span><span class="leg-dot" style="background:var(--muted);"></span>✕ &lt;35%</span><span><span class="leg-dot" style="background:var(--red);"></span>⚠ Storm</span>`
-      : `<span>3h 晴空：</span><span><span class="leg-dot" style="background:var(--green);"></span>✓ ≥65%</span><span><span class="leg-dot" style="background:var(--amber);"></span>~ 35–64%</span><span><span class="leg-dot" style="background:var(--muted);"></span>✕ 雲厚</span><span><span class="leg-dot" style="background:var(--red);"></span>⚠ 風雪</span>`;
+    rl.innerHTML = tx(L, 'i18n.radarLegend', null,
+      `<span>3h 晴空：</span><span><span class="leg-dot" style="background:var(--green);"></span>✓ ≥65%</span><span><span class="leg-dot" style="background:var(--amber);"></span>~ 35–64%</span><span><span class="leg-dot" style="background:var(--muted);"></span>✕ 雲厚</span><span><span class="leg-dot" style="background:var(--red);"></span>⚠ 風雪</span>`,
+      `<span>3h clear:</span><span><span class="leg-dot" style="background:var(--green);"></span>✓ ≥65%</span><span><span class="leg-dot" style="background:var(--amber);"></span>~ 35–64%</span><span><span class="leg-dot" style="background:var(--muted);"></span>✕ &lt;35%</span><span><span class="leg-dot" style="background:var(--red);"></span>⚠ Storm</span>`);
   }
 
   const ovCapEl = $('ovCap');
   if (ovCapEl) {
-    const ovTxt = en
-      ? 'Source: NOAA SWPC OVATION Live Model (Green = aurora, Yellow/Red = intense)'
-      : '資料來源：NOAA SWPC OVATION 即時模型（綠色＝有極光，黃紅＝強烈爆發）';
+    const ovTxt = tx(L, 'i18n.ovationCap', null,
+      '資料來源：NOAA SWPC OVATION 即時模型（綠色＝有極光，黃紅＝強烈爆發）',
+      'Source: NOAA SWPC OVATION Live Model (Green = aurora, Yellow/Red = intense)');
     ovCapEl.innerHTML = `<a class="src-link" target="_blank" rel="noopener noreferrer" href="https://www.spaceweather.gov/products/aurora-30-minute-forecast">${ovTxt} ↗</a>`;
   }
 
-  renderTrustStatGrid($, currentPos, en);
+  renderTrustStatGrid($, currentPos, L);
 
   if (typeof document !== 'undefined') {
     document.querySelectorAll('#presetChips .chip[data-lbl-zh]').forEach(btn => {
-      btn.textContent = en ? (btn.dataset.lblEn || btn.textContent) : (btn.dataset.lblZh || btn.textContent);
+      btn.textContent = tPresetChip(btn.dataset.lblEn || btn.textContent, L, btn.dataset.lblZh || btn.textContent);
+    });
+    document.querySelectorAll('[data-lang-opt]').forEach(btn => {
+      const on = btn.dataset.langOpt === L;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
 
   if (!hasLiveState) {
-    applyMap(LOADING_PLACEHOLDER_MAP);
+    for (const [id, [zh, enT]] of Object.entries(LOADING_PLACEHOLDER_MAP)) {
+      const el = $(id);
+      if (el) el.textContent = tLoading(id, L, zh, enT);
+    }
     const confSpan = $('fcConfBtn')?.querySelector('span');
-    if (confSpan) confSpan.textContent = en ? 'Why?' : '說明';
+    if (confSpan) confSpan.textContent = tx(L, 'i18n.confWhy', null, '說明', 'Why?');
     const hd = $('hourDetail');
     if (hd) {
-      hd.innerHTML = en
-        ? '<span>Slide or tap any hour on the chart for clear sky %, temp &amp; darkness</span>'
-        : '<span>滑動或點選任一時段查看晴空率、體感溫度與夜空暗度</span>';
+      hd.innerHTML = tx(L, 'i18n.hourDetailHint', null,
+        '<span>滑動或點選任一時段查看晴空率、體感溫度與夜空暗度</span>',
+        '<span>Slide or tap any hour on the chart for clear sky %, temp &amp; darkness</span>');
     }
     const bd = $('bzDetail');
     if (bd) {
-      bd.innerHTML = en
-        ? '<span>Slide or tap the curve to inspect exact values for any timestamp</span>'
-        : '<span>滑動或點選曲線查看各時段精確數值</span>';
+      bd.innerHTML = tx(L, 'i18n.bzDetailHint', null,
+        '<span>滑動或點選曲線查看各時段精確數值</span>',
+        '<span>Slide or tap the curve to inspect exact values for any timestamp</span>');
     }
     const tlt = $('tsLiveTitle');
     if (tlt) {
-      tlt.innerHTML = en
-        ? 'Why is it <strong id="tsLiveTotal">--</strong> now?'
-        : '為何現在指數是 <strong id="tsLiveTotal">--</strong>？（越高越好）';
+      tlt.innerHTML = tx(L, 'i18n.tsLiveTitleInit', null,
+        '為何現在指數是 <strong id="tsLiveTotal">--</strong>？（越高越好）',
+        'Why is it <strong id="tsLiveTotal">--</strong> now?');
     }
   }
 
-  renderSkyCamCaption($, currentCamKey, en);
+  renderSkyCamCaption($, currentCamKey, L);
   if (typeof onUpdateCamDayNotice === 'function') onUpdateCamDayNotice(currentCamKey);
 
   const ovH = $('ovHeading');
   if (ovH) {
     ovH.textContent = currentPos.lat >= 0
-      ? (en ? 'Northern aurora forecast (NOAA)' : '北半球極光範圍預報（NOAA）')
-      : (en ? 'Southern aurora forecast (NOAA)' : '南半球極光範圍預報（NOAA）');
+      ? tx(L, 'i18n.ovNorth', null, '北半球極光範圍預報（NOAA）', 'Northern aurora forecast (NOAA)')
+      : tx(L, 'i18n.ovSouth', null, '南半球極光範圍預報（NOAA）', 'Southern aurora forecast (NOAA)');
   }
 }

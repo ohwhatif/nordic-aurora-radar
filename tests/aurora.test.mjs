@@ -2424,9 +2424,14 @@ test('51. Norway live weather & Kp audit: Svalbard AROME Arctic, 45m 0Z bin guar
   const uiCopySrc = appSrc + '\n' + fmtSrc;
   assert.ok(!uiCopySrc.includes('機場') && !htmlSrc.includes('機場') && !i18nSrc.includes('機場'), 'UI copy must use plain 當地氣象站 wording instead of cryptic 機場');
   assert.ok(uiCopySrc.includes("'滿月'") && uiCopySrc.includes("'有亮月'"), 'Darkness pillar moon sub-label must clearly distinguish 滿月 / 有亮月');
-  assert.ok(uiCopySrc.includes('朝頭頂與南方觀察') && uiCopySrc.includes('look overhead and south'), 'Southern Hemisphere hero cue must point south, not north');
+  const qnAct = api.synthesizeTonightAction({ lat: -45.0312, lon: 168.6626, sc: { total: 78, skyScore: 90, auroraScore: 85, darkScore: 98, isTooBright: false, outOfZone: null, magLat: 53, neededKp: 4 }, kp: 5.5, mlt: 23.0, travelMode: 'car', lang: 'zh' });
+  const qnActEn = api.synthesizeTonightAction({ lat: -45.0312, lon: 168.6626, sc: { total: 78, skyScore: 90, auroraScore: 85, darkScore: 98, isTooBright: false, outOfZone: null, magLat: 53, neededKp: 4 }, kp: 5.5, mlt: 23.0, travelMode: 'car', lang: 'en' });
+  const qnVmZh = copyFmt.buildHeroViewModel({ pos: { lat: -45.0312, lon: 168.6626 }, sc: { total: 78, skyScore: 90, auroraScore: 85, darkScore: 98, isTooBright: false, outOfZone: null }, kp: 5.5, mltNow: 23.0, act: qnAct, en: false });
+  const qnVmEn = copyFmt.buildHeroViewModel({ pos: { lat: -45.0312, lon: 168.6626 }, sc: { total: 78, skyScore: 90, auroraScore: 85, darkScore: 98, isTooBright: false, outOfZone: null }, kp: 5.5, mltNow: 23.0, act: qnActEn, en: true });
+  assert.ok(qnVmZh.heroCue.includes('南方') && !qnVmZh.heroCue.includes('北方'), `Southern Hemisphere ZH hero cue must point south: ${qnVmZh.heroCue}`);
+  assert.ok(/south/i.test(qnVmEn.heroCue) && !/north/i.test(qnVmEn.heroCue), `Southern Hemisphere EN hero cue must point south: ${qnVmEn.heroCue}`);
   assert.ok(appSrc.includes('bestDir.isGeneric') && appSrc.includes('直線 ~'), 'Generic GPS compass CTA must label straight-line distance honestly');
-  assert.ok(appSrc.includes('else if (pos.lon >= 4)') && appSrc.includes('pos.lon < 26 || pos.lat >= 69.0'), 'Nordic road links must cover Finnmark/Kirkenes and exclude UK/Scotland');
+  assert.ok(appSrc.includes('else if (pos.lon >= 4 && pos.lon <= 31.2)') && appSrc.includes('pos.lon < 26 || pos.lat >= 69.0'), 'Nordic road links must cover Finnmark/Kirkenes and exclude UK/Scotland and Murmansk');
   assert.ok(appSrc.includes('pos.lat >= 59 && pos.lon >= -126'), 'NWT Highways road link must not leak onto eastern North America');
 
   // (e) 3-Night Outlook clear-sky vs peak-Kp timing mismatch (e.g. Oslo Thu 11/26: 100% clear at Kp 2.7, 0% clear at Kp 5 G1)
@@ -2988,7 +2993,7 @@ test('57. v51 UX & Product Fixes: Layered Clouds, FMI Mag SVG, Iceland Cams, Reg
 
   // (f) All 23 preset city chips carry bilingual data-lbl-zh & pure-English data-lbl-en
   const chipMatches = [...htmlSrc.matchAll(/<button[^>]*data-lbl-zh="([^"]+)"[^>]*data-lbl-en="([^"]+)"/g)];
-  assert.equal(chipMatches.length, 23, `All 23 preset chips must carry bilingual labels, got ${chipMatches.length}`);
+  assert.equal(chipMatches.length, 26, `All 26 preset chips must carry bilingual labels, got ${chipMatches.length}`);
   assert.ok(chipMatches.every(([, , enLbl]) => !/[\u4e00-\u9fff]/.test(enLbl)), 'EN chip labels must have zero CJK');
 
   // (g) v52 Scrub-bar never displays unreadable wide X–Y score/cloud ranges, and 24h chart renders at most 1 range halo (selected bar only)
@@ -3010,7 +3015,7 @@ test('58. v53 Clear-Sky Navigation Safety: No Generic Drive Links, EXTENDED_CORR
   assert.equal(api.NORDIC_CORRIDORS.length, 10);
   assert.equal(api.GLOBAL_CORRIDORS.length, 8);
   assert.equal(api.EXTENDED_CORRIDORS.length, 14);
-  assert.equal(api.CHASE_CORRIDORS.length, 41);
+  assert.equal(api.CHASE_CORRIDORS.length, 43);
   for (const c of api.EXTENDED_CORRIDORS) {
     assert.ok(c.pts.length >= 2 && c.pts.length <= 4, `Extended hub ${c.match} must have 2..4 routes`);
     const keys = new Set();
@@ -4203,7 +4208,7 @@ test('77. v74 Apple 1P Multi-Orientation Observatory, Zero Undefined CSS Vars, S
     ['railSearchTxt', '搜尋…', 'Search…'],
     ['railRedTxt', '紅光夜視', 'Red light'],
     ['railStandbyTxt', '待機模式', 'Standby'],
-    ['railLangTxt', 'English', '繁體中文'],
+    ['railLangTxt', '繁體中文', 'English'],
     ['railTrustTxt', '說明', 'Info'],
     ['railMoreTxt', '更多地點與行程…', 'More cities & trip…'],
     ['hdrShareCardTxt', '存成圖卡', 'Save card'],
@@ -5461,7 +5466,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v102');
+  assert.equal(api.ENGINE_VERSION, 'v103');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5868,7 +5873,7 @@ test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Gl
     'Standby HUD header must wrap cleanly under a11y-large so city name never truncates to ellipsis');
   assert.ok(cssSrc.includes('body.a11y-large .fc-conf-btn { white-space: normal;'),
     '#fcConfBtn must allow clean wrapping under a11y-large/xlarge to prevent 24px XXL horizontal overflow');
-  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v102'"), 'sw.js CACHE_NAME must match v102');
+  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v103'"), 'sw.js CACHE_NAME must match v103');
 
   // (b) Zero NWP/ENS/MHD/Hp30/AUC jargon in traveler-facing Trust Sheet stat grid, verification card & confidence copy
   const { renderTrustStatGrid } = await import('../src/i18n.js');
@@ -6334,9 +6339,59 @@ test('104. v101 Exhaustive State-Machine & Cross-Panel Coherence Audit: EF3A Rej
   assert.equal(audit101.unnecessaryExport.length, 0, `UNNECESSARY_EXPORT must remain 0, got ${JSON.stringify(audit101.unnecessaryExport)}`);
 });
 
+test('105. v103 Global 5-Locale Expansion: normalizeLang, multi-script aliases, 27 KNOWN_CITIES, Abashiri/Hulunbuir corridors & road-portal guards', async () => {
+  // (a) 5-locale normalizeLang & buildShareUrl round-trip
+  assert.deepEqual(api.SUPPORTED_LOCALES, ['zh', 'en', 'ja', 'ko', 'zh-Hans']);
+  assert.equal(api.normalizeLang('zh-CN'), 'zh-Hans');
+  assert.equal(api.normalizeLang('zh-SG'), 'zh-Hans');
+  assert.equal(api.normalizeLang('zh-TW'), 'zh');
+  assert.equal(api.normalizeLang('zh-HK'), 'zh');
+  assert.equal(api.normalizeLang('ja-JP'), 'ja');
+  assert.equal(api.normalizeLang('ko-KR'), 'ko');
+  assert.equal(api.normalizeLang('en-GB'), 'en');
+  for (const L of api.SUPPORTED_LOCALES) {
+    const u = api.buildShareUrl('https://ohwhatif.com/nordic-aurora-radar/', { lat: 69.6492, lon: 18.9553, name: '挪威 · Tromsø', nameEn: 'Norway · Tromsø' }, L);
+    assert.equal(new URL(u).searchParams.get('lang'), L, `buildShareUrl round-trip failed for ${L}`);
+  }
 
+  // (b) Multi-script JA / KO / zh-Hans city search aliases
+  assert.equal(api.normalizeChineseCityQuery('トロムソ'), 'Tromso');
+  assert.equal(api.normalizeChineseCityQuery('女満別'), 'Abashiri');
+  assert.equal(api.normalizeChineseCityQuery('레이캬비크'), 'Reykjavik');
+  assert.equal(api.normalizeChineseCityQuery('트롬쇠'), 'Tromso');
+  assert.equal(api.normalizeChineseCityQuery('삿포로'), 'Sapporo');
+  assert.equal(api.normalizeChineseCityQuery('哈尔滨'), 'Harbin');
+  assert.equal(api.normalizeChineseCityQuery('陆别'), 'Rikubetsu');
 
+  // (c) KNOWN_CITIES 27-hub coverage + Abashiri & Hulunbuir corridors
+  const { KNOWN_CITIES } = await import('../src/geo-catalog.js');
+  assert.equal(KNOWN_CITIES.length, 27, `Expected 27 KNOWN_CITIES hubs, got ${KNOWN_CITIES.length}`);
+  for (const hub of ['Wakkanai', 'Rikubetsu', 'Abashiri', 'Sapporo', 'Mohe', 'Altay / Hemu', 'Harbin', 'Murmansk', 'Edinburgh']) {
+    assert.ok(KNOWN_CITIES.some(c => c.en.includes(hub)), `Missing KNOWN_CITIES hub: ${hub}`);
+  }
+  const hasAbashiriCor = api.CHASE_CORRIDORS.some(c => Array.isArray(c.match) && Math.hypot(c.match[0] - 44.02, c.match[1] - 144.27) < 0.25);
+  const hasHulunbuirCor = api.CHASE_CORRIDORS.some(c => Array.isArray(c.match) && Math.hypot(c.match[0] - 49.21, c.match[1] - 119.77) < 0.25);
+  assert.ok(hasAbashiriCor, 'Abashiri [44.02, 144.27] must have a border-safe chase corridor');
+  assert.ok(hasHulunbuirCor, 'Hulunbuir/Hailar [49.21, 119.77] must have a border-safe chase corridor');
 
+  // (d) Murmansk (33.08°E) road-portal longitude guard & US/CA 511 portals in src/app.js
+  const appSrc = fs.readFileSync(path.resolve('src/app.js'), 'utf8');
+  assert.ok(appSrc.includes('pos.lon >= 4 && pos.lon <= 31.2'), 'Nordic road portal box must stop at lon <= 31.2 so Murmansk never shows Finland Fintraffic');
+  for (const portalId of ['roadNd', 'roadMb', 'roadOn', 'roadNe']) {
+    assert.ok(appSrc.includes(`id: '${portalId}'`), `Missing North America road portal ${portalId}`);
+  }
 
+  // (e) All 4 new flat locale ES modules exist in sw.js SHELL_ASSETS
+  const swSrc = fs.readFileSync(path.resolve('sw.js'), 'utf8');
+  for (const f of ['./src/locale-runtime.js', './src/locale-ja.js', './src/locale-ko.js', './src/locale-zh-hans.js']) {
+    assert.ok(swSrc.includes(f), `sw.js SHELL_ASSETS missing ${f}`);
+  }
 
-
+  // (f) index.html exposes 5-locale custom red-mode-safe pickers + Asia presets + JSON-LD inLanguage
+  const htmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.ok(htmlSrc.includes('id="langPickerBar"') && htmlSrc.includes('id="railLangMenu"'), 'Missing 5-locale picker containers');
+  assert.ok(htmlSrc.includes('"inLanguage": ["zh-Hant", "en", "ja", "ko", "zh-Hans"]'), 'JSON-LD inLanguage must list all 5 locales');
+  for (const city of ['Abashiri', 'Sapporo', 'Harbin']) {
+    assert.ok(htmlSrc.includes(`data-lbl-en="${city}"`), `Missing Asia preset chip ${city}`);
+  }
+});

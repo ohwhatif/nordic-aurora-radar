@@ -5,7 +5,8 @@
  * (given explicit timestamps) and directly testable under Node.js.
  */
 
-import { TERMS, term } from './glossary.js';
+import { TERMS, term, SUPPORTED_LOCALES, LOCALE_META, normalizeLang, resolveLang } from './glossary.js';
+import { tx, tKnownCity, tGlareCity, tWeekday, tCompass16, tCorridorLabel, tDirWord } from './locale-runtime.js';
 import { HORIZON_LOWER_BOUNDS } from './horizon-data.js';
 import {
   SIMP_TO_TRAD_GEO, TRAD_TO_SIMP_GEO, CN_TO_TW_PLACES,
@@ -14,35 +15,42 @@ import {
   KNOWN_CITIES, SMHI_CLOUD_STATIONS, FMI_MAG_STATIONS, USGS_MAG_STATIONS, INTERMAGNET_MAG_STATIONS
 } from './geo-catalog.js';
 export {
-  TERMS, term, HORIZON_LOWER_BOUNDS, METAR_STATIONS, URBAN_GLARE_CENTERS,
+  TERMS, term, SUPPORTED_LOCALES, LOCALE_META, normalizeLang, resolveLang,
+  HORIZON_LOWER_BOUNDS, METAR_STATIONS, URBAN_GLARE_CENTERS,
   NORDIC_CORRIDORS, GLOBAL_CORRIDORS, EXTENDED_CORRIDORS, KNOWN_CITIES, INTERMAGNET_MAG_STATIONS
 };
 
-// ====== Bilingual Formatting State & Helpers ======
+// ====== 5-Locale Formatting State & Helpers ======
 let currentLang = 'zh';
 
 export function detectDefaultLang() {
   try {
     if (typeof location !== 'undefined') {
       const ql = new URLSearchParams(location.search).get('lang');
-      if (ql === 'en' || ql === 'zh') return ql;
+      if (ql) {
+        const norm = normalizeLang(ql, null);
+        if (norm) return norm;
+      }
     }
     if (typeof localStorage !== 'undefined') {
       const saved = localStorage.getItem('aurora_lang_v4');
-      if (saved === 'en' || saved === 'zh') return saved;
+      if (saved) {
+        const norm = normalizeLang(saved, null);
+        if (norm) return norm;
+      }
     }
     if (typeof navigator !== 'undefined' && navigator.language) {
-      return /^zh/i.test(navigator.language) ? 'zh' : 'en';
+      return normalizeLang(navigator.language, 'en');
     }
   } catch (e) {}
   return 'zh';
 }
 
 export function getLang() { return currentLang; }
-export function setLang(l) { currentLang = (l === 'en') ? 'en' : 'zh'; return currentLang; }
-export function isEn(lang) { return (lang || currentLang) === 'en'; }
+export function setLang(l) { currentLang = normalizeLang(l, 'zh'); return currentLang; }
+export function isEn(lang) { return resolveLang(lang ?? currentLang, 'zh') === 'en'; }
 
-export const ENGINE_VERSION = 'v102';
+export const ENGINE_VERSION = 'v103';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -76,13 +84,21 @@ function toFinite(v) {
   return Number.isFinite(n) ? n : null;
 }
 
+const SKY_KEY_MAP = Object.freeze({
+  '☀️ 白天': ['eng.skyDay', 'Day'],
+  '🌅 晨昏光': ['eng.skyTwilight', 'Twilight'],
+  '❄️ 雪': ['eng.skySnow', 'Snow'],
+  '🌧️ 雨雪': ['eng.skyRain', 'Rain'],
+  '🌟 晴': ['eng.skyClear', 'Clear'],
+  '⛅ 縫': ['eng.skyPartly', 'Partly cloudy'],
+  '☁️ 陰': ['eng.skyCloudy', 'Cloudy']
+});
+
 export function tSky(zhTxt, lang) {
-  if (!isEn(lang)) return zhTxt;
-  const map = {
-    '☀️ 白天': 'Day', '🌅 晨昏光': 'Twilight', '❄️ 雪': 'Snow',
-    '🌧️ 雨雪': 'Rain', '🌟 晴': 'Clear', '⛅ 縫': 'Partly cloudy', '☁️ 陰': 'Cloudy'
-  };
-  return map[zhTxt] || zhTxt;
+  const L = resolveLang(lang ?? currentLang, 'zh');
+  if (L === 'zh') return zhTxt;
+  const hit = SKY_KEY_MAP[zhTxt];
+  return hit ? tx(L, hit[0], null, zhTxt, hit[1]) : zhTxt;
 }
 
 export const CHASE_CORRIDORS = [...NORDIC_CORRIDORS, ...GLOBAL_CORRIDORS, ...EXTENDED_CORRIDORS, ...ASIA_CORRIDORS];
@@ -95,13 +111,24 @@ const _CORRIDOR_PLACE_EN = new Map(
 );
 
 export function tDirLabel(lbl, lang) {
+  const L = resolveLang(lang ?? currentLang, 'zh');
   if (lbl && typeof lbl === 'object') {
-    if (isEn(lang) && lbl.labelEn) return String(lbl.labelEn);
+    if (L === 'zh') return String(lbl.label ?? '').replace(/^📍\s*/, '');
+    if (L === 'en' && lbl.labelEn) return String(lbl.labelEn);
+    if (L !== 'en') return tCorridorLabel(lbl, L).replace(/^📍\s*/, '');
     lbl = lbl.label ?? '';
   }
-  if (!isEn(lang)) return String(lbl ?? '').replace(/^📍\s*/, '');
-  let s = String(lbl ?? '')
-    .replace(/^📍\s*/, '')
+  const cleanRaw = String(lbl ?? '').replace(/^📍\s*/, '');
+  if (L === 'zh') return cleanRaw;
+  if (cleanRaw === '目前位置' || cleanRaw === 'Current Spot') {
+    return tx(L, 'eng.currentSpot', null, '目前位置', 'Current Spot');
+  }
+  if (L !== 'en') {
+    const placeMatch = /^(?:往東北|往西北|往東南|往西南|往北|往南|往東|往西)\s*(.+)$/.exec(cleanRaw.replace(/^[⬆️⬇️➡️⬅️]+\s*/, ''));
+    const enGuess = placeMatch ? _CORRIDOR_PLACE_EN.get(placeMatch[1].trim()) : null;
+    return tCorridorLabel({ label: cleanRaw, labelEn: enGuess || undefined }, L);
+  }
+  let s = cleanRaw
     .replace('目前位置', 'Current Spot')
     .replace(/^[⬆️⬇️➡️⬅️]+\s*/, '')
     .replace('往東北 ', 'NE · ').replace('往西北 ', 'NW · ')
@@ -121,26 +148,25 @@ export function tDirLabel(lbl, lang) {
 }
 
 // Internal grade keys (emoji + ZH) are stable identifiers used by tests & validation fixtures.
-// Displayed words follow the single UI glossary: Excellent / Good / Fair (+ plain-language blockers).
-const pair = (e) => [e.zh, e.en];
+// Displayed words follow the single 5-locale UI glossary: Excellent / Good / Fair (+ plain-language blockers).
 const GRADE_DISPLAY = {
-  '🌏 緯度過低': pair(TERMS.status.outOfZone),
-  '🌍 極光帶偏北': pair(TERMS.status.needsStorm),
-  '🌍 極光帶偏南': pair(TERMS.status.needsStorm),
-  '☀️ 天色過亮': pair(TERMS.status.tooBright),
-  '🌅 暮光漸暗': pair(TERMS.status.twilightFull),
-  '🌟 極佳條件': pair(TERMS.tier.excellent),
-  '🟢 適合觀測': pair(TERMS.tier.good),
-  '✨ 有機會看見': pair(TERMS.tier.fair),
-  '⚡ 雲縫極光': pair(TERMS.status.cloudGaps),
-  '🌌 晴朗但極光弱': pair(TERMS.status.lowActivity),
-  '☁️ 雲層過厚': pair(TERMS.status.cloudy)
+  '🌏 緯度過低': TERMS.status.outOfZone,
+  '🌍 極光帶偏北': TERMS.status.needsStorm,
+  '🌍 極光帶偏南': TERMS.status.needsStorm,
+  '☀️ 天色過亮': TERMS.status.tooBright,
+  '🌅 暮光漸暗': TERMS.status.twilightFull,
+  '🌟 極佳條件': TERMS.tier.excellent,
+  '🟢 適合觀測': TERMS.tier.good,
+  '✨ 有機會看見': TERMS.tier.fair,
+  '⚡ 雲縫極光': TERMS.status.cloudGaps,
+  '🌌 晴朗但極光弱': TERMS.status.lowActivity,
+  '☁️ 雲層過厚': TERMS.status.cloudy
 };
 
 export function tGrade(zhGrade, lang) {
-  const pair = GRADE_DISPLAY[zhGrade];
-  if (!pair) return zhGrade;
-  return isEn(lang) ? pair[1] : pair[0];
+  const entry = GRADE_DISPLAY[zhGrade];
+  if (!entry) return zhGrade;
+  return term(entry, resolveLang(lang ?? currentLang, 'zh'));
 }
 
 // ====== Time, Geography & URL Helpers ======
@@ -294,15 +320,21 @@ export function hasCjkChars(str) {
 
 export function resolveCityDisplayName(pos, lang = currentLang) {
   if (!pos || typeof pos !== 'object') return '';
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   const matched = matchKnownCity(pos.lat, pos.lon);
-  if (matched) return en ? matched.en : matched.zh;
+  if (matched) return tKnownCity(matched, L);
   const nameEn = typeof pos.nameEn === 'string' ? pos.nameEn : '';
   const name = typeof pos.name === 'string' ? pos.name : '';
-  if (en) {
+  if (L === 'en') {
     if (nameEn && !hasCjkChars(nameEn)) return nameEn;
     if (name && !hasCjkChars(name)) return name;
     return nameEn || name || '';
+  }
+  if (L === 'ja' || L === 'ko' || L === 'zh-Hans') {
+    const locField = L === 'ja' ? pos.nameJa : (L === 'ko' ? pos.nameKo : pos.nameZhHans);
+    if (typeof locField === 'string' && locField.trim()) return locField.trim();
+    if (L === 'zh-Hans' && name) return toSimplifiedPlace(name).replace(/\s*\u30fb\s*/g, ' · ');
+    return (nameEn && !hasCjkChars(nameEn)) ? nameEn : (name || nameEn || '').replace(/\s*\u30fb\s*/g, ' · ');
   }
   // Legacy saved names used the Japanese middle dot (・); normalize to the app-wide " · " separator
   return (name || nameEn || '').replace(/\s*\u30fb\s*/g, ' · ');
@@ -323,23 +355,31 @@ export function toSimplifiedPlace(str) {
   return str.replace(/[\u4e00-\u9fff]/g, ch => TRAD_TO_SIMP_GEO[ch] || ch);
 }
 
-let zhRegionNames = null;
-export function traditionalRegionName(countryCode, fallbackName) {
+const _regionDisplayNames = {};
+function localeRegionName(countryCode, fallbackName, lang = 'zh') {
+  const L = resolveLang(lang, 'zh');
   if (typeof countryCode === 'string' && /^[A-Za-z]{2}$/.test(countryCode)) {
     try {
-      if (!zhRegionNames && typeof Intl !== 'undefined' && Intl.DisplayNames) {
-        zhRegionNames = new Intl.DisplayNames(['zh-Hant-TW'], { type: 'region' });
+      if (!_regionDisplayNames[L] && typeof Intl !== 'undefined' && Intl.DisplayNames) {
+        const tag = L === 'zh' ? 'zh-Hant-TW' : (LOCALE_META[L]?.intlLocale || 'en-US');
+        _regionDisplayNames[L] = new Intl.DisplayNames([tag], { type: 'region' });
       }
-      const n = zhRegionNames ? zhRegionNames.of(countryCode.toUpperCase()) : null;
+      const n = _regionDisplayNames[L] ? _regionDisplayNames[L].of(countryCode.toUpperCase()) : null;
       if (n && n !== countryCode.toUpperCase()) return n;
     } catch (e) {}
   }
-  return toTraditionalPlace(fallbackName);
+  if (L === 'zh') return toTraditionalPlace(fallbackName);
+  if (L === 'zh-Hans') return toSimplifiedPlace(fallbackName);
+  return String(fallbackName || '');
+}
+
+export function traditionalRegionName(countryCode, fallbackName) {
+  return localeRegionName(countryCode, fallbackName, 'zh');
 }
 
 export function formatReverseGeo(geoJson, lang = currentLang, enGeoJson = null) {
   if (!geoJson || typeof geoJson !== 'object') return null;
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   const cc = String(geoJson.countryCode || enGeoJson?.countryCode || '').trim().toUpperCase();
   const isCjkCountry = ['TW', 'HK', 'MO', 'CN', 'JP', 'KR'].includes(cc);
   const pickCity = (g) => {
@@ -352,7 +392,7 @@ export function formatReverseGeo(geoJson, lang = currentLang, enGeoJson = null) 
   };
   const pickLoc = (g) => (g && typeof g.locality === 'string' ? g.locality.trim() : '');
 
-  if (en) {
+  if (L === 'en') {
     const src = enGeoJson || geoJson;
     const country = typeof src.countryName === 'string' ? src.countryName.trim() : '';
     const city = pickCity(src);
@@ -360,6 +400,19 @@ export function formatReverseGeo(geoJson, lang = currentLang, enGeoJson = null) 
     if (!country && !city) return null;
     const prefix = (country && country !== city) ? country + ' · ' : '';
     if (city && locality && locality !== city) return `${prefix}${city} (${locality})`;
+    return city ? `${prefix}${city}` : country;
+  }
+
+  if (L === 'ja' || L === 'ko' || L === 'zh-Hans') {
+    const rawCountry = typeof geoJson.countryName === 'string' ? geoJson.countryName.trim() : '';
+    const country = localeRegionName(cc, rawCountry, L);
+    const city = pickCity(geoJson) || pickCity(enGeoJson);
+    const locality = pickLoc(geoJson) || pickLoc(enGeoJson);
+    if (!country && !city) return null;
+    const prefix = (country && country !== city) ? `${country} · ` : '';
+    if (city && locality && locality !== city) {
+      return L === 'ko' ? `${prefix}${city} (${locality})` : `${prefix}${city}（${locality}）`;
+    }
     return city ? `${prefix}${city}` : country;
   }
 
@@ -401,13 +454,14 @@ export function buildShareUrl(baseHref, pos, lang) {
   try {
     const u = new URL(baseHref);
     u.searchParams.delete('view');
+    const normL = lang ? normalizeLang(lang, null) : null;
     if (pos && Number.isFinite(pos.lat) && Number.isFinite(pos.lon)) {
       u.searchParams.set('lat', pos.lat.toFixed(4));
       u.searchParams.set('lon', pos.lon.toFixed(4));
-      const displayName = resolveCityDisplayName(pos, lang);
+      const displayName = resolveCityDisplayName(pos, normL || lang);
       if (displayName) u.searchParams.set('name', displayName);
     }
-    if (lang === 'en' || lang === 'zh') u.searchParams.set('lang', lang);
+    if (normL) u.searchParams.set('lang', normL);
     return u.toString();
   } catch (e) { return baseHref; }
 }
@@ -558,16 +612,16 @@ export function computeDarkWindow(nowDate, lat, lon, timeZone = 'UTC') {
  * does not falsely trigger bright-moon exposure or darkness penalties, with zero quantization jump near 100%.
  */
 export function getMoonState(dateObj, lat = 69.97, lon = 23.27, lang) {
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   const d = dateObj.getTime() / 86400000 - 10957.5;
   const r = Math.PI / 180;
-  const L = (218.316 + 13.176396 * d) * r;
+  const L_m = (218.316 + 13.176396 * d) * r;
   const M = (134.963 + 13.064993 * d) * r;
   const F = (93.272 + 13.229350 * d) * r;
   const Ms = (357.529 + 0.98560028 * d) * r;
   const Ls = (280.459 + 0.98564736 * d + 1.915 * Math.sin(Ms)) * r;
-  const D = L - Ls;
-  const lonM = L + (6.289 * Math.sin(M) + 1.274 * Math.sin(2 * D - M) + 0.658 * Math.sin(2 * D)) * r;
+  const D = L_m - Ls;
+  const lonM = L_m + (6.289 * Math.sin(M) + 1.274 * Math.sin(2 * D - M) + 0.658 * Math.sin(2 * D)) * r;
   const latM = 5.128 * Math.sin(F) * r;
   const e = 23.439 * r;
   const ra = Math.atan2(Math.sin(lonM) * Math.cos(e) - Math.tan(latM) * Math.sin(e), Math.cos(lonM));
@@ -594,10 +648,10 @@ export function getMoonState(dateObj, lat = 69.97, lon = 23.27, lang) {
   const luxFrac = Math.pow(10, -0.4 * (0.026 * alphaDeg + 4e-9 * Math.pow(alphaDeg, 4)));
   const effMoonPct = Math.max(0, Math.min(100, Math.round(100 * luxFrac * altFactor)));
 
-  let desc = en ? 'Dim moon (dark sky)' : '月光微弱（暗空極佳）';
-  if (!up) desc = en ? `Moon down (${pct}% phase, dark sky)` : `月亮已落下（相位 ${pct}%，暗空極佳）`;
-  else if (effMoonPct >= 55) desc = en ? `Bright moon (${Math.round(altDeg)}° alt)` : `月光較亮（高掛 ${Math.round(altDeg)}°）`;
-  else if (effMoonPct >= 20) desc = en ? `Moderate moon (${Math.round(altDeg)}° alt)` : `中度月光（仰角 ${Math.round(altDeg)}°）`;
+  let desc = tx(L, 'eng.moonDim', null, '月光微弱（暗空極佳）', 'Dim moon (dark sky)');
+  if (!up) desc = tx(L, 'eng.moonDown', { pct }, `月亮已落下（相位 ${pct}%，暗空極佳）`, `Moon down (${pct}% phase, dark sky)`);
+  else if (effMoonPct >= 55) desc = tx(L, 'eng.moonBright', { alt: Math.round(altDeg) }, `月光較亮（高掛 ${Math.round(altDeg)}°）`, `Bright moon (${Math.round(altDeg)}° alt)`);
+  else if (effMoonPct >= 20) desc = tx(L, 'eng.moonMod', { alt: Math.round(altDeg) }, `中度月光（仰角 ${Math.round(altDeg)}°）`, `Moderate moon (${Math.round(altDeg)}° alt)`);
   const waxing = Math.sin(lonM - Ls) >= 0;
   return { pct, altDeg, up, effMoonPct, waxing, desc };
 }
@@ -668,12 +722,12 @@ export function computeGeomagneticLat(lat, lon) {
   const i0 = Math.min(35, Math.floor(fy));
   const j0 = Math.floor(fx) % 36;
   const j1 = (j0 + 1) % 36;
-  const ty = fy - i0, tx = fx - Math.floor(fx);
+  const ty = fy - i0, txF = fx - Math.floor(fx);
   const g00 = grid[i0 * 36 + j0] * 0.2;
   const g01 = grid[i0 * 36 + j1] * 0.2;
   const g10 = grid[(i0 + 1) * 36 + j0] * 0.2;
   const g11 = grid[(i0 + 1) * 36 + j1] * 0.2;
-  const delta = (1 - ty) * ((1 - tx) * g00 + tx * g01) + ty * ((1 - tx) * g10 + tx * g11);
+  const delta = (1 - ty) * ((1 - txF) * g00 + txF * g01) + ty * ((1 - txF) * g10 + txF * g11);
   return Math.max(-90, Math.min(90, dipLat + delta));
 }
 
@@ -710,11 +764,14 @@ export function requiredKpForMagLat(absMagLat) {
   return Math.min(9.0, +(6.0 + (53.5 - absMagLat) / 5.8).toFixed(1));
 }
 
-function compassLabel16(deg, en) {
-  const dirsEn = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-  const dirsZh = ['正北', '北北東', '東北', '東北東', '正東', '東南東', '東南', '南南東', '正南', '南南西', '西南', '西南西', '正西', '西北西', '西北', '北北西'];
+function compassLabel16(deg, lang) {
+  const L = resolveLang(lang ?? currentLang, 'zh');
   const idx = Math.round((((deg % 360) + 360) % 360) / 22.5) % 16;
-  return en ? dirsEn[idx] : dirsZh[idx];
+  if (L === 'zh') {
+    const dirsZh = ['正北', '北北東', '東北', '東北東', '正東', '東南東', '東南', '南南東', '正南', '南南西', '西南', '西南西', '正西', '西北西', '西北', '北北西'];
+    return dirsZh[idx];
+  }
+  return tCompass16(idx, L);
 }
 
 /** Great-circle initial azimuth (0-359°) from observer toward the active geomagnetic auroral pole */
@@ -735,7 +792,7 @@ export function computeAuroraBearing(lat, lon) {
  * (FRIPON / Nakayama & Kataoka 2026), and handles polar-cap stations looking equatorward without fake 8° clamps.
  */
 export function computeViewingGeometry({ lat = 69.97, lon = 23.27, kp = 0, mlt = null, pdyn = null, lang } = {}) {
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   const curKp = (kp !== null && Number.isFinite(kp)) ? Math.max(0, Math.min(9.5, kp)) : 0;
   const absMag = Math.abs(computeGeomagneticLat(lat, lon));
   const mltShift = (mlt !== null && Number.isFinite(mlt)) ? (2.0 * Math.cos((mlt - 0.5) * Math.PI / 12)) : 0;
@@ -745,9 +802,11 @@ export function computeViewingGeometry({ lat = 69.97, lon = 23.27, kp = 0, mlt =
 
   const poleAz = computeAuroraBearing(lat, lon);
   const eqAz = (poleAz + 180) % 360;
-  const poleTxt = `${compassLabel16(poleAz, en)} ${poleAz}°`;
-  const eqTxt = `${compassLabel16(eqAz, en)} ${eqAz}°`;
-  const poleDir = lat >= 0 ? (en ? 'North' : '北方') : (en ? 'South' : '南方');
+  const poleTxt = `${compassLabel16(poleAz, L)} ${poleAz}°`;
+  const eqTxt = `${compassLabel16(eqAz, L)} ${eqAz}°`;
+  const poleDir = lat >= 0
+    ? tx(L, 'eng.poleNorth', null, '北方', 'North')
+    : tx(L, 'eng.poleSouth', null, '南方', 'South');
 
   const Re = 6371;
   const elevAt = (distDeg, h) => {
@@ -763,7 +822,9 @@ export function computeViewingGeometry({ lat = 69.97, lon = 23.27, kp = 0, mlt =
       return {
         mode: 'below', azimuthDeg: eqAz,
         elevGreenDeg: +rawEqGreen.toFixed(1), elevUpperDeg: +rawEqUpper.toFixed(1), direction: eqTxt,
-        shortText: en ? `Oval shifted equatorward below ${eqTxt} horizon` : `極光帶南移至${eqTxt} 地平線以下`
+        shortText: tx(L, 'eng.geomEqBelow', { eq: eqTxt },
+          `極光帶南移至${eqTxt} 地平線以下`,
+          `Oval shifted equatorward below ${eqTxt} horizon`)
       };
     }
     const eqGreen = Math.max(1, Math.min(82, rawEqGreen > 0 ? rawEqGreen : Math.max(1, rawEqUpper * 0.45)));
@@ -771,15 +832,17 @@ export function computeViewingGeometry({ lat = 69.97, lon = 23.27, kp = 0, mlt =
     return {
       mode: 'overhead-eq', azimuthDeg: eqAz,
       elevGreenDeg: +eqGreen.toFixed(1), elevUpperDeg: +eqUpper.toFixed(1), direction: eqTxt,
-      shortText: en
-        ? `Toward ${eqTxt} (~${Math.round(eqGreen)}°–${Math.round(eqUpper)}°, equatorward oval)`
-        : `朝${eqTxt}（仰角約 ${Math.round(eqGreen)}°–${Math.round(eqUpper)}°，極光帶偏赤道側）`
+      shortText: tx(L, 'eng.geomEqOval', { eq: eqTxt, lo: Math.round(eqGreen), hi: Math.round(eqUpper) },
+        `朝${eqTxt}（仰角約 ${Math.round(eqGreen)}°–${Math.round(eqUpper)}°，極光帶偏赤道側）`,
+        `Toward ${eqTxt} (~${Math.round(eqGreen)}°–${Math.round(eqUpper)}°, equatorward oval)`)
     };
   }
   if (deltaDeg <= 0.5) {
     return {
       mode: 'overhead', azimuthDeg: poleAz, elevGreenDeg: 90, elevUpperDeg: 90, direction: poleTxt,
-      shortText: en ? `Overhead & all sky (start toward ${poleTxt})` : `頭頂與全天空（可先朝${poleTxt} 觀察）`
+      shortText: tx(L, 'eng.geomOverhead', { pole: poleTxt },
+        `頭頂與全天空（可先朝${poleTxt} 觀察）`,
+        `Overhead & all sky (start toward ${poleTxt})`)
     };
   }
 
@@ -798,19 +861,28 @@ export function computeViewingGeometry({ lat = 69.97, lon = 23.27, kp = 0, mlt =
   if (elevGreen >= 18) {
     return {
       mode: 'mid', azimuthDeg: poleAz, elevGreenDeg: +elevGreen.toFixed(1), elevUpperDeg: +elevUpper.toFixed(1), direction: poleTxt,
-      shortText: en ? `Face ${poleTxt} (~${lo}°–${hi}° elevation)` : `朝${poleTxt}，仰角約 ${lo}°–${hi}°`
+      shortText: tx(L, 'eng.geomMid', { pole: poleTxt, lo, hi },
+        `朝${poleTxt}，仰角約 ${lo}°–${hi}°`,
+        `Face ${poleTxt} (~${lo}°–${hi}° elevation)`)
     };
   }
   if (topElev >= 5) {
-    const redNote = (curKp >= 6 && elevGreen < 4) ? (en ? ', red upper glow on camera' : '，相機易拍出暗紅極光') : (en ? ', clear horizon + phone Night Mode' : '，需無遮蔽地平線＋手機夜拍');
+    const isRed = curKp >= 6 && elevGreen < 4;
+    const redNote = isRed
+      ? tx(L, 'eng.geomLowRedNote', null, '相機易拍出暗紅極光', 'red upper glow on camera')
+      : tx(L, 'eng.geomLowCamNote', null, '需無遮蔽地平線＋手機夜拍', 'clear horizon + phone Night Mode');
     return {
       mode: 'low', azimuthDeg: poleAz, elevGreenDeg: +elevGreen.toFixed(1), elevUpperDeg: +topElev.toFixed(1), direction: poleTxt,
-      shortText: en ? `Low toward ${poleTxt} (~${lo}°–${hi}°${redNote})` : `朝${poleTxt} 低空約 ${lo}°–${hi}°（${redNote.replace(/^，/, '')}）`
+      shortText: tx(L, 'eng.geomLow', { pole: poleTxt, lo, hi, note: redNote },
+        `朝${poleTxt} 低空約 ${lo}°–${hi}°（${redNote}）`,
+        `Low toward ${poleTxt} (~${lo}°–${hi}°, ${redNote})`)
     };
   }
   return {
     mode: 'below', azimuthDeg: poleAz, elevGreenDeg: +elevGreen.toFixed(1), elevUpperDeg: +topElev.toFixed(1), direction: poleDir,
-    shortText: en ? `Below the ${poleTxt} horizon right now` : `目前位於${poleTxt} 地平線以下`
+    shortText: tx(L, 'eng.geomBelow', { pole: poleTxt },
+      `目前位於${poleTxt} 地平線以下`,
+      `Below the ${poleTxt} horizon right now`)
   };
 }
 
@@ -819,26 +891,30 @@ export function computeViewingGeometry({ lat = 69.97, lon = 23.27, kp = 0, mlt =
  * horizon airmass attenuation, moonlight/twilight contrast, and sky clarity.
  */
 export function classifyViewingMode({ scoreObj, geom, effMoonPct = 0, lang } = {}) {
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   if (!scoreObj || scoreObj.outOfZone || scoreObj.isTooBright || scoreObj.skyScore < 15) {
     return { tier: 'none', text: '' };
   }
   if (scoreObj.total >= 55 && scoreObj.auroraScore >= 52 && geom?.mode !== 'low' && effMoonPct < 75) {
     return {
       tier: 'naked-eye',
-      text: en ? 'Naked-eye visible green arcs & motion' : '肉眼可見明顯綠光與舞動'
+      text: tx(L, 'eng.visNakedEye', null, '肉眼可見明顯綠光與舞動', 'Naked-eye visible green arcs & motion')
     };
   }
   if (scoreObj.total >= 32 && scoreObj.auroraScore >= 40 && geom?.mode !== 'low') {
     return {
       tier: 'naked-eye-soft',
-      text: en ? 'Visible to naked eye (faint green/grey) · vivid on phone' : '肉眼可見微綠／灰白光帶 · 手機夜拍色彩鮮明'
+      text: tx(L, 'eng.visNakedSoft', null,
+        '肉眼可見微綠／灰白光帶 · 手機夜拍色彩鮮明',
+        'Visible to naked eye (faint green/grey) · vivid on phone')
     };
   }
   if (scoreObj.total >= 15 || (scoreObj.auroraScore >= 45 && scoreObj.skyScore >= 20)) {
     return {
       tier: 'camera-first',
-      text: en ? 'Faint to naked eye · phone Night Mode reveals green/red first' : '肉眼可能僅見淡白霧 · 建議用手機夜拍確認綠／紅光'
+      text: tx(L, 'eng.visCameraFirst', null,
+        '肉眼可能僅見淡白霧 · 建議用手機夜拍確認綠／紅光',
+        'Faint to naked eye · phone Night Mode reveals green/red first')
     };
   }
   if (scoreObj.skyScore >= 55) {
@@ -851,16 +927,19 @@ export function classifyViewingMode({ scoreObj, geom, effMoonPct = 0, lang } = {
       && kpEff !== null && kpEff >= 6.8;
     if (isRedStormHorizon) {
       const south = Number.isFinite(geom.azimuthDeg) && geom.azimuthDeg >= 90 && geom.azimuthDeg <= 270;
+      const dir = tDirWord(south, L, L === 'en' ? 'adj' : 'long');
       return {
         tier: 'camera-red-lowlat',
-        text: en
-          ? `Low ${south ? 'southern' : 'northern'} red glow possible on 5–10s Night Mode (away from city lights)`
-          : `${south ? '南方' : '北方'}低空長曝 5–10 秒有機會拍出暗紅極光（需避開市區光害）`
+        text: tx(L, 'eng.visRedLowLat', { dir },
+          `${dir}低空長曝 5–10 秒有機會拍出暗紅極光（需避開市區光害）`,
+          `Low ${dir} red glow possible on 5–10s Night Mode (away from city lights)`)
       };
     }
     return {
       tier: 'camera-test',
-      text: en ? 'Take a 5–10s phone test shot to check for faint glow' : '天空晴朗，可用手機長曝 5–10 秒試拍確認微光'
+      text: tx(L, 'eng.visCameraTest', null,
+        '天空晴朗，可用手機長曝 5–10 秒試拍確認微光',
+        'Take a 5–10s phone test shot to check for faint glow')
     };
   }
   return { tier: 'none', text: '' };
@@ -1556,7 +1635,7 @@ export function explainAuroraScore(params = {}) {
     kp = null, ovation = null, moonPct = null, moonAltDeg = null,
     noaaAlert = null, predKp1h = null, metarCalibrated = false, substormSource = 'GOES', lang
   } = params;
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   const { result: sc, breakdown: bd } = computeAuroraScoreInternal(params);
 
   // Keep activeBoosts strictly faithful to computeAuroraScoreInternal; list external advisories separately
@@ -1578,151 +1657,181 @@ export function explainAuroraScore(params = {}) {
   const darkPct = Math.round(bd.darkFactor * 100);
   const reachPct = Math.round(bd.reachFactor * 100);
   const moonWtPct = Math.round(bd.moonWeight * 100);
-  const moonDetailZh = (Number.isFinite(moonPct) && Number.isFinite(moonAltDeg)) ? `（月光 ${Math.round(moonPct)}%、仰角 ${Math.round(moonAltDeg)}°）` : '';
-  const moonDetailEn = (Number.isFinite(moonPct) && Number.isFinite(moonAltDeg)) ? ` (${Math.round(moonPct)}% phase, ${Math.round(moonAltDeg)}° alt)` : '';
+  const moonDetail = (Number.isFinite(moonPct) && Number.isFinite(moonAltDeg))
+    ? tx(L, 'eng.expMoonDetail', { pct: Math.round(moonPct), alt: Math.round(moonAltDeg) },
+        `（月光 ${Math.round(moonPct)}%、仰角 ${Math.round(moonAltDeg)}°）`,
+        ` (${Math.round(moonPct)}% phase, ${Math.round(moonAltDeg)}° alt)`)
+    : '';
 
-  const boostPartsZh = [];
-  const boostPartsEn = [];
-  if (bd.activeBoosts.includes('preconditioned')) { boostPartsZh.push('120m 磁尾蓄能'); boostPartsEn.push('120m preconditioning'); }
+  const boostParts = [];
+  if (bd.activeBoosts.includes('preconditioned')) {
+    boostParts.push(tx(L, 'eng.expBoostPrecond', null, '120m 磁尾蓄能', '120m preconditioning'));
+  }
   if (bd.substormAdj >= 0.5) {
-    const groundMap = {
-      FMI: ['FMI 地磁爆發', 'FMI substorm'],
-      USGS: ['USGS 地磁爆發', 'USGS substorm'],
-      AWUK: ['AuroraWatch UK 地磁爆發', 'AuroraWatch UK substorm'],
-      INTERMAGNET: ['INTERMAGNET 地磁爆發', 'INTERMAGNET substorm']
-    };
-    const gLbl = groundMap[substormSource];
-    boostPartsZh.push(gLbl ? `${gLbl[0]} +${bd.substormAdj}` : `GOES 副磁暴 +${bd.substormAdj}`);
-    boostPartsEn.push(gLbl ? `${gLbl[1]} +${bd.substormAdj}` : `GOES substorm +${bd.substormAdj}`);
+    const srcLbl = substormSource === 'FMI' ? 'FMI'
+      : substormSource === 'USGS' ? 'USGS'
+      : substormSource === 'AWUK' ? 'AuroraWatch UK'
+      : substormSource === 'INTERMAGNET' ? 'INTERMAGNET' : '';
+    boostParts.push(srcLbl
+      ? tx(L, 'eng.expBoostGround', { src: srcLbl, adj: bd.substormAdj }, `${srcLbl} 地磁爆發 +${bd.substormAdj}`, `${srcLbl} substorm +${bd.substormAdj}`)
+      : tx(L, 'eng.expBoostGoes', { adj: bd.substormAdj }, `GOES 副磁暴 +${bd.substormAdj}`, `GOES substorm +${bd.substormAdj}`));
   }
-  if (bd.activeBoosts.includes('pressure-shock')) { boostPartsZh.push('動壓衝擊'); boostPartsEn.push('pressure shock'); }
+  if (bd.activeBoosts.includes('pressure-shock')) {
+    boostParts.push(tx(L, 'eng.expBoostPdyn', null, '動壓衝擊', 'pressure shock'));
+  }
   if (bd.kpFromDst >= 5.0 && bd.dst !== null) {
-    boostPartsZh.push(`環電流 Dst ${bd.dst} nT`);
-    boostPartsEn.push(`ring current Dst ${bd.dst} nT`);
+    boostParts.push(tx(L, 'eng.expBoostDst', { dst: bd.dst }, `環電流 Dst ${bd.dst} nT`, `ring current Dst ${bd.dst} nT`));
   } else if (bd.dst === null && bd.estDstStar !== null && bd.estDstStar <= -40 && (bd.kpFromEstDst ?? 0) >= 3.0) {
-    boostPartsZh.push(`L1 環電流估算 Dst* ${bd.estDstStar} nT`);
-    boostPartsEn.push(`L1 ring current Dst* ${bd.estDstStar} nT`);
+    boostParts.push(tx(L, 'eng.expBoostDstStar', { dst: bd.estDstStar }, `L1 環電流估算 Dst* ${bd.estDstStar} nT`, `L1 ring current Dst* ${bd.estDstStar} nT`));
   }
-  const boostSuffixZh = boostPartsZh.length ? `（已計入：${boostPartsZh.join('、')}）` : '';
-  const boostSuffixEn = boostPartsEn.length ? ` (boosts: ${boostPartsEn.join(', ')})` : '';
+  const boostList = boostParts.join(L === 'zh' || L === 'ja' || L === 'zh-Hans' ? '、' : ', ');
+  const boostSuffix = boostParts.length
+    ? tx(L, 'eng.expBoostSuffix', { list: boostList }, `（已計入：${boostList}）`, ` (boosts: ${boostList})`)
+    : '';
 
   // 1. Deterministic bottleneck diagnosis
   let statusTier = 'limited', bKey = 'quiet-aurora', limitingPillar = 'aurora';
   let bLabel = '', bHeadline = '', bDetail = '';
   const skyFactorPct = Math.round(bd.skyFactor * 100);
   const darkFactorPct = Math.round(bd.darkFactor * 100);
-  const tierPrefixZh = sc.total >= 40 ? '目前條件不錯，但' : '目前';
-  const tierPrefixEn = sc.total >= 40 ? 'Conditions are good, though ' : '';
+  const isGoodCond = sc.total >= 40;
 
   if (sc.outOfZone === 'low-lat') {
     statusTier = 'gated'; bKey = 'gate-low-lat'; limitingPillar = 'gate';
-    bLabel = term(TERMS.status.outOfZone, en);
-    bHeadline = en
-      ? `Geomagnetic latitude is ${bd.magLat}° here (below the 32° physical floor), so auroras virtually never reach this area.`
-      : `此地地磁緯度僅 ${bd.magLat}°，低於 32° 觀測極限，極光幾乎不會到達這裡。`;
-    bDetail = en
-      ? 'Auroras normally occur above 60° geomagnetic; visibility below 32° is effectively zero.'
-      : '極光帶平時位於地磁 60° 以上，低於 32° 幾乎不可能觀測到極光。';
+    bLabel = term(TERMS.status.outOfZone, L);
+    bHeadline = tx(L, 'eng.expLowLatHl', { mag: bd.magLat },
+      `此地地磁緯度僅 ${bd.magLat}°，低於 32° 觀測極限，極光幾乎不會到達這裡。`,
+      `Geomagnetic latitude is ${bd.magLat}° here (below the 32° physical floor), so auroras virtually never reach this area.`);
+    bDetail = tx(L, 'eng.expLowLatDet', null,
+      '極光帶平時位於地磁 60° 以上，低於 32° 幾乎不可能觀測到極光。',
+      'Auroras normally occur above 60° geomagnetic; visibility below 32° is effectively zero.');
   } else if (sc.outOfZone === 'need-storm') {
     statusTier = 'gated'; bKey = 'gate-need-storm'; limitingPillar = 'gate';
-    bLabel = term(TERMS.status.needsStorm, en);
-    bHeadline = en
-      ? `The auroral oval is still poleward; current activity (effective Kp ${bd.effKp}) is below the Kp ≥ ${bd.neededKp} reach here.`
-      : `極光帶仍在較高緯度，目前活動（有效 Kp ${bd.effKp}）未達當地門檻（需 Kp ≥ ${bd.neededKp}）。`;
-    bDetail = en
-      ? `At ${bd.magLat}° mag lat, even with the +1.8 Kp horizon reach the oval is too far away, and overhead OVATION is ${ovStr}% (< 5%).`
-      : `地磁 ${bd.magLat}° 即使計入 +1.8 Kp 低空視野範圍，仍距極光帶太遠，且頭頂 OVATION 機率為 ${ovStr}%（< 5%）。`;
+    bLabel = term(TERMS.status.needsStorm, L);
+    bHeadline = tx(L, 'eng.expNeedStormHl', { effKp: bd.effKp, needKp: bd.neededKp },
+      `極光帶仍在較高緯度，目前活動（有效 Kp ${bd.effKp}）未達當地門檻（需 Kp ≥ ${bd.neededKp}）。`,
+      `The auroral oval is still poleward; current activity (effective Kp ${bd.effKp}) is below the Kp ≥ ${bd.neededKp} reach here.`);
+    bDetail = tx(L, 'eng.expNeedStormDet', { mag: bd.magLat, ov: ovStr },
+      `地磁 ${bd.magLat}° 即使計入 +1.8 Kp 低空視野範圍，仍距極光帶太遠，且頭頂 OVATION 機率為 ${ovStr}%（< 5%）。`,
+      `At ${bd.magLat}° mag lat, even with the +1.8 Kp horizon reach the oval is too far away, and overhead OVATION is ${ovStr}% (< 5%).`);
   } else if (sc.isTooBright) {
     statusTier = 'gated'; bKey = 'gate-daylight'; limitingPillar = 'gate';
-    bLabel = term(TERMS.status.tooBright, en);
-    bHeadline = en
-      ? `The Sun is at ${sunAltStr}° elevation (too bright); it must drop below -4° for aurora contrast.`
-      : `目前太陽仰角 ${sunAltStr}°，天色過亮，需降至 -4° 以下才能觀測極光。`;
-    bDetail = en
-      ? `Underlying aurora activity is ${bd.auroraScore}/100 with ${bd.skyScore}% clear sky; scoring unlocks below -4°.`
-      : `目前背景極光活動為 ${bd.auroraScore}/100、有效晴空 ${bd.skyScore}%，待暮光低於 -4° 後指數才會啟用。`;
+    bLabel = term(TERMS.status.tooBright, L);
+    bHeadline = tx(L, 'eng.expBrightHl', { sunAlt: sunAltStr },
+      `目前太陽仰角 ${sunAltStr}°，天色過亮，需降至 -4° 以下才能觀測極光。`,
+      `The Sun is at ${sunAltStr}° elevation (too bright); it must drop below -4° for aurora contrast.`);
+    bDetail = tx(L, 'eng.expBrightDet', { aur: bd.auroraScore, sky: bd.skyScore },
+      `目前背景極光活動為 ${bd.auroraScore}/100、有效晴空 ${bd.skyScore}%，待暮光低於 -4° 後指數才會啟用。`,
+      `Underlying aurora activity is ${bd.auroraScore}/100 with ${bd.skyScore}% clear sky; scoring unlocks below -4°.`);
   } else if (sc.total >= 65) {
     statusTier = 'optimal'; bKey = 'optimal'; limitingPillar = 'none';
-    bLabel = en ? 'All conditions met' : '條件齊備';
-    bHeadline = en
-      ? `Clear sky (${bd.skyScore}%), active aurora (${bd.auroraScore}/100), and dark skies (${darkPct}%) all line up right now.`
-      : `晴空（${bd.skyScore}%）、極光活動（${bd.auroraScore}/100）與夜空暗度（${darkPct}%）都已達理想條件。`;
-    bDetail = en
-      ? `Formula: sky ${skyFactorPct}% × aurora ${bd.auroraScore}/100 × darkness ${darkFactorPct}% = ${sc.total}/99${boostSuffixEn}.`
-      : `計算方式：晴空係數 ${skyFactorPct}% × 極光活動 ${bd.auroraScore}/100 × 夜空暗度 ${darkFactorPct}% = ${sc.total}/99${boostSuffixZh}。`;
+    bLabel = tx(L, 'eng.expOptLbl', null, '條件齊備', 'All conditions met');
+    bHeadline = tx(L, 'eng.expOptHl', { sky: bd.skyScore, aur: bd.auroraScore, dark: darkPct },
+      `晴空（${bd.skyScore}%）、極光活動（${bd.auroraScore}/100）與夜空暗度（${darkPct}%）都已達理想條件。`,
+      `Clear sky (${bd.skyScore}%), active aurora (${bd.auroraScore}/100), and dark skies (${darkPct}%) all line up right now.`);
+    bDetail = tx(L, 'eng.expOptDet', { skyF: skyFactorPct, aur: bd.auroraScore, darkF: darkFactorPct, total: sc.total, boost: boostSuffix },
+      `計算方式：晴空係數 ${skyFactorPct}% × 極光活動 ${bd.auroraScore}/100 × 夜空暗度 ${darkFactorPct}% = ${sc.total}/99${boostSuffix}。`,
+      `Formula: sky ${skyFactorPct}% × aurora ${bd.auroraScore}/100 × darkness ${darkFactorPct}% = ${sc.total}/99${boostSuffix}.`);
   } else {
-    statusTier = sc.total >= 40 ? 'good' : 'limited';
+    statusTier = isGoodCond ? 'good' : 'limited';
     if (bd.darkFactor <= bd.skyFactor && bd.darkFactor <= bd.aurFactor) {
       limitingPillar = 'darkness';
       if (bd.rawTw < 0.99) {
         bKey = 'twilight';
-        bLabel = en ? 'Twilight' : '暮光偏亮';
-        bHeadline = en
-          ? `${tierPrefixEn ? `${tierPrefixEn}twilight` : 'Twilight'} is limiting visibility: the Sun is at ${sunAltStr}° (full dark at -12°), leaving darkness at ${darkFactorPct}%.`
-          : `${tierPrefixZh}主要受暮光偏亮影響：太陽仰角 ${sunAltStr}°（降至 -12° 才達全暗），夜空暗度目前為 ${darkFactorPct}%。`;
-        bDetail = en
-          ? `Using ${bd.twilightExp < 0.72 ? `storm-softened twilight weighting (${bd.twilightExp})` : `twilight weighting (${bd.twilightExp})`}; sky ${bd.skyScore}% clear, aurora ${bd.auroraScore}/100.`
-          : `已套用${bd.twilightExp < 0.72 ? `強極光暮光修正（係數 ${bd.twilightExp}，強極光較耐暮光）` : `暮光暗度修正（係數 ${bd.twilightExp}）`}；晴空 ${bd.skyScore}%、極光活動 ${bd.auroraScore}/100。`;
+        bLabel = tx(L, 'eng.expTwLbl', null, '暮光偏亮', 'Twilight');
+        bHeadline = isGoodCond
+          ? tx(L, 'eng.expTwHlGood', { sunAlt: sunAltStr, darkF: darkFactorPct },
+              `目前條件不錯，但主要受暮光偏亮影響：太陽仰角 ${sunAltStr}°（降至 -12° 才達全暗），夜空暗度目前為 ${darkFactorPct}%。`,
+              `Conditions are good, though twilight is limiting visibility: the Sun is at ${sunAltStr}° (full dark at -12°), leaving darkness at ${darkFactorPct}%.`)
+          : tx(L, 'eng.expTwHlLow', { sunAlt: sunAltStr, darkF: darkFactorPct },
+              `目前主要受暮光偏亮影響：太陽仰角 ${sunAltStr}°（降至 -12° 才達全暗），夜空暗度目前為 ${darkFactorPct}%。`,
+              `Twilight is limiting visibility: the Sun is at ${sunAltStr}° (full dark at -12°), leaving darkness at ${darkFactorPct}%.`);
+        bDetail = bd.twilightExp < 0.72
+          ? tx(L, 'eng.expTwDetStorm', { exp: bd.twilightExp, sky: bd.skyScore, aur: bd.auroraScore },
+              `已套用強極光暮光修正（係數 ${bd.twilightExp}，強極光較耐暮光）；晴空 ${bd.skyScore}%、極光活動 ${bd.auroraScore}/100。`,
+              `Using storm-softened twilight weighting (${bd.twilightExp}); sky ${bd.skyScore}% clear, aurora ${bd.auroraScore}/100.`)
+          : tx(L, 'eng.expTwDetStd', { exp: bd.twilightExp, sky: bd.skyScore, aur: bd.auroraScore },
+              `已套用暮光暗度修正（係數 ${bd.twilightExp}）；晴空 ${bd.skyScore}%、極光活動 ${bd.auroraScore}/100。`,
+              `Using twilight weighting (${bd.twilightExp}); sky ${bd.skyScore}% clear, aurora ${bd.auroraScore}/100.`);
       } else {
         bKey = 'moonlight';
-        bLabel = en ? 'Moonlight' : '月光干擾';
-        bHeadline = en
-          ? `${tierPrefixEn ? `${tierPrefixEn}bright` : 'Bright'} moonlight is limiting contrast: ${bd.effMoonPct}% effective lunar brightness${moonDetailEn} trims darkness to ${darkFactorPct}%.`
-          : `${tierPrefixZh}主要受月光偏亮影響：有效月光 ${bd.effMoonPct}%${moonDetailZh}，讓夜空暗度降至 ${darkFactorPct}%。`;
-        bDetail = en
-          ? `Computed via Krisciunas–Schaefer opposition surge with storm-tapered moon weight (${moonWtPct}%); bright storms reduce moon impact.`
-          : `依 Krisciunas–Schaefer 月相亮度模型計算（本次月光權重 ${moonWtPct}%），極光強烈爆發時月光干擾會自動減輕。`;
+        bLabel = tx(L, 'eng.expMoonLbl', null, '月光干擾', 'Moonlight');
+        bHeadline = isGoodCond
+          ? tx(L, 'eng.expMoonHlGood', { effMoon: bd.effMoonPct, detail: moonDetail, darkF: darkFactorPct },
+              `目前條件不錯，但主要受月光偏亮影響：有效月光 ${bd.effMoonPct}%${moonDetail}，讓夜空暗度降至 ${darkFactorPct}%。`,
+              `Conditions are good, though bright moonlight is limiting contrast: ${bd.effMoonPct}% effective lunar brightness${moonDetail} trims darkness to ${darkFactorPct}%.`)
+          : tx(L, 'eng.expMoonHlLow', { effMoon: bd.effMoonPct, detail: moonDetail, darkF: darkFactorPct },
+              `目前主要受月光偏亮影響：有效月光 ${bd.effMoonPct}%${moonDetail}，讓夜空暗度降至 ${darkFactorPct}%。`,
+              `Bright moonlight is limiting contrast: ${bd.effMoonPct}% effective lunar brightness${moonDetail} trims darkness to ${darkFactorPct}%.`);
+        bDetail = tx(L, 'eng.expMoonDet', { wt: moonWtPct },
+          `依 Krisciunas–Schaefer 月相亮度模型計算（本次月光權重 ${moonWtPct}%），極光強烈爆發時月光干擾會自動減輕。`,
+          `Computed via Krisciunas–Schaefer opposition surge with storm-tapered moon weight (${moonWtPct}%); bright storms reduce moon impact.`);
       }
     } else if (bd.skyFactor <= bd.aurFactor) {
       limitingPillar = 'sky';
       if ((bd.cloudExp < 0.80 && bd.skyScore >= 15 && bd.skyScore <= 42) || sc.grade === '⚡ 雲縫極光') {
         bKey = 'cloud-gaps';
-        bLabel = term(TERMS.status.cloudGaps, en);
-        bHeadline = en
-          ? `Heavy cloud cover (${bd.cloudNow}% effective cloud) caps visibility, yet strong aurora (${bd.auroraScore}/100) can still shine through breaks.`
-          : `目前雲層偏厚（有效雲量 ${bd.cloudNow}%），但極光活動夠強（${bd.auroraScore}/100），雲縫間仍有機會透出綠光。`;
-        bDetail = en
-          ? `Strong aurora softens cloud attenuation to ${bd.cloudExp} (sky factor ${skyFactorPct}%)${boostSuffixEn}.`
-          : `強極光爆發時已放寬雲層透光權重（係數 ${bd.cloudExp}，晴空係數 ${skyFactorPct}%）${boostSuffixZh}。`;
+        bLabel = term(TERMS.status.cloudGaps, L);
+        bHeadline = tx(L, 'eng.expGapHl', { cloud: bd.cloudNow, aur: bd.auroraScore },
+          `目前雲層偏厚（有效雲量 ${bd.cloudNow}%），但極光活動夠強（${bd.auroraScore}/100），雲縫間仍有機會透出綠光。`,
+          `Heavy cloud cover (${bd.cloudNow}% effective cloud) caps visibility, yet strong aurora (${bd.auroraScore}/100) can still shine through breaks.`);
+        bDetail = tx(L, 'eng.expGapDet', { exp: bd.cloudExp, skyF: skyFactorPct, boost: boostSuffix },
+          `強極光爆發時已放寬雲層透光權重（係數 ${bd.cloudExp}，晴空係數 ${skyFactorPct}%）${boostSuffix}。`,
+          `Strong aurora softens cloud attenuation to ${bd.cloudExp} (sky factor ${skyFactorPct}%)${boostSuffix}.`);
       } else {
         bKey = 'clouds';
-        bLabel = en ? 'Cloudy' : '雲層遮蔽';
-        bHeadline = en
-          ? `${tierPrefixEn ? `${tierPrefixEn}cloud` : 'Cloud'} cover is the main limit: ${bd.cloudNow}% effective cloud (${bd.skyScore}% clear) brings the sky factor to ${skyFactorPct}%.`
-          : `${tierPrefixZh}主要受雲層遮蔽影響：有效雲量 ${bd.cloudNow}%（晴空 ${bd.skyScore}%），讓晴空係數降至 ${skyFactorPct}%。`;
-        bDetail = en
-          ? `Low/mid clouds, fog & precipitation weigh heavily, high cirrus 30% (capped at total cloud), weighting ${bd.cloudExp}; aurora activity is ${bd.auroraScore}/100.`
-          : `低／中層雲、霧與降水遮蔽權重最高，薄高雲以 30% 計（上限為總雲量），透光係數 ${bd.cloudExp}；目前極光活動 ${bd.auroraScore}/100。`;
+        bLabel = tx(L, 'eng.expCloudLbl', null, '雲層遮蔽', 'Cloudy');
+        bHeadline = isGoodCond
+          ? tx(L, 'eng.expCloudHlGood', { cloud: bd.cloudNow, sky: bd.skyScore, skyF: skyFactorPct },
+              `目前條件不錯，但主要受雲層遮蔽影響：有效雲量 ${bd.cloudNow}%（晴空 ${bd.skyScore}%），讓晴空係數降至 ${skyFactorPct}%。`,
+              `Conditions are good, though cloud cover is the main limit: ${bd.cloudNow}% effective cloud (${bd.skyScore}% clear) brings the sky factor to ${skyFactorPct}%.`)
+          : tx(L, 'eng.expCloudHlLow', { cloud: bd.cloudNow, sky: bd.skyScore, skyF: skyFactorPct },
+              `目前主要受雲層遮蔽影響：有效雲量 ${bd.cloudNow}%（晴空 ${bd.skyScore}%），讓晴空係數降至 ${skyFactorPct}%。`,
+              `Cloud cover is the main limit: ${bd.cloudNow}% effective cloud (${bd.skyScore}% clear) brings the sky factor to ${skyFactorPct}%.`);
+        bDetail = tx(L, 'eng.expCloudDet', { exp: bd.cloudExp, aur: bd.auroraScore },
+          `低／中層雲、霧與降水遮蔽權重最高，薄高雲以 30% 計（上限為總雲量），透光係數 ${bd.cloudExp}；目前極光活動 ${bd.auroraScore}/100。`,
+          `Low/mid clouds, fog & precipitation weigh heavily, high cirrus 30% (capped at total cloud), weighting ${bd.cloudExp}; aurora activity is ${bd.auroraScore}/100.`);
       }
     } else {
       limitingPillar = 'aurora';
       if (bd.reachFactor < 0.85) {
         bKey = 'oval-reach';
-        bLabel = en ? 'Aurora too far' : '極光帶距離';
-        const poleZh = (params.lat ?? 69.97) >= 0 ? '北方' : '南方';
-        const poleEn = (params.lat ?? 69.97) >= 0 ? 'northern' : 'southern';
+        bLabel = tx(L, 'eng.expOvalLbl', null, '極光帶距離', 'Aurora too far');
+        const pole = tDirWord((params.lat ?? 69.97) < 0, L, L === 'en' ? 'adj' : 'long');
         const strongKp = Math.min(9, Math.ceil(bd.neededKp + 1.2));
         if (bd.effKp >= bd.neededKp) {
-          bHeadline = en
-            ? `${tierPrefixEn ? `${tierPrefixEn}the` : 'The'} auroral oval is still low on the ${poleEn} horizon: at ${bd.magLat}° mag lat, Kp ${bd.effKp} barely clears the Kp ${bd.neededKp} reach (Kp ${strongKp}+ needed for bright arcs).`
-            : `${tierPrefixZh}極光帶仍在${poleZh}低空：此地地磁 ${bd.magLat}°，有效 Kp ${bd.effKp} 剛過當地門檻（Kp ${bd.neededKp}），需 Kp ${strongKp}+ 才會高掛明顯。`;
+          bHeadline = isGoodCond
+            ? tx(L, 'eng.expOvalLowHorizGood', { pole, mag: bd.magLat, effKp: bd.effKp, needKp: bd.neededKp, strongKp },
+                `目前條件不錯，但極光帶仍在${pole}低空：此地地磁 ${bd.magLat}°，有效 Kp ${bd.effKp} 剛過當地門檻（Kp ${bd.neededKp}），需 Kp ${strongKp}+ 才會高掛明顯。`,
+                `Conditions are good, though the auroral oval is still low on the ${pole} horizon: at ${bd.magLat}° mag lat, Kp ${bd.effKp} barely clears the Kp ${bd.neededKp} reach (Kp ${strongKp}+ needed for bright arcs).`)
+            : tx(L, 'eng.expOvalLowHorizLow', { pole, mag: bd.magLat, effKp: bd.effKp, needKp: bd.neededKp, strongKp },
+                `目前極光帶仍在${pole}低空：此地地磁 ${bd.magLat}°，有效 Kp ${bd.effKp} 剛過當地門檻（Kp ${bd.neededKp}），需 Kp ${strongKp}+ 才會高掛明顯。`,
+                `The auroral oval is still low on the ${pole} horizon: at ${bd.magLat}° mag lat, Kp ${bd.effKp} barely clears the Kp ${bd.neededKp} reach (Kp ${strongKp}+ needed for bright arcs).`);
         } else {
-          bHeadline = en
-            ? `${tierPrefixEn ? `${tierPrefixEn}the` : 'The'} auroral oval is still too far away: effective Kp ${bd.effKp} is below the Kp ${bd.neededKp}+ reach here (activity scaled to ${reachPct}%).`
-            : `${tierPrefixZh}極光帶仍在較高緯度：有效 Kp ${bd.effKp} 尚未達當地門檻（需 Kp ${bd.neededKp}+），高緯極光訊號僅剩 ${reachPct}%。`;
+          bHeadline = isGoodCond
+            ? tx(L, 'eng.expOvalFarGood', { effKp: bd.effKp, needKp: bd.neededKp, reach: reachPct },
+                `目前條件不錯，但極光帶仍在較高緯度：有效 Kp ${bd.effKp} 尚未達當地門檻（需 Kp ${bd.neededKp}+），高緯極光訊號僅剩 ${reachPct}%。`,
+                `Conditions are good, though the auroral oval is still too far away: effective Kp ${bd.effKp} is below the Kp ${bd.neededKp}+ reach here (activity scaled to ${reachPct}%).`)
+            : tx(L, 'eng.expOvalFarLow', { effKp: bd.effKp, needKp: bd.neededKp, reach: reachPct },
+                `目前極光帶仍在較高緯度：有效 Kp ${bd.effKp} 尚未達當地門檻（需 Kp ${bd.neededKp}+），高緯極光訊號僅剩 ${reachPct}%。`,
+                `The auroral oval is still too far away: effective Kp ${bd.effKp} is below the Kp ${bd.neededKp}+ reach here (activity scaled to ${reachPct}%).`);
         }
-        bDetail = en
-          ? `At ${bd.magLat}° mag lat with overhead OVATION at ${ovStr}%, poleward storm surges scale smoothly with distance; sky is ${bd.skyScore}% clear.`
-          : `此地地磁 ${bd.magLat}° 且頭頂 OVATION 為 ${ovStr}%，高緯太陽風訊號會隨距離遞減；晴空 ${bd.skyScore}%。`;
+        bDetail = tx(L, 'eng.expOvalDet', { mag: bd.magLat, ov: ovStr, sky: bd.skyScore },
+          `此地地磁 ${bd.magLat}° 且頭頂 OVATION 為 ${ovStr}%，高緯太陽風訊號會隨距離遞減；晴空 ${bd.skyScore}%。`,
+          `At ${bd.magLat}° mag lat with overhead OVATION at ${ovStr}%, poleward storm surges scale smoothly with distance; sky is ${bd.skyScore}% clear.`);
       } else {
         bKey = 'quiet-aurora';
-        bLabel = en ? 'Low activity' : '極光活動偏弱';
-        bHeadline = en
-          ? `${tierPrefixEn ? `${tierPrefixEn}geomagnetic` : 'Geomagnetic'} activity is currently quiet (aurora ${bd.auroraScore}/100, Kp ${kpStr}, OVATION ${ovStr}%).`
-          : `${tierPrefixZh}主要受限於地磁活動偏弱：極光活動僅 ${bd.auroraScore}/100（Kp ${kpStr}、OVATION ${ovStr}%）。`;
-        bDetail = en
-          ? `Sky & darkness are comparatively favorable (${bd.skyScore}% clear, darkness ${darkFactorPct}%)${boostSuffixEn}; waiting for southward Bz or a substorm.`
-          : `天空與暗度條件相對足夠（晴空 ${bd.skyScore}%、夜空暗度 ${darkFactorPct}%）${boostSuffixZh}，等待太陽風 Bz 轉南或副磁暴觸發。`;
+        bLabel = tx(L, 'eng.expQuietLbl', null, '極光活動偏弱', 'Low activity');
+        bHeadline = isGoodCond
+          ? tx(L, 'eng.expQuietHlGood', { aur: bd.auroraScore, kp: kpStr, ov: ovStr },
+              `目前條件不錯，但主要受限於地磁活動偏弱：極光活動僅 ${bd.auroraScore}/100（Kp ${kpStr}、OVATION ${ovStr}%）。`,
+              `Conditions are good, though geomagnetic activity is currently quiet (aurora ${bd.auroraScore}/100, Kp ${kpStr}, OVATION ${ovStr}%).`)
+          : tx(L, 'eng.expQuietHlLow', { aur: bd.auroraScore, kp: kpStr, ov: ovStr },
+              `目前主要受限於地磁活動偏弱：極光活動僅 ${bd.auroraScore}/100（Kp ${kpStr}、OVATION ${ovStr}%）。`,
+              `Geomagnetic activity is currently quiet (aurora ${bd.auroraScore}/100, Kp ${kpStr}, OVATION ${ovStr}%).`);
+        bDetail = tx(L, 'eng.expQuietDet', { sky: bd.skyScore, darkF: darkFactorPct, boost: boostSuffix },
+          `天空與暗度條件相對足夠（晴空 ${bd.skyScore}%、夜空暗度 ${darkFactorPct}%）${boostSuffix}，等待太陽風 Bz 轉南或副磁暴觸發。`,
+          `Sky & darkness are comparatively favorable (${bd.skyScore}% clear, darkness ${darkFactorPct}%)${boostSuffix}; waiting for southward Bz or a substorm.`);
       }
     }
   }
@@ -1769,17 +1878,17 @@ export function explainAuroraScore(params = {}) {
   }
 
   const confBadgeMap = {
-    'latitude-gate': en ? 'Confidence: high' : '可信度：高',
-    'obs-calibrated': en ? 'Confidence: medium · local obs adjusted' : '可信度：中 · 已參照當地實測',
-    'model-diverge': en ? 'Confidence: low · models disagree' : '可信度：低 · 雲量預報分歧',
+    'latitude-gate': tx(L, 'eng.confHigh', null, '可信度：高', 'Confidence: high'),
+    'obs-calibrated': tx(L, 'eng.confObsCal', null, '可信度：中 · 已參照當地實測', 'Confidence: medium · local obs adjusted'),
+    'model-diverge': tx(L, 'eng.confModelDiv', null, '可信度：低 · 雲量預報分歧', 'Confidence: low · models disagree'),
     'noaa-offline': noaaBlind
-      ? (en ? 'Confidence: low · NOAA offline' : '可信度：低 · NOAA 離線')
-      : (en ? 'Confidence: medium · NOAA offline' : '可信度：中 · NOAA 離線'),
-    'sat-lag': en ? 'Confidence: medium · satellite delay' : '可信度：中 · 衛星資料延遲',
-    'fast-clouds': en ? 'Confidence: medium · fast clouds' : '可信度：中 · 雲層變化快',
-    'cloud-spread': en ? 'Confidence: medium · models differ' : '可信度：中 · 預報略有差異',
-    'single-model': en ? 'Confidence: medium · single model' : '可信度：中 · 單一氣象模型',
-    'consensus-high': en ? 'Confidence: high' : '可信度：高'
+      ? tx(L, 'eng.confNoaaLow', null, '可信度：低 · NOAA 離線', 'Confidence: low · NOAA offline')
+      : tx(L, 'eng.confNoaaMed', null, '可信度：中 · NOAA 離線', 'Confidence: medium · NOAA offline'),
+    'sat-lag': tx(L, 'eng.confSatLag', null, '可信度：中 · 衛星資料延遲', 'Confidence: medium · satellite delay'),
+    'fast-clouds': tx(L, 'eng.confFastClouds', null, '可信度：中 · 雲層變化快', 'Confidence: medium · fast clouds'),
+    'cloud-spread': tx(L, 'eng.confCloudSpread', null, '可信度：中 · 預報略有差異', 'Confidence: medium · models differ'),
+    'single-model': tx(L, 'eng.confSingleModel', null, '可信度：中 · 單一氣象模型', 'Confidence: medium · single model'),
+    'consensus-high': tx(L, 'eng.confHigh', null, '可信度：高', 'Confidence: high')
   };
 
   const lagStr = Number.isFinite(noaaLagMin) ? Math.round(noaaLagMin) : '--';
@@ -1789,57 +1898,64 @@ export function explainAuroraScore(params = {}) {
   const ccOm = cloudConsensus ? cloudConsensus.omAvg3h : null;
 
   const ccN = Number(cloudConsensus?.modelCount) >= 3 ? Number(cloudConsensus.modelCount) : 2;
-  const pairEn = usedMet ? 'MET Norway 2.5 km & Open-Meteo' : (ccN >= 3 ? `${ccN} weather models` : 'Dual weather models');
-  const pairZh = usedMet ? 'MET Norway 2.5 km 與 Open-Meteo' : (ccN >= 3 ? `${ccN} 個氣象中心` : '雙氣象模型');
-  const m1En = usedMet ? 'MET Norway 2.5 km' : (ccN >= 3 ? 'Clearest model' : 'Primary model');
-  const m2En = usedMet ? 'Open-Meteo' : (ccN >= 3 ? 'Cloudiest model' : 'Secondary model');
-  const m1Zh = usedMet ? 'MET Norway 2.5 km' : (ccN >= 3 ? '最晴模型' : '主氣象模型');
-  const m2Zh = usedMet ? 'Open-Meteo' : (ccN >= 3 ? '最陰模型' : '對照模型');
+  const pairLbl = usedMet
+    ? tx(L, 'eng.modelPairMet', null, 'MET Norway 2.5 km 與 Open-Meteo', 'MET Norway 2.5 km & Open-Meteo')
+    : (ccN >= 3
+        ? tx(L, 'eng.modelPairN', { n: ccN }, `${ccN} 個氣象中心`, `${ccN} weather models`)
+        : tx(L, 'eng.modelPairDual', null, '雙氣象模型', 'Dual weather models'));
+  const m1Lbl = usedMet ? 'MET Norway 2.5 km'
+    : (ccN >= 3 ? tx(L, 'eng.modelClearest', null, '最晴模型', 'Clearest model') : tx(L, 'eng.modelPrimary', null, '主氣象模型', 'Primary model'));
+  const m2Lbl = usedMet ? 'Open-Meteo'
+    : (ccN >= 3 ? tx(L, 'eng.modelCloudiest', null, '最陰模型', 'Cloudiest model') : tx(L, 'eng.modelSecondary', null, '對照模型', 'Secondary model'));
 
   const reasonDetail = (key) => {
     if (key === 'latitude-gate') {
-      return en
-        ? 'High confidence: score is governed by deterministic geomagnetic latitude and oval geometry.'
-        : '可信度高：此地受地磁緯度與極光帶幾何限制，結果具高度確定性。';
+      return tx(L, 'eng.reasonLatGate', null,
+        '可信度高：此地受地磁緯度與極光帶幾何限制，結果具高度確定性。',
+        'High confidence: score is governed by deterministic geomagnetic latitude and oval geometry.');
     }
     if (key === 'model-diverge') {
-      return en
-        ? `${m1En} (${ccMet}% 3h avg cloud) and ${m2En} (${ccOm}%) diverge by ${ccDiff}% (≥ 35% threshold)${metarCalibrated ? '; short-term clouds adjusted with nearby live weather-station observations.' : '; check the sky or cloud map.'}`
-        : `${m1Zh}（3h 均雲 ${ccMet}%）${padLatinInZh('與', m2Zh)}（${ccOm}%）分歧達 ${ccDiff}%（≥ 35% 門檻）${metarCalibrated ? '，短時雲量已參照鄰近氣象站即時實測修正。' : '，請以實際抬頭或動態雲圖為準。'}`;
+      return metarCalibrated
+        ? tx(L, 'eng.reasonDivCal', { m1: m1Lbl, c1: ccMet, m2: m2Lbl, c2: ccOm, diff: ccDiff },
+            `${m1Lbl}（3h 均雲 ${ccMet}%）${padLatinInZh('與', m2Lbl)}（${ccOm}%）分歧達 ${ccDiff}%（≥ 35% 門檻），短時雲量已參照鄰近氣象站即時實測修正。`,
+            `${m1Lbl} (${ccMet}% 3h avg cloud) and ${m2Lbl} (${ccOm}%) diverge by ${ccDiff}% (≥ 35% threshold); short-term clouds adjusted with nearby live weather-station observations.`)
+        : tx(L, 'eng.reasonDivRaw', { m1: m1Lbl, c1: ccMet, m2: m2Lbl, c2: ccOm, diff: ccDiff },
+            `${m1Lbl}（3h 均雲 ${ccMet}%）${padLatinInZh('與', m2Lbl)}（${ccOm}%）分歧達 ${ccDiff}%（≥ 35% 門檻），請以實際抬頭或動態雲圖為準。`,
+            `${m1Lbl} (${ccMet}% 3h avg cloud) and ${m2Lbl} (${ccOm}%) diverge by ${ccDiff}% (≥ 35% threshold); check the sky or cloud map.`);
     }
     if (key === 'noaa-offline') {
-      return en
-        ? 'NOAA space-weather feed is offline; aurora scoring lacks full live satellite telemetry.'
-        : 'NOAA 太空天氣連線異常，極光指數暫無法取得完整即時衛星觀測。';
+      return tx(L, 'eng.reasonNoaaOff', null,
+        'NOAA 太空天氣連線異常，極光指數暫無法取得完整即時衛星觀測。',
+        'NOAA space-weather feed is offline; aurora scoring lacks full live satellite telemetry.');
     }
     if (key === 'sat-lag') {
-      return en
-        ? `NOAA L1 satellite telemetry lags by ${lagStr} min (> 45 min threshold); sudden southward Bz or shocks may not be reflected yet.`
-        : `NOAA L1 衛星磁場資料延遲 ${lagStr} 分鐘（> 45 分鐘門檻），突發 Bz 轉南或衝擊波可能尚未反映。`;
+      return tx(L, 'eng.reasonSatLag', { lag: lagStr },
+        `NOAA L1 衛星磁場資料延遲 ${lagStr} 分鐘（> 45 分鐘門檻），突發 Bz 轉南或衝擊波可能尚未反映。`,
+        `NOAA L1 satellite telemetry lags by ${lagStr} min (> 45 min threshold); sudden southward Bz or shocks may not be reflected yet.`);
     }
     if (key === 'fast-clouds') {
-      return en
-        ? `3-hour cloud cover swings by ${spanStr}% (≥ 45% threshold); fast-moving cloud decks can shift clear-window timing.`
-        : `未來 3 小時雲量起伏達 ${spanStr}%（≥ 45% 門檻），雲團移動迅速，晴空空檔時間點可能提前或延後。`;
+      return tx(L, 'eng.reasonFastClouds', { span: spanStr },
+        `未來 3 小時雲量起伏達 ${spanStr}%（≥ 45% 門檻），雲團移動迅速，晴空空檔時間點可能提前或延後。`,
+        `3-hour cloud cover swings by ${spanStr}% (≥ 45% threshold); fast-moving cloud decks can shift clear-window timing.`);
     }
     if (key === 'cloud-spread') {
-      return en
-        ? `${m1En} (${ccMet}%) and ${m2En} (${ccOm}%) differ by ${ccDiff}% over the next 3h (20–34% spread), adding local cloud uncertainty.`
-        : `${m1Zh}（${ccMet}%）${padLatinInZh('與', m2Zh)}（${ccOm}%）3 小時雲量相差 ${ccDiff}%（20–34% 區間），局部雲縫存在不確定性。`;
+      return tx(L, 'eng.reasonCloudSpread', { m1: m1Lbl, c1: ccMet, m2: m2Lbl, c2: ccOm, diff: ccDiff },
+        `${m1Lbl}（${ccMet}%）${padLatinInZh('與', m2Lbl)}（${ccOm}%）3 小時雲量相差 ${ccDiff}%（20–34% 區間），局部雲縫存在不確定性。`,
+        `${m1Lbl} (${ccMet}%) and ${m2Lbl} (${ccOm}%) differ by ${ccDiff}% over the next 3h (20–34% spread), adding local cloud uncertainty.`);
     }
     if (key === 'single-model') {
-      return en
-        ? 'Single-model cloud forecast without dual-model cross-check.'
-        : '目前僅取得單一氣象模型雲量，缺少雙模型交叉驗證。';
+      return tx(L, 'eng.reasonSingleModel', null,
+        '目前僅取得單一氣象模型雲量，缺少雙模型交叉驗證。',
+        'Single-model cloud forecast without dual-model cross-check.');
     }
     if (cloudConsensus) {
-      return en
-        ? `High confidence: NOAA telemetry is live (${lagStr} min lag), ${pairEn} 3h cloud spread is ${ccDiff}% (< 20%), and clouds are steady (${spanStr}% 3h swing).`
-        : `可信度高：NOAA 衛星即時同步（延遲 ${lagStr} 分鐘）、${pairZh} 3h 雲量僅差 ${ccDiff}%（< 20%），且雲層穩定（3h 變幅 ${spanStr}%）。`;
+      return tx(L, 'eng.reasonHighConsensus', { lag: lagStr, pair: pairLbl, diff: ccDiff, span: spanStr },
+        `可信度高：NOAA 衛星即時同步（延遲 ${lagStr} 分鐘）、${pairLbl} 3h 雲量僅差 ${ccDiff}%（< 20%），且雲層穩定（3h 變幅 ${spanStr}%）。`,
+        `High confidence: NOAA telemetry is live (${lagStr} min lag), ${pairLbl} 3h cloud spread is ${ccDiff}% (< 20%), and clouds are steady (${spanStr}% 3h swing).`);
     }
-    return en
-      ? `High confidence: NOAA telemetry is live (${lagStr} min lag) with MET Norway 2.5 km clouds (${spanStr}% 3h swing).`
-      : `可信度高：NOAA 衛星即時同步（延遲 ${lagStr} 分鐘），採用挪威官方 2.5 km 分層雲量（3h 變幅 ${spanStr}%）。`;
+    return tx(L, 'eng.reasonHighMet', { lag: lagStr, span: spanStr },
+      `可信度高：NOAA 衛星即時同步（延遲 ${lagStr} 分鐘），採用挪威官方 2.5 km 分層雲量（3h 變幅 ${spanStr}%）。`,
+      `High confidence: NOAA telemetry is live (${lagStr} min lag) with MET Norway 2.5 km clouds (${spanStr}% 3h swing).`);
   };
 
   const confDetails = reasons.map(reasonDetail);
@@ -1852,7 +1968,7 @@ export function explainAuroraScore(params = {}) {
   return {
     score: {
       total: sc.total,
-      grade: tGrade(sc.grade, lang),
+      grade: tGrade(sc.grade, L),
       statusTier,
       formulaText
     },
@@ -1866,8 +1982,10 @@ export function explainAuroraScore(params = {}) {
     },
     confidence: {
       level: confLevel,
-      label: confLevel === 'high' ? (en ? 'High' : '高') : (confLevel === 'low' ? (en ? 'Low' : '低') : (en ? 'Medium' : '中')),
-      badgeText: confBadgeMap[primaryReason] || (en ? 'Confidence: medium' : '可信度：中'),
+      label: confLevel === 'high'
+        ? tx(L, 'eng.confLvlHigh', null, '高', 'High')
+        : (confLevel === 'low' ? tx(L, 'eng.confLvlLow', null, '低', 'Low') : tx(L, 'eng.confLvlMed', null, '中', 'Medium')),
+      badgeText: confBadgeMap[primaryReason] || tx(L, 'eng.confMed', null, '可信度：中', 'Confidence: medium'),
       primaryReason,
       reasons,
       metrics: {
@@ -1884,18 +2002,27 @@ export function explainAuroraScore(params = {}) {
       details: confDetails
     },
     disclaimer: {
-      title: en ? 'Forecast limits' : '預報限制',
-      items: en
-        ? [
-            { key: 'fjord-clouds', text: 'Nordic fjord & coastal cloud error (±15–25%): even 2.5 km models struggle with steep-terrain stratus and coastal fog; check the sky or nearby webcams when models diverge.' },
-            { key: 'substorm-timing', text: 'Stochastic substorm timing: stored magnetotail energy can trigger a bright outburst within 5–15 min, or stall, making exact onset timing inherently unpredictable.' },
-            { key: 'local-site', text: 'Local light pollution & horizon: the score assumes an unobstructed dark-sky horizon; city lights, mountains, and local mist directly reduce naked-eye visibility.' }
-          ]
-        : [
-            { key: 'fjord-clouds', text: '北歐峽灣與沿海地形雲量誤差約 ±15–25%：即使採用 2.5 km 高解析模式，山谷地形雲與海霧仍可能快速生消，雙模型分歧時請搭配實拍雲況。' },
-            { key: 'substorm-timing', text: '副磁暴爆發具隨機性：磁尾累積能量可在 5–15 分鐘內突然釋放或短暫停歇，即使太陽風條件相近，爆發精準時刻仍無法提前定點預測。' },
-            { key: 'local-site', text: '未計入當地光害與遮蔽：指數假設開闊暗空地平線；市區路燈、建築、山脈遮擋及低空霧氣均會明顯降低肉眼可見度。' }
-          ]
+      title: tx(L, 'eng.discTitle', null, '預報限制', 'Forecast limits'),
+      items: [
+        {
+          key: 'fjord-clouds',
+          text: tx(L, 'eng.discFjord', null,
+            '北歐峽灣與沿海地形雲量誤差約 ±15–25%：即使採用 2.5 km 高解析模式，山谷地形雲與海霧仍可能快速生消，雙模型分歧時請搭配實拍雲況。',
+            'Nordic fjord & coastal cloud error (±15–25%): even 2.5 km models struggle with steep-terrain stratus and coastal fog; check the sky or nearby webcams when models diverge.')
+        },
+        {
+          key: 'substorm-timing',
+          text: tx(L, 'eng.discSubstorm', null,
+            '副磁暴爆發具隨機性：磁尾累積能量可在 5–15 分鐘內突然釋放或短暫停歇，即使太陽風條件相近，爆發精準時刻仍無法提前定點預測。',
+            'Stochastic substorm timing: stored magnetotail energy can trigger a bright outburst within 5–15 min, or stall, making exact onset timing inherently unpredictable.')
+        },
+        {
+          key: 'local-site',
+          text: tx(L, 'eng.discLocalSite', null,
+            '未計入當地光害與遮蔽：指數假設開闊暗空地平線；市區路燈、建築、山脈遮擋及低空霧氣均會明顯降低肉眼可見度。',
+            'Local light pollution & horizon: the score assumes an unobstructed dark-sky horizon; city lights, mountains, and local mist directly reduce naked-eye visibility.')
+        }
+      ]
     }
   };
 }
@@ -4867,7 +4994,7 @@ export function summarize3NightOutlook({
   lat = 69.97, lon = 23.27, timeZone = 'UTC', nowDate = new Date(), lang,
   enlilForecast = null, chartHours = null
 } = {}) {
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   const safeNow = (nowDate instanceof Date && Number.isFinite(nowDate.getTime())) ? nowDate : new Date();
   const nowMs = safeNow.getTime();
   const zNow = getZoneParts(safeNow, timeZone);
@@ -4886,8 +5013,6 @@ export function summarize3NightOutlook({
   };
   const absMag = Math.abs(computeGeomagneticLat(lat, lon));
   const neededKpMidnight = requiredKpForMagLat(absMag + 2.0);
-  const WEEK_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
-  const WEEK_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const enlilHours = Array.isArray(enlilForecast?.hourly) ? enlilForecast.hourly : [];
 
@@ -4896,9 +5021,9 @@ export function summarize3NightOutlook({
     const [ky, km, kd] = key.split('-').map(Number);
     const wd = new Date(Date.UTC(ky, km - 1, kd)).getUTCDay();
     // Mainstream weather convention: "Tonight", then weekday names; date as a secondary line
-    // (ZH keeps M/D which Taiwanese users read natively; EN uses unambiguous "26 Nov" instead of US-only 11/26)
-    const dayLabel = offset === 0 ? (en ? 'Tonight' : '今晚') : (en ? WEEK_EN[wd] : WEEK_ZH[wd]);
-    const dateLabel = en ? `${kd} ${MON_EN[km - 1]}` : `${km}/${kd}`;
+    // (ZH/JA/KO/zh-Hans use clean M/D inside the 62px col; EN uses unambiguous "26 Nov")
+    const dayLabel = offset === 0 ? tx(L, 'eng.tonight', null, '今晚', 'Tonight') : tWeekday(wd, L);
+    const dateLabel = L === 'en' ? `${kd} ${MON_EN[km - 1]}` : `${km}/${kd}`;
     const label = `${dayLabel} ${dateLabel}`;
     const pts = (Array.isArray(cloudPoints) ? cloudPoints : []).filter(p => p && Number.isFinite(p.dtMs) && nightKeyOf(p.dtMs) === key);
     const darkPts = pts.filter(p => !p.isDay).sort((a, b) => a.dtMs - b.dtMs);
@@ -4957,29 +5082,29 @@ export function summarize3NightOutlook({
     const enlilMaxSpeed = enlilNight.length ? Math.round(Math.max(...enlilNight.map(h => h.maxV || 0))) : null;
     const enlilMaxDensity = enlilNight.length ? Math.max(...enlilNight.map(h => h.maxN || 0)) : 0;
     let enlilTag = '';
-    if (enlilCme) enlilTag = en ? `CME ~${enlilMaxSpeed} km/s` : `CME ~${enlilMaxSpeed} km/s`;
-    else if (enlilMaxSpeed >= 550) enlilTag = en ? `Fast SW ${enlilMaxSpeed} km/s` : `高速風 ${enlilMaxSpeed} km/s`;
-    else if (enlilMaxDensity >= 15) enlilTag = en ? `Shock ${Math.round(enlilMaxDensity)} p/cc` : `高密度 ${Math.round(enlilMaxDensity)} p/cc`;
+    if (enlilCme) enlilTag = `CME ~${enlilMaxSpeed} km/s`;
+    else if (enlilMaxSpeed >= 550) enlilTag = tx(L, 'eng.enlilFastSw', { spd: enlilMaxSpeed }, `高速風 ${enlilMaxSpeed} km/s`, `Fast SW ${enlilMaxSpeed} km/s`);
+    else if (enlilMaxDensity >= 15) enlilTag = tx(L, 'eng.enlilShock', { den: Math.round(enlilMaxDensity) }, `高密度 ${Math.round(enlilMaxDensity)} p/cc`, `Shock ${Math.round(enlilMaxDensity)} p/cc`);
 
     let bestNightScore = 0;
     let scoreAvailable = false;
     let tone = '', badge = '', badgeColor = 'var(--muted)';
     if (absMag < 32) {
-      badge = term(TERMS.status.outOfZone, en); badgeColor = '#8ea6c4';
+      badge = term(TERMS.status.outOfZone, L); badgeColor = '#8ea6c4';
     } else if (pts.length > 0 && darkPts.length === 0) {
-      badge = term(TERMS.status.tooBright, en); badgeColor = '#66bdff';
+      badge = term(TERMS.status.tooBright, L); badgeColor = '#66bdff';
     } else if (maxKp === null && bestClear === null) {
-      badge = term(TERMS.status.updating, en); badgeColor = '#8ea6c4';
+      badge = term(TERMS.status.updating, L); badgeColor = '#8ea6c4';
     } else if (maxKp !== null && neededKpMidnight >= 2.5 && (effMaxKp + 1.8) < neededKpMidnight) {
-      badge = en ? `Needs Kp ${neededKpMidnight}` : `需 Kp ${neededKpMidnight}`; badgeColor = '#8ea6c4';
+      badge = tx(L, 'eng.needsKpBadge', { kp: neededKpMidnight }, `需 Kp ${neededKpMidnight}`, `Needs Kp ${neededKpMidnight}`); badgeColor = '#8ea6c4';
     } else if (maxKp === null && neededKpMidnight >= 2.5) {
-      badge = term(TERMS.status.updating, en); badgeColor = '#8ea6c4';
+      badge = term(TERMS.status.updating, L); badgeColor = '#8ea6c4';
     } else if (bestClear === null) {
-      badge = gScale >= 1 ? (en ? `Storm G${gScale}` : `地磁暴 G${gScale}`) : (en ? 'Updating' : '更新中'); badgeColor = gScale >= 1 ? '#ffcf5c' : '#8ea6c4';
+      badge = gScale >= 1
+        ? tx(L, 'eng.stormGBadge', { g: gScale }, `地磁暴 G${gScale}`, `Storm G${gScale}`)
+        : term(TERMS.status.updating, L);
+      badgeColor = gScale >= 1 ? '#ffcf5c' : '#8ea6c4';
     } else {
-      // Unified scoring: every dark hour runs through the SAME computeAuroraScore used by the 24h hourly chart
-      // (cloud + matched forecast Kp + MLT + lunar illuminance at the SAME hour), so Tonight's peak matches the chart.
-      // Live solar-wind terms (Bz/speed/OVATION) are neutral at +24-72h, which keeps multi-day estimates honest.
       let bestDtMs = null;
       let peakClear = null;
       let peakKp = null;
@@ -4995,7 +5120,6 @@ export function summarize3NightOutlook({
       };
       let chartBestWindow = '';
       if (offset === 0) {
-        // Tonight: single-source-of-truth 1h peak parity with the live 24h chart (same score + clear tie-breaker)
         let bestChartIdx = -1;
         for (let ci = 0; ci < chartDark.length; ci++) {
           const h = chartDark[ci];
@@ -5009,7 +5133,6 @@ export function summarize3NightOutlook({
             bestChartIdx = ci;
           }
         }
-        // Derive Tonight's contiguous viewing window from the exact same hours as the 24h wave headline
         if (bestChartIdx >= 0 && bestNightScore >= 18) {
           const thresh = bestNightScore >= 40 ? 40 : 18;
           let s = bestChartIdx, e = bestChartIdx;
@@ -5045,7 +5168,6 @@ export function summarize3NightOutlook({
           }
         }
       } else {
-        // Night +1/+2 (+24-72h): use max 2h sustained rolling score (matching bestClear) so 1h NWP cloud flukes never spike the card
         const scoredPts = [];
         for (const h of chartDark) {
           trackKpPeakClear(h.clear, h.kpFc, h.outOfZone ? 0 : 35);
@@ -5086,7 +5208,6 @@ export function summarize3NightOutlook({
         }
       }
       const kpPeakClear = kpPeakClearCnt > 0 ? Math.round(kpPeakClearSum / kpPeakClearCnt) : null;
-      // Tonight matches the 24h wave's exact contiguous window; Night +1/+2 use coarse 3h forecast cadence
       let bestWindow = chartBestWindow;
       if (!bestWindow && bestNightScore >= 18 && Number.isFinite(bestDtMs)) {
         const zp = getZoneParts(new Date(bestDtMs), timeZone);
@@ -5097,25 +5218,22 @@ export function summarize3NightOutlook({
           bestWindow = `${String(hStart).padStart(2, '0')}–${String(hEnd).padStart(2, '0')}`;
         }
       }
-      // Detect when clear skies and strong geomagnetic activity occur at different hours of the same night
-      // (e.g. clear early evening Kp 2.7 followed by overcast during Kp 5 G1 storm -> low score despite high bestClear & maxKp)
       const peakCloudMismatch = Boolean(
         bestNightScore < 18 && bestClear !== null && bestClear >= 45 &&
         effMaxKp >= 3.0 && kpPeakClear !== null && kpPeakClear < 30 && (bestClear - kpPeakClear) >= 25
       );
-      // Map strictly onto the app-wide 0-99 tiers (65 Excellent / 40 Good / 18 Fair / <18 Low or Cloudy)
       if (bestNightScore >= 65) {
-        tone = 'good'; badge = term(TERMS.tier.excellent, en); badgeColor = '#34f0b0';
+        tone = 'good'; badge = term(TERMS.tier.excellent, L); badgeColor = '#34f0b0';
       } else if (bestNightScore >= 40) {
-        tone = 'good'; badge = term(TERMS.tier.good, en); badgeColor = '#25b88a';
+        tone = 'good'; badge = term(TERMS.tier.good, L); badgeColor = '#25b88a';
       } else if (bestNightScore >= 18) {
-        tone = 'warn'; badge = term(TERMS.tier.fair, en); badgeColor = '#f4c350';
+        tone = 'warn'; badge = term(TERMS.tier.fair, L); badgeColor = '#f4c350';
       } else if (peakCloudMismatch) {
-        badge = en ? 'Cloudy at peak' : '強極光時雲厚'; badgeColor = '#8b94a5';
+        badge = tx(L, 'eng.cloudyAtPeak', null, '強極光時雲厚', 'Cloudy at peak'); badgeColor = '#8b94a5';
       } else if (bestClear < 35) {
-        badge = term(TERMS.status.cloudy, en); badgeColor = '#8b94a5';
+        badge = term(TERMS.status.cloudy, L); badgeColor = '#8b94a5';
       } else {
-        badge = term(TERMS.tier.low, en); badgeColor = '#8b94a5';
+        badge = term(TERMS.tier.low, L); badgeColor = '#8b94a5';
       }
       scoreAvailable = true;
       return { key, label, dayLabel, dateLabel, bestClear, peakClear, peakKp, kpPeakClear, peakCloudMismatch, clearDarkHrs, bestNightScore, bestWindow, scoreAvailable, maxKp: maxKp ?? 0, kpAvailable: maxKp !== null, gScale, darkCount: darkPts.length, tone, badge, badgeColor, enlilTag, enlilMaxSpeed };
@@ -5125,94 +5243,127 @@ export function summarize3NightOutlook({
 }
 
 export function evaluateVerdict({ lat = 69.97, lon = 23.27, bestDark, kp, mlt = null, effMoonPct = 0, scoreObj, lang } = {}) {
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   if (!scoreObj || typeof scoreObj !== 'object') {
-    return en
-      ? { kicker: 'Updating', title: 'Loading live sky and space weather…', lead: 'Waiting for forecast data.' }
-      : { kicker: '更新中', title: '正在讀取最新天空與太空天氣…', lead: '等待氣象與太空天氣資料。' };
+    return {
+      kicker: term(TERMS.status.updating, L),
+      title: tx(L, 'eng.verdictLoadingTitle', null, '正在讀取最新天空與太空天氣…', 'Loading live sky and space weather…'),
+      lead: tx(L, 'eng.verdictLoadingLead', null, '等待氣象與太空天氣資料。', 'Waiting for forecast data.')
+    };
   }
-  const geom = computeViewingGeometry({ lat, lon, kp: Math.max(kp ?? 0, scoreObj?.effKp ?? 0), mlt, lang });
-  const modeInfo = classifyViewingMode({ scoreObj, geom, effMoonPct, lang });
-  const lookCueZh = geom.mode !== 'below' ? `${geom.shortText}。` : `建議朝${geom.direction}開闊處觀察。`;
-  const lookCueEn = geom.mode !== 'below' ? `Look: ${geom.shortText}.` : `Face ${geom.direction} with an open horizon.`;
-  const visSuffixZh = modeInfo.text ? `${modeInfo.text}。` : '';
-  const visSuffixEn = modeInfo.text ? ` ${modeInfo.text}.` : '';
+  const geom = computeViewingGeometry({ lat, lon, kp: Math.max(kp ?? 0, scoreObj?.effKp ?? 0), mlt, lang: L });
+  const modeInfo = classifyViewingMode({ scoreObj, geom, effMoonPct, lang: L });
+  const lookCue = geom.mode !== 'below'
+    ? tx(L, 'eng.verdictLookShort', { text: geom.shortText }, `${geom.shortText}。`, `Look: ${geom.shortText}.`)
+    : tx(L, 'eng.verdictLookOpen', { dir: geom.direction }, `建議朝${geom.direction}開闊處觀察。`, `Face ${geom.direction} with an open horizon.`);
+  const visSuffix = modeInfo.text
+    ? tx(L, 'eng.verdictVisSuffix', { text: modeInfo.text }, `${modeInfo.text}。`, ` ${modeInfo.text}.`)
+    : '';
 
   if (scoreObj.outOfZone === 'low-lat') {
-    return en
-      ? { kicker: 'Out of zone', title: 'Outside the auroral zone', lead: `Geomagnetic latitude here is ${scoreObj.magLat}° (auroras primarily occur above 60°). Tap the location name above to switch.` }
-      : { kicker: '不在極光帶', title: '此地不在極光帶內，請切換高緯度地區', lead: `地磁緯度 ${scoreObj.magLat}°（極光主要出現在 60° 以上），點上方地名可切換北歐或全球極光熱點。` };
+    return {
+      kicker: term(TERMS.status.outOfZone, L),
+      title: tx(L, 'eng.verdictOutZoneTitle', null, '此地不在極光帶內，請切換高緯度地區', 'Outside the auroral zone'),
+      lead: tx(L, 'eng.verdictOutZoneLead', { mag: scoreObj.magLat },
+        `地磁緯度 ${scoreObj.magLat}°（極光主要出現在 60° 以上），點上方地名可切換北歐或全球極光熱點。`,
+        `Geomagnetic latitude here is ${scoreObj.magLat}° (auroras primarily occur above 60°). Tap the location name above to switch.`)
+    };
   }
   if (scoreObj.outOfZone === 'need-storm') {
     const isNorth = lat >= 0;
-    return en
-      ? { kicker: 'Needs storm', title: isNorth ? 'Auroral oval is currently further north' : 'Auroral oval is currently further south', lead: `At ${scoreObj.magLat}° mag latitude, stronger activity (Kp ≥ ${scoreObj.neededKp}) is usually needed. Current Kp is ${Number.isFinite(kp) ? kp.toFixed(1) : '--'}.` }
-      : { kicker: '需更強活動', title: isNorth ? '目前極光帶集中在更北邊高緯度' : '目前極光帶集中在更南邊高緯度', lead: `此地（地磁 ${scoreObj.magLat}°）通常需較強地磁活動 Kp ≥ ${scoreObj.neededKp} 才有機會觀測，目前全球 Kp 為 ${Number.isFinite(kp) ? kp.toFixed(1) : '--'}。` };
+    const kpStr = Number.isFinite(kp) ? kp.toFixed(1) : '--';
+    return {
+      kicker: term(TERMS.status.needsStorm, L),
+      title: isNorth
+        ? tx(L, 'eng.verdictOvalNorthTitle', null, '目前極光帶集中在更北邊高緯度', 'Auroral oval is currently further north')
+        : tx(L, 'eng.verdictOvalSouthTitle', null, '目前極光帶集中在更南邊高緯度', 'Auroral oval is currently further south'),
+      lead: tx(L, 'eng.verdictNeedStormLead', { mag: scoreObj.magLat, need: scoreObj.neededKp, kp: kpStr },
+        `此地（地磁 ${scoreObj.magLat}°）通常需較強地磁活動 Kp ≥ ${scoreObj.neededKp} 才有機會觀測，目前全球 Kp 為 ${kpStr}。`,
+        `At ${scoreObj.magLat}° mag latitude, stronger activity (Kp ≥ ${scoreObj.neededKp}) is usually needed. Current Kp is ${kpStr}.`)
+    };
   }
   if (scoreObj.isTooBright) {
-    return en
-      ? { kicker: 'Too bright', title: 'Sky is too bright for aurora viewing', lead: bestDark ? `Best dark-sky window tonight: ${bestDark.time} (${bestDark.clear}% clear). Check back after dark.` : 'Check back after dark.' }
-      : { kicker: '天色過亮', title: '目前天色過亮，無法觀測極光', lead: bestDark ? `天黑後最佳時段在 ${bestDark.time}（晴空率 ${bestDark.clear}%），天黑後再查看。` : '天黑後再查看。' };
+    return {
+      kicker: term(TERMS.status.tooBright, L),
+      title: tx(L, 'eng.verdictBrightTitle', null, '目前天色過亮，無法觀測極光', 'Sky is too bright for aurora viewing'),
+      lead: bestDark
+        ? tx(L, 'eng.verdictBrightLeadBest', { time: bestDark.time, clear: bestDark.clear },
+            `天黑後最佳時段在 ${bestDark.time}（晴空率 ${bestDark.clear}%），天黑後再查看。`,
+            `Best dark-sky window tonight: ${bestDark.time} (${bestDark.clear}% clear). Check back after dark.`)
+        : tx(L, 'eng.verdictBrightLeadPlain', null, '天黑後再查看。', 'Check back after dark.')
+    };
   }
   if (scoreObj.total >= 65) {
-    return en
-      ? { kicker: 'Excellent', title: 'Clear skies and active aurora. Head out now', lead: `${lookCueEn}${visSuffixEn}` }
-      : { kicker: '極佳', title: '晴空且極光活躍，現在最適合出門', lead: `${lookCueZh}${visSuffixZh}` };
+    return {
+      kicker: term(TERMS.tier.excellent, L),
+      title: tx(L, 'eng.verdictExcTitle', null, '晴空且極光活躍，現在最適合出門', 'Clear skies and active aurora. Head out now'),
+      lead: `${lookCue}${visSuffix}`
+    };
   }
   if (scoreObj.total >= 40) {
-    return en
-      ? { kicker: 'Good', title: 'Favorable viewing conditions, worth heading out', lead: `${lookCueEn}${visSuffixEn}` }
-      : { kicker: '適合觀測', title: '條件不錯，建議穿暖前往暗處觀測', lead: `${lookCueZh}${visSuffixZh}` };
+    return {
+      kicker: term(TERMS.tier.good, L),
+      title: tx(L, 'eng.verdictGoodTitle', null, '條件不錯，建議穿暖前往暗處觀測', 'Favorable viewing conditions, worth heading out'),
+      lead: `${lookCue}${visSuffix}`
+    };
   }
   if (scoreObj.total >= 18) {
-    return en
-      ? {
-          kicker: 'Fair',
-          title: scoreObj.skyScore >= 55 ? 'Clear skies, worth keeping watch' : 'Cloud gaps opening, watch the sky',
-          lead: `${lookCueEn}${visSuffixEn}`
-        }
-      : {
-          kicker: '普通',
-          title: scoreObj.skyScore >= 55 ? '天空偏晴，可留意極光動態' : '雲層出現空檔，可留意天空變化',
-          lead: `${lookCueZh}${visSuffixZh}`
-        };
+    return {
+      kicker: term(TERMS.tier.fair, L),
+      title: scoreObj.skyScore >= 55
+        ? tx(L, 'eng.verdictFairClearTitle', null, '天空偏晴，可留意極光動態', 'Clear skies, worth keeping watch')
+        : tx(L, 'eng.verdictFairGapTitle', null, '雲層出現空檔，可留意天空變化', 'Cloud gaps opening, watch the sky'),
+      lead: `${lookCue}${visSuffix}`
+    };
   }
-  const dirZhTail = geom.direction.endsWith('°') ? `${geom.direction} ` : geom.direction;
+  const dirTail = (L === 'zh' && geom.direction.endsWith('°')) ? `${geom.direction} ` : geom.direction;
   if (scoreObj.grade === '🌅 暮光漸暗') {
-    return en
-      ? { kicker: 'Twilight · active', title: 'Strong aurora active; visibility rising as sky darkens', lead: `Geomagnetic activity is strong now; watch ${geom.direction} as twilight deepens.${visSuffixEn}` }
-      : { kicker: '暮光漸暗 · 極光活躍', title: '極光能量強勁，天色全暗後有望立即現身', lead: `目前處於暮光過渡期，建議提前朝${dirZhTail}就位等候。${visSuffixZh}` };
+    return {
+      kicker: tx(L, 'eng.verdictTwActiveKick', null, '暮光漸暗 · 極光活躍', 'Twilight · active'),
+      title: tx(L, 'eng.verdictTwActiveTitle', null, '極光能量強勁，天色全暗後有望立即現身', 'Strong aurora active; visibility rising as sky darkens'),
+      lead: tx(L, 'eng.verdictTwActiveLead', { dir: dirTail, vis: visSuffix },
+        `目前處於暮光過渡期，建議提前朝${dirTail}就位等候。${visSuffix}`,
+        `Geomagnetic activity is strong now; watch ${geom.direction} as twilight deepens.${visSuffix}`)
+    };
   }
   if (scoreObj.grade === '⚡ 雲縫極光') {
-    return en
-      ? { kicker: 'Cloud gaps', title: 'Strong aurora; watch cloud gaps or drive to clear skies', lead: `Bright aurora can show through cloud gaps toward ${geom.direction}. Try Find clear skies for clearer roads.` }
-      : { kicker: '雲縫極光', title: '極光能量強勁，雲縫間有機會閃現綠光', lead: `可留意${dirZhTail}雲隙或開啟「找晴空」尋找附近晴朗路段。` };
+    return {
+      kicker: term(TERMS.status.cloudGaps, L),
+      title: tx(L, 'eng.verdictGapTitle', null, '極光能量強勁，雲縫間有機會閃現綠光', 'Strong aurora; watch cloud gaps or drive to clear skies'),
+      lead: tx(L, 'eng.verdictGapLead', { dir: dirTail },
+        `可留意${dirTail}雲隙或開啟「找晴空」尋找附近晴朗路段。`,
+        `Bright aurora can show through cloud gaps toward ${geom.direction}. Try Find clear skies for clearer roads.`)
+    };
   }
   if (scoreObj.auroraScore >= 55 && scoreObj.skyScore < 35) {
-    return en
-      ? { kicker: 'Active · cloudy', title: 'Strong aurora above, blocked by clouds', lead: 'Solar wind is active; try Find clear skies or Sky & maps for nearby clear skies.' }
-      : { kicker: '極光活躍 · 雲厚', title: '極光能量充足，但目前受厚雲遮蔽', lead: '太陽風活躍中，可透過「找晴空」或「觀測地圖」尋找周邊晴朗區域。' };
+    return {
+      kicker: tx(L, 'eng.verdictActCloudKick', null, '極光活躍 · 雲厚', 'Active · cloudy'),
+      title: tx(L, 'eng.verdictActCloudTitle', null, '極光能量充足，但目前受厚雲遮蔽', 'Strong aurora above, blocked by clouds'),
+      lead: tx(L, 'eng.verdictActCloudLead', null,
+        '太陽風活躍中，可透過「找晴空」或「觀測地圖」尋找周邊晴朗區域。',
+        'Solar wind is active; try Find clear skies or Sky & maps for nearby clear skies.')
+    };
   }
   if (scoreObj.skyScore >= 55) {
-    return en
-      ? { kicker: 'Low activity', title: 'Clear dark skies, geomagnetic activity is quiet', lead: `Good visibility toward ${geom.direction}. Keep Standby mode open for sudden bursts.${visSuffixEn}` }
-      : { kicker: '極光偏弱', title: '夜空晴朗，目前地磁活動偏弱', lead: `朝${dirZhTail}能見度良好，可開啟「待機模式」等候活動增強。${visSuffixZh}` };
+    return {
+      kicker: term(TERMS.status.lowActivity, L),
+      title: tx(L, 'eng.verdictQuietTitle', null, '夜空晴朗，目前地磁活動偏弱', 'Clear dark skies, geomagnetic activity is quiet'),
+      lead: tx(L, 'eng.verdictQuietLead', { dir: dirTail, vis: visSuffix },
+        `朝${dirTail}能見度良好，可開啟「待機模式」等候活動增強。${visSuffix}`,
+        `Good visibility toward ${geom.direction}. Keep Standby mode open for sudden bursts.${visSuffix}`)
+    };
   }
-  return en
-    ? {
-        kicker: 'Cloudy',
-        title: 'Heavy cloud cover, low chance right now',
-        lead: bestDark && bestDark.block <= 45
-          ? `Clouds are expected to thin around ${bestDark.time} (${bestDark.clear}% clear). Check back later.`
-          : 'Dense clouds right now; try Find clear skies or check back later.'
-      }
-    : {
-        kicker: '雲層過厚',
-        title: '目前雲層偏厚，暫時不易觀測',
-        lead: bestDark && bestDark.block <= 45
-          ? `預計 ${bestDark.time} 雲層較有機會散開（晴空率 ${bestDark.clear}%），屆時再觀察。`
-          : '目前雲量偏高，建議先休息或透過「找晴空」查看周邊有沒有晴空空檔。'
-      };
+  return {
+    kicker: term(TERMS.status.cloudy, L),
+    title: tx(L, 'eng.verdictCloudyTitle', null, '目前雲層偏厚，暫時不易觀測', 'Heavy cloud cover, low chance right now'),
+    lead: bestDark && bestDark.block <= 45
+      ? tx(L, 'eng.verdictCloudyLeadThin', { time: bestDark.time, clear: bestDark.clear },
+          `預計 ${bestDark.time} 雲層較有機會散開（晴空率 ${bestDark.clear}%），屆時再觀察。`,
+          `Clouds are expected to thin around ${bestDark.time} (${bestDark.clear}% clear). Check back later.`)
+      : tx(L, 'eng.verdictCloudyLeadDense', null,
+          '目前雲量偏高，建議先休息或透過「找晴空」查看周邊有沒有晴空空檔。',
+          'Dense clouds right now; try Find clear skies or check back later.')
+  };
 }
 
 /** Detect dangerous winter driving weather (gale >= 12 m/s OR drifting snow/blizzard >= 9 m/s with frozen precip) */
@@ -5249,8 +5400,8 @@ export function synthesizeTonightAction({
   kp = null, mlt = null, effMoonPct = 0, compassOpts = null, nowHour = null, travelMode = 'car',
   nowDate = null, timeZone = null, lang
 } = {}) {
-  const en = isEn(lang);
-  const base = evaluateVerdict({ lat, lon, bestDark, kp, mlt, effMoonPct, scoreObj: sc, lang });
+  const L = resolveLang(lang ?? currentLang, 'zh');
+  const base = evaluateVerdict({ lat, lon, bestDark, kp, mlt, effMoonPct, scoreObj: sc, lang: L });
   if (!sc || typeof sc !== 'object') {
     return { ...base, actionType: 'wait', auroraWorthDriving: false, ctaView: null, ctaLabel: '' };
   }
@@ -5264,21 +5415,20 @@ export function synthesizeTonightAction({
   };
   if (sc.outOfZone) {
     let lead = base.lead;
-    // Mid-latitude users ('need-storm') benefit directly from knowing whether NOAA forecasts a storm in the next 3 nights
     if (sc.outOfZone === 'need-storm' && Array.isArray(nights3) && nights3.length && Number.isFinite(sc.neededKp)) {
       const avail = nights3.filter(n => n && n.kpAvailable && Number.isFinite(n.maxKp));
       const stormHit = avail.find(n => n.maxKp >= sc.neededKp);
       if (stormHit) {
-        const extra = en
-          ? ` NOAA forecasts up to Kp ${stormHit.maxKp.toFixed(1)} on ${stormHit.label} (${stormHit.badge}), worth watching then.`
-          : `預報顯示${stormHit.label}地磁有望達 Kp ${stormHit.maxKp.toFixed(1)}（${stormHit.badge}），屆時值得留意。`;
+        const extra = tx(L, 'eng.actNeedStormHit', { kp: stormHit.maxKp.toFixed(1), label: stormHit.label, badge: stormHit.badge },
+          `預報顯示${stormHit.label}地磁有望達 Kp ${stormHit.maxKp.toFixed(1)}（${stormHit.badge}），屆時值得留意。`,
+          ` NOAA forecasts up to Kp ${stormHit.maxKp.toFixed(1)} on ${stormHit.label} (${stormHit.badge}), worth watching then.`);
         lead = `${lead}${extra}`;
       } else if (avail.length >= 2) {
         const peak3Kp = Math.max(...avail.map(n => n.maxKp));
         if (peak3Kp < sc.neededKp) {
-          const extra = en
-            ? ` Next 3 nights stay below Kp ${sc.neededKp} (peak Kp ${peak3Kp.toFixed(1)}), so no need to stay up.`
-            : `未來 3 晚預報最高僅 Kp ${peak3Kp.toFixed(1)}，暫無需為極光熬夜。`;
+          const extra = tx(L, 'eng.actNeedStormNone', { need: sc.neededKp, peak: peak3Kp.toFixed(1) },
+            `未來 3 晚預報最高僅 Kp ${peak3Kp.toFixed(1)}，暫無需為極光熬夜。`,
+            ` Next 3 nights stay below Kp ${sc.neededKp} (peak Kp ${peak3Kp.toFixed(1)}), so no need to stay up.`);
           lead = `${lead}${extra}`;
         }
       }
@@ -5289,23 +5439,22 @@ export function synthesizeTonightAction({
   const fmtDur = (mins) => {
     if (!Number.isFinite(mins) || mins <= 0) return '';
     const h = Math.floor(mins / 60), m = mins % 60;
-    if (en) return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
-    return h > 0 ? (m > 0 ? `${h} 小時 ${m} 分鐘` : `${h} 小時`) : `${m} 分鐘`;
+    if (h > 0 && m > 0) return tx(L, 'eng.durHM', { h, m }, `${h} 小時 ${m} 分鐘`, `${h}h ${m}m`);
+    if (h > 0) return tx(L, 'eng.durH', { h }, `${h} 小時`, `${h}h`);
+    return tx(L, 'eng.durM', { m }, `${m} 分鐘`, `${m}m`);
   };
 
   // 1. Daylight / Twilight wait with exact dark-window countdown & daytime peak-hour planning cue
   if (sc.isTooBright) {
     let lead = base.lead;
     if (darkWin?.state === 'midnight-sun') {
-      if (lat >= 0) {
-        lead = en
-          ? 'Midnight sun season: skies stay too bright around the clock until late August. Southern Hemisphere hubs (Queenstown, Hobart) are in dark winter season now.'
-          : '目前處於極晝期間，24 小時天色皆過亮，北極圈約 8 月底起恢復暗夜；此時南半球（如紐西蘭皇后鎮、澳洲荷巴特）正值極光季。';
-      } else {
-        lead = en
-          ? 'Antarctic midnight sun: skies stay too bright around the clock. Northern Hemisphere aurora hubs are in winter dark season now.'
-          : '目前處於南極極晝期間，24 小時天色皆過亮；此時北半球極光帶正值觀測旺季。';
-      }
+      lead = lat >= 0
+        ? tx(L, 'eng.actMidnightSunN', null,
+            '目前處於極晝期間，24 小時天色皆過亮，北極圈約 8 月底起恢復暗夜；此時南半球（如紐西蘭皇后鎮、澳洲荷巴特）正值極光季。',
+            'Midnight sun season: skies stay too bright around the clock until late August. Southern Hemisphere hubs (Queenstown, Hobart) are in dark winter season now.')
+        : tx(L, 'eng.actMidnightSunS', null,
+            '目前處於南極極晝期間，24 小時天色皆過亮；此時北半球極光帶正值觀測旺季。',
+            'Antarctic midnight sun: skies stay too bright around the clock. Northern Hemisphere aurora hubs are in winter dark season now.');
     } else if (darkWin?.state === 'twilight-wait' && darkWin.nextDarkHM) {
       const inTxt = fmtDur(darkWin.darkInMin);
       const nowClear = sc.skyScore >= 70;
@@ -5313,49 +5462,50 @@ export function synthesizeTonightAction({
       const nightClear = Boolean(bestDark && bestDark.clear >= 65);
       const nightPartly = Boolean(bestDark && (bestDark.clear >= 50 || (bestDark.score ?? 0) >= 35));
       const nightWeakAur = Boolean(bestDark && (bestDark.score ?? 0) < 25);
-      const peakTagZh = (bestDark?.time && nightPartly) ? `（最佳約 ${bestDark.time}）` : '';
-      const peakTagEn = (bestDark?.time && nightPartly) ? ` (best around ${bestDark.time})` : '';
-      let cueZh, cueEn;
+      const peakTag = (bestDark?.time && nightPartly)
+        ? tx(L, 'eng.actDayPeakTag', { time: bestDark.time }, `（最佳約 ${bestDark.time}）`, ` (best around ${bestDark.time})`)
+        : '';
+      let cue;
       if (nowClear && nightClear) {
-        cueZh = nightWeakAur ? `今晚維持晴朗，極光偏弱${peakTagZh}` : `今晚預估維持晴朗${peakTagZh}`;
-        cueEn = nightWeakAur ? `clear skies tonight, faint aurora${peakTagEn}` : `clear skies expected tonight${peakTagEn}`;
+        cue = nightWeakAur
+          ? tx(L, 'eng.actDayClearWeak', { peak: peakTag }, `今晚維持晴朗，極光偏弱${peakTag}`, `clear skies tonight, faint aurora${peakTag}`)
+          : tx(L, 'eng.actDayClear', { peak: peakTag }, `今晚預估維持晴朗${peakTag}`, `clear skies expected tonight${peakTag}`);
       } else if (nowPartly && nightPartly) {
-        cueZh = `今晚預估偏晴${peakTagZh}`;
-        cueEn = `partly clear tonight${peakTagEn}`;
+        cue = tx(L, 'eng.actDayPartly', { peak: peakTag }, `今晚預估偏晴${peakTag}`, `partly clear tonight${peakTag}`);
       } else if (!nowPartly && nightPartly) {
-        cueZh = `今晚有望放晴${peakTagZh}`;
-        cueEn = `clearer skies expected tonight${peakTagEn}`;
+        cue = tx(L, 'eng.actDayClearing', { peak: peakTag }, `今晚有望放晴${peakTag}`, `clearer skies expected tonight${peakTag}`);
       } else if (bestDark && bestDark.clear < 25) {
-        cueZh = '今晚普遍多雲';
-        cueEn = 'mostly cloudy tonight';
+        cue = tx(L, 'eng.actDayCloudy', null, '今晚普遍多雲', 'mostly cloudy tonight');
       } else {
-        cueZh = '入夜後再看雲況';
-        cueEn = 'check clouds after dusk';
+        cue = tx(L, 'eng.actDayCheckDusk', null, '入夜後再看雲況', 'check clouds after dusk');
       }
-      lead = en
-        ? `Dark at ${darkWin.nextDarkHM}${inTxt ? ` (in ${inTxt})` : ''} · ${cueEn}.`
-        : `${darkWin.nextDarkHM} 天黑${inTxt ? `（約 ${inTxt}後）` : ''}，${cueZh}。`;
+      const inClause = inTxt
+        ? tx(L, 'eng.actDayInClause', { dur: inTxt }, `（約 ${inTxt}後）`, ` (in ${inTxt})`)
+        : '';
+      lead = tx(L, 'eng.actDayLead', { time: darkWin.nextDarkHM, inClause, cue },
+        `${darkWin.nextDarkHM} 天黑${inClause}，${cue}。`,
+        `Dark at ${darkWin.nextDarkHM}${inClause} · ${cue}.`);
     }
     return { ...base, lead, actionType: 'daylight', auroraWorthDriving: false, ctaView: null, ctaLabel: '' };
   }
 
   const auroraWorthDriving = isAuroraWorthViewing({ sc, scNext, bal, goesSub, fmiMag });
 
-  // 2. GO NOW (good/prime score or active GOES/FMI substorm with usable sky & >=18 viewing score) + extreme cold / ice-fog practical safety
+  // 2. GO NOW + extreme cold / ice-fog practical safety
   if (sc.total >= 40 || ((goesSub?.active || fmiMag?.active) && sc.skyScore >= 25 && sc.total >= 18)) {
     let lead = base.lead;
     let safetyCue = '';
     const wc = Number(nowHour?.windChill);
     if (Number.isFinite(wc) && wc <= -20) {
-      safetyCue = en
-        ? `Feels like ${Math.round(wc)}°C: dress for frostbite and keep your phone battery warm.`
-        : `體感約 ${Math.round(wc)}°C，注意防凍與手機電池保溫。`;
-      lead += en ? ` ${safetyCue}` : safetyCue;
+      safetyCue = tx(L, 'eng.actFrostbite', { wc: Math.round(wc) },
+        `體感約 ${Math.round(wc)}°C，注意防凍與手機電池保溫。`,
+        `Feels like ${Math.round(wc)}°C: dress for frostbite and keep your phone battery warm.`);
+      lead += (L === 'en' || L === 'ko') ? ` ${safetyCue}` : safetyCue;
     } else if (nowHour?.iceFogRisk) {
-      safetyCue = en
-        ? 'Watch for freezing ice fog affecting visibility and icy roads.'
-        : '留意低溫冰霧可能影響能見度與路面結霜。';
-      lead += en ? ` ${safetyCue}` : safetyCue;
+      safetyCue = tx(L, 'eng.actIceFog', null,
+        '留意低溫冰霧可能影響能見度與路面結霜。',
+        'Watch for freezing ice fog affecting visibility and icy roads.');
+      lead += (L === 'en' || L === 'ko') ? ` ${safetyCue}` : safetyCue;
     }
     return { ...base, lead, safetyCue, actionType: 'go', auroraWorthDriving, ctaView: null, ctaLabel: '' };
   }
@@ -5363,70 +5513,69 @@ export function synthesizeTonightAction({
   // 3. DRIVE (overcast locally, aurora actually active/incoming, AND 360° Radar finds a safe clear corridor)
   const isFootMode = travelMode === 'foot';
   const comp = Array.isArray(dirResults) && dirResults.length >= 2
-    ? summarizeCompass(dirResults, lang, isFootMode ? { ...(compassOpts || {}), travelMode: 'car' } : compassOpts)
+    ? summarizeCompass(dirResults, L, isFootMode ? { ...(compassOpts || {}), travelMode: 'car' } : compassOpts)
     : null;
   if (sc.skyScore < 45 && auroraWorthDriving && comp && comp.good && comp.bestKey && comp.bestKey !== 'here') {
     const dest = dirResults.find(d => d && d.key === comp.bestKey);
     const roadKm = (dest && Number.isFinite(dest.roadKm)) ? dest.roadKm : ((dest && Number.isFinite(dest.distKm)) ? dest.distKm : null);
     const distTag = roadKm !== null
       ? (dest?.isGeneric
-          ? (en ? ` (~${roadKm} km straight-line)` : `（直線約 ${roadKm} km）`)
-          : (en ? ` (~${roadKm} km road)` : `（公路約 ${roadKm} km）`))
+          ? tx(L, 'eng.distStraight', { km: roadKm }, `（直線約 ${roadKm} km）`, ` (~${roadKm} km straight-line)`)
+          : tx(L, 'eng.distRoad', { km: roadKm }, `（公路約 ${roadKm} km）`, ` (~${roadKm} km road)`))
       : '';
-    const dirName = en ? tDirLabel(dest?.label || comp.bestKey, 'en') : (dest?.label || comp.bestKey);
+    const dirName = tDirLabel(dest || comp.bestKey, L);
     const diffVsNow = Math.max(1, comp.bestClear - Math.round(sc.skyScore));
     const roadlessRegion = getRoadlessRegion(lat, lon);
     if (isFootMode && !roadlessRegion) {
-      const kmTxtZh = roadKm !== null ? `約 ${roadKm} km 外` : '較遠處';
-      const kmTxtEn = roadKm !== null ? `~${roadKm} km away` : 'outside walking distance';
-      const clearLaterZh = (bestDark && bestDark.clear >= 55 && bestDark.time)
-        ? `預計 ${bestDark.time} 原地有望轉晴（${bestDark.clear}%），無車建議先在原地等雲縫或洽當地追光團。`
-        : `周邊晴空在「${dirName}」（${kmTxtZh}，晴空率 ${comp.bestClear}%）；無車建議就近避開路燈留意雲縫，或洽當地追光團。`;
-      const clearLaterEn = (bestDark && bestDark.clear >= 55 && bestDark.time)
-        ? `Local skies may clear around ${bestDark.time} (${bestDark.clear}% clear). On foot, stay local for cloud gaps or consider a local guided tour.`
-        : `Clearer skies sit around ${dirName} (${kmTxtEn}, ${comp.bestClear}% clear). On foot, stay local away from streetlights for cloud gaps or join a local tour.`;
+      const kmTxt = roadKm !== null
+        ? tx(L, 'eng.kmAway', { km: roadKm }, `約 ${roadKm} km 外`, `~${roadKm} km away`)
+        : tx(L, 'eng.outsideWalk', null, '較遠處', 'outside walking distance');
+      const footLead = (bestDark && bestDark.clear >= 55 && bestDark.time)
+        ? tx(L, 'eng.actFootClearLater', { time: bestDark.time, clear: bestDark.clear },
+            `預計 ${bestDark.time} 原地有望轉晴（${bestDark.clear}%），無車建議先在原地等雲縫或洽當地追光團。`,
+            `Local skies may clear around ${bestDark.time} (${bestDark.clear}% clear). On foot, stay local for cloud gaps or consider a local guided tour.`)
+        : tx(L, 'eng.actFootNearby', { dir: dirName, km: kmTxt, clear: comp.bestClear },
+            `周邊晴空在「${dirName}」（${kmTxt}，晴空率 ${comp.bestClear}%）；無車建議就近避開路燈留意雲縫，或洽當地追光團。`,
+            `Clearer skies sit around ${dirName} (${kmTxt}, ${comp.bestClear}% clear). On foot, stay local away from streetlights for cloud gaps or join a local tour.`);
       return {
         ...base,
-        title: en ? 'Aurora active above: stay local or join a tour' : '高空極光活躍，無車建議原地守雲縫或跟團',
-        lead: en ? clearLaterEn : clearLaterZh,
+        title: tx(L, 'eng.actFootTitle', null, '高空極光活躍，無車建議原地守雲縫或跟團', 'Aurora active above: stay local or join a tour'),
+        lead: footLead,
         preserveCue: true,
-        actionType: 'wait', auroraWorthDriving, ctaView: 'dir', ctaLabel: `${term(TERMS.nav.findClear, en)} →`
+        actionType: 'wait', auroraWorthDriving, ctaView: 'dir', ctaLabel: `${term(TERMS.nav.findClear, L)} →`
       };
     }
-    const roadlessCopy = {
-      svalbard: {
-        zh: `「${dirName}」${distTag}晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），斯瓦巴無跨鎮公路且鎮外有北極熊警戒區，請留鎮內或由持槍嚮導陪同。`,
-        en: `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer), but Svalbard has no inter-town roads and polar bear boundaries outside town. Stay in town or go with a licensed bear-guard guide.`
-      },
-      greenland: {
-        zh: `「${dirName}」${distTag}晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），格陵蘭無跨鎮公路，請留鎮內暗處或由當地船隻／嚮導帶領。`,
-        en: `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer), but Greenland has no inter-town roads. Watch from dark spots in town or join a licensed local guide.`
-      },
-      churchill: {
-        zh: `「${dirName}」${distTag}晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），邱吉爾無聯外公路且為北極熊活動區，請留鎮內安全處或隨專業極地車嚮導外出。`,
-        en: `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer), but Churchill has no highway out and active polar bear zones. Stay in safe town areas or join a licensed tundra guide.`
-      },
-      'stewart-island': {
-        zh: `「${dirName}」${distTag}晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），史都華島公路範圍有限，建議在歐本鎮周邊暗處海灘或步道守候。`,
-        en: `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer), but Stewart Island has limited roads. Watch locally from dark beaches near Oban.`
-      }
+    const rlVars = { dir: dirName, dist: distTag, clear: comp.bestClear, diff: diffVsNow };
+    const roadlessLeadMap = {
+      svalbard: tx(L, 'eng.actRoadlessSvalbard', rlVars,
+        `「${dirName}」${distTag}晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），斯瓦巴無跨鎮公路且鎮外有北極熊警戒區，請留鎮內或由持槍嚮導陪同。`,
+        `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer), but Svalbard has no inter-town roads and polar bear boundaries outside town. Stay in town or go with a licensed bear-guard guide.`),
+      greenland: tx(L, 'eng.actRoadlessGreenland', rlVars,
+        `「${dirName}」${distTag}晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），格陵蘭無跨鎮公路，請留鎮內暗處或由當地船隻／嚮導帶領。`,
+        `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer), but Greenland has no inter-town roads. Watch from dark spots in town or join a licensed local guide.`),
+      churchill: tx(L, 'eng.actRoadlessChurchill', rlVars,
+        `「${dirName}」${distTag}晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），邱吉爾無聯外公路且為北極熊活動區，請留鎮內安全處或隨專業極地車嚮導外出。`,
+        `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer), but Churchill has no highway out and active polar bear zones. Stay in safe town areas or join a licensed tundra guide.`),
+      'stewart-island': tx(L, 'eng.actRoadlessStewart', rlVars,
+        `「${dirName}」${distTag}晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），史都華島公路範圍有限，建議在歐本鎮周邊暗處海灘或步道守候。`,
+        `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer), but Stewart Island has limited roads. Watch locally from dark beaches near Oban.`)
     };
     const title = roadlessRegion
-      ? (en ? 'Aurora active: clearer skies nearby (local guide only)' : '高空極光活躍，周邊有晴空（當地無跨鎮公路）')
+      ? tx(L, 'eng.actRoadlessTitle', null, '高空極光活躍，周邊有晴空（當地無跨鎮公路）', 'Aurora active: clearer skies nearby (local guide only)')
       : (sc.auroraScore >= 50
-          ? (en ? 'Aurora active above: drive or join a tour to clear skies' : '頭頂極光活躍，建議自駕或跟團找雲縫')
-          : (en ? 'Cloudy here: clearer skies nearby' : '原地雲層偏厚，周邊有晴空可轉移'));
+          ? tx(L, 'eng.actDriveStrongTitle', null, '頭頂極光活躍，建議自駕或跟團找雲縫', 'Aurora active above: drive or join a tour to clear skies')
+          : tx(L, 'eng.actDriveClearTitle', null, '原地雲層偏厚，周邊有晴空可轉移', 'Cloudy here: clearer skies nearby'));
     const lead = roadlessRegion
-      ? (en ? roadlessCopy[roadlessRegion].en : roadlessCopy[roadlessRegion].zh)
-      : (en
-          ? `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer than here). Check road conditions first.`
-          : `「${dirName}」${distTag}未來 3 小時晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），出發前請先確認路況。`);
+      ? roadlessLeadMap[roadlessRegion]
+      : tx(L, 'eng.actDriveLead', rlVars,
+          `「${dirName}」${distTag}未來 3 小時晴空率 ${comp.bestClear}%（比原地高 ${diffVsNow}%），出發前請先確認路況。`,
+          `${dirName}${distTag} is ${comp.bestClear}% clear (${diffVsNow}% clearer than here). Check road conditions first.`);
     return {
       ...base, title, lead,
       ...(roadlessRegion ? { preserveCue: true } : {}),
       actionType: roadlessRegion ? 'wait' : 'drive',
       auroraWorthDriving,
-      ctaView: 'dir', ctaLabel: `${term(TERMS.nav.findClear, en)} →`
+      ctaView: 'dir', ctaLabel: `${term(TERMS.nav.findClear, L)} →`
     };
   }
 
@@ -5434,10 +5583,10 @@ export function synthesizeTonightAction({
   if (sc.skyScore < 45 && auroraWorthDriving && comp?.localClearingSoon) {
     return {
       ...base,
-      title: en ? 'Aurora active: local sky clearing soon' : '頭頂極光活躍，原地即將放晴',
-      lead: en
-        ? 'Local skies are forecast to clear within 1 to 2h. Better to wait safely here than drive.'
-        : '原地約 1–2 小時內可望轉晴，不必冒險遠行找雲縫，開啟「待機模式」等候即可。',
+      title: tx(L, 'eng.actClearSoonTitle', null, '頭頂極光活躍，原地即將放晴', 'Aurora active: local sky clearing soon'),
+      lead: tx(L, 'eng.actClearSoonLead', null,
+        '原地約 1–2 小時內可望轉晴，不必冒險遠行找雲縫，開啟「待機模式」等候即可。',
+        'Local skies are forecast to clear within 1 to 2h. Better to wait safely here than drive.'),
       preserveCue: true,
       actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: ''
     };
@@ -5445,10 +5594,10 @@ export function synthesizeTonightAction({
   if (sc.skyScore < 45 && auroraWorthDriving && comp?.hazardOnly) {
     return {
       ...base,
-      title: en ? 'Aurora active, but nearby roads face high wind or snow' : '高空極光活躍，但周邊風雪強勁',
-      lead: en
-        ? 'Clearer skies nearby have hazardous wind or blowing snow. Check road closures or watch local cloud gaps.'
-        : '周邊雖有晴空空檔，但強風／吹雪行車風險高，請先查封路或留原地留意雲縫。',
+      title: tx(L, 'eng.actHazardOnlyTitle', null, '高空極光活躍，但周邊風雪強勁', 'Aurora active, but nearby roads face high wind or snow'),
+      lead: tx(L, 'eng.actHazardOnlyLead', null,
+        '周邊雖有晴空空檔，但強風／吹雪行車風險高，請先查封路或留原地留意雲縫。',
+        'Clearer skies nearby have hazardous wind or blowing snow. Check road closures or watch local cloud gaps.'),
       preserveCue: true,
       actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: ''
     };
@@ -5456,10 +5605,10 @@ export function synthesizeTonightAction({
   if (sc.skyScore < 45 && auroraWorthDriving && comp && !comp.good && !comp.daylightArrivalOnly && Number.isFinite(comp.bestClear) && comp.bestClear < 50) {
     return {
       ...base,
-      title: en ? 'Aurora active above, but nearby areas are also overcast' : '高空極光活躍，但周邊同樣多雲',
-      lead: en
-        ? `Both here and nearby routes are mostly cloudy (best ~${comp.bestClear}% clear). Watch local cloud gaps or check back later instead of driving.`
-        : `目前原地與周邊陸路皆雲厚（最晴方向僅約 ${comp.bestClear}%），暫不建議盲目開車，可留意頭頂雲縫或稍後再看。`,
+      title: tx(L, 'eng.actAllCloudyTitle', null, '高空極光活躍，但周邊同樣多雲', 'Aurora active above, but nearby areas are also overcast'),
+      lead: tx(L, 'eng.actAllCloudyLead', { clear: comp.bestClear },
+        `目前原地與周邊陸路皆雲厚（最晴方向僅約 ${comp.bestClear}%），暫不建議盲目開車，可留意頭頂雲縫或稍後再看。`,
+        `Both here and nearby routes are mostly cloudy (best ~${comp.bestClear}% clear). Watch local cloud gaps or check back later instead of driving.`),
       actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: ''
     };
   }
@@ -5475,69 +5624,67 @@ export function synthesizeTonightAction({
     const arrHM = fmtClockOffset(bal.etaMin);
     const holdHM = fmtClockOffset(bal.etaMin + 20);
     const title = arrHM && holdHM
-      ? (en ? `Solar wind arrives ~${arrHM}; worth waiting until ${holdHM}` : `約 ${arrHM} 太陽風抵達，建議等到 ${holdHM}`)
-      : (en ? `Activity may rise in about ${bal.etaMin} min` : `約 ${bal.etaMin} 分鐘後有機會增強`);
-    const lead = en
-      ? `Incoming solar wind is strengthening (score may reach ${scNext.total}/99). Stay ready with Standby mode.`
-      : `太陽風正在增強（指數預估升到 ${scNext.total}/99），建議原地稍等並開啟「待機模式」。`;
+      ? tx(L, 'eng.actSwArriveClock', { arr: arrHM, hold: holdHM }, `約 ${arrHM} 太陽風抵達，建議等到 ${holdHM}`, `Solar wind arrives ~${arrHM}; worth waiting until ${holdHM}`)
+      : tx(L, 'eng.actSwArriveMin', { min: bal.etaMin }, `約 ${bal.etaMin} 分鐘後有機會增強`, `Activity may rise in about ${bal.etaMin} min`);
+    const lead = tx(L, 'eng.actSwArriveLead', { score: scNext.total },
+      `太陽風正在增強（指數預估升到 ${scNext.total}/99），建議原地稍等並開啟「待機模式」。`,
+      `Incoming solar wind is strengthening (score may reach ${scNext.total}/99). Stay ready with Standby mode.`);
     return { ...base, title, lead, preserveCue: true, actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: '' };
   }
   if (coupledShock && bal?.etaMin && scNext && !scNext.outOfZone && !scNext.isTooBright && sc.skyScore < 45) {
     const arrHM = fmtClockOffset(bal.etaMin);
     const title = arrHM
-      ? (en ? `Solar storm arrives around ${arrHM}` : `太陽風暴預計約 ${arrHM} 抵達`)
-      : (en ? `Solar storm arrives in about ${bal.etaMin} min` : `太陽風暴約 ${bal.etaMin} 分鐘後抵達`);
+      ? tx(L, 'eng.actShockClock', { arr: arrHM }, `太陽風暴預計約 ${arrHM} 抵達`, `Solar storm arrives around ${arrHM}`)
+      : tx(L, 'eng.actShockMin', { min: bal.etaMin }, `太陽風暴約 ${bal.etaMin} 分鐘後抵達`, `Solar storm arrives in about ${bal.etaMin} min`);
     const noDrive = isFootMode || Boolean(getRoadlessRegion(lat, lon));
     if (noDrive) {
-      const lead = en
-        ? `Heavy clouds here (score may reach only ${scNext.total}/99). Stay local for cloud gaps or check guided tours.`
-        : `但原地雲層偏厚（指數預估僅 ${scNext.total}/99），建議就近留意雲縫或洽當地追光團。`;
+      const lead = tx(L, 'eng.actShockNoDriveLead', { score: scNext.total },
+        `但原地雲層偏厚（指數預估僅 ${scNext.total}/99），建議就近留意雲縫或洽當地追光團。`,
+        `Heavy clouds here (score may reach only ${scNext.total}/99). Stay local for cloud gaps or check guided tours.`);
       return { ...base, title, lead, preserveCue: true, actionType: 'wait', auroraWorthDriving: true, ctaView: null, ctaLabel: '' };
     }
-    const lead = en
-      ? `Heavy clouds here (score may reach only ${scNext.total}/99); try Find clear skies for nearby gaps.`
-      : `但原地雲層偏厚（指數預估僅 ${scNext.total}/99），建議先用「找晴空」看看周邊雲縫。`;
+    const lead = tx(L, 'eng.actShockDriveLead', { score: scNext.total },
+      `但原地雲層偏厚（指數預估僅 ${scNext.total}/99），建議先用「找晴空」看看周邊雲縫。`,
+      `Heavy clouds here (score may reach only ${scNext.total}/99); try Find clear skies for nearby gaps.`);
     return {
       ...base, title, lead, actionType: 'drive', auroraWorthDriving: true,
-      ctaView: 'dir', ctaLabel: `${term(TERMS.nav.findClear, en)} →`
+      ctaView: 'dir', ctaLabel: `${term(TERMS.nav.findClear, L)} →`
     };
   }
   if (sc.total < 18 && !sc.isTooBright && Number.isFinite(sc.twilightFactor) && sc.twilightFactor < 0.75 && sc.auroraScore >= 40 && sc.skyScore >= 35) {
     const title = bestDark?.time
-      ? (en ? `Twilight still brightening sky · better after ${bestDark.time}` : `暮光尚未全暗，預計 ${bestDark.time} 後更清晰`)
-      : (en ? 'Twilight still brightening sky · wait for deeper darkness' : '目前仍有暮光干擾，天色更暗後更易看見');
+      ? tx(L, 'eng.actTwWaitClock', { time: bestDark.time }, `暮光尚未全暗，預計 ${bestDark.time} 後更清晰`, `Twilight still brightening sky · better after ${bestDark.time}`)
+      : tx(L, 'eng.actTwWaitPlain', null, '目前仍有暮光干擾，天色更暗後更易看見', 'Twilight still brightening sky · wait for deeper darkness');
     const lead = bestDark?.time
-      ? (en
-          ? `Aurora is already active overhead, but twilight washes out contrast (est. ${bestDark.score}/99 around ${bestDark.time}).`
-          : `高空極光其實已達活躍程度，但暮光偏亮影響對比，預計 ${bestDark.time} 後轉佳（指數 ${bestDark.score}/99）。`)
-      : (en
-          ? 'Aurora is already active overhead; give the sky 20 to 40 min to darken further.'
-          : '高空極光已具活性，等天色再暗 20–40 分鐘會更容易辨識。');
+      ? tx(L, 'eng.actTwWaitLeadClock', { time: bestDark.time, score: bestDark.score },
+          `高空極光其實已達活躍程度，但暮光偏亮影響對比，預計 ${bestDark.time} 後轉佳（指數 ${bestDark.score}/99）。`,
+          `Aurora is already active overhead, but twilight washes out contrast (est. ${bestDark.score}/99 around ${bestDark.time}).`)
+      : tx(L, 'eng.actTwWaitLeadPlain', null,
+          '高空極光已具活性，等天色再暗 20–40 分鐘會更容易辨識。',
+          'Aurora is already active overhead; give the sky 20 to 40 min to darken further.');
     return { ...base, title, lead, preserveCue: true, actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: '' };
   }
   if (sc.total < 18 && sc.skyScore < 45 && bestDark && (bestDark.clear >= 55 || (bestDark.score ?? 0) >= 40)) {
     const quietNow = !auroraWorthDriving;
     const title = quietNow
-      ? (en ? `Quiet & cloudy now; better around ${bestDark.time}` : `目前極光偏弱且多雲，預計 ${bestDark.time} 後轉佳`)
-      : (en ? `Cloudy now; clears around ${bestDark.time}` : `現在雲厚，預計 ${bestDark.time} 轉晴`);
-    const lead = en
-      ? `Forecast improves around ${bestDark.time} (${bestDark.clear}% clear, score ${bestDark.score}/99). Rest until then.`
-      : `預計 ${bestDark.time} 晴空率 ${bestDark.clear}%（指數 ${bestDark.score}/99），可先休息稍後再出發。`;
+      ? tx(L, 'eng.actQuietCloudLater', { time: bestDark.time }, `目前極光偏弱且多雲，預計 ${bestDark.time} 後轉佳`, `Quiet & cloudy now; better around ${bestDark.time}`)
+      : tx(L, 'eng.actCloudLater', { time: bestDark.time }, `現在雲厚，預計 ${bestDark.time} 轉晴`, `Cloudy now; clears around ${bestDark.time}`);
+    const lead = tx(L, 'eng.actLaterImproveLead', { time: bestDark.time, clear: bestDark.clear, score: bestDark.score },
+      `預計 ${bestDark.time} 晴空率 ${bestDark.clear}%（指數 ${bestDark.score}/99），可先休息稍後再出發。`,
+      `Forecast improves around ${bestDark.time} (${bestDark.clear}% clear, score ${bestDark.score}/99). Rest until then.`);
     return { ...base, title, lead, actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: '' };
   }
-  // Clear & quiet RIGHT NOW, but a genuine stronger window arrives later TONIGHT -> NEVER fall through to 'sleep' ("Low chance tonight")!
   if (sc.total < 18 && sc.skyScore >= 45 && bestDark && (bestDark.score ?? 0) >= 35) {
-    const title = en
-      ? `Clear & quiet now; peaks around ${bestDark.time}`
-      : `天空晴朗但目前極光偏弱，預計 ${bestDark.time} 後轉佳`;
-    const lead = en
-      ? `Forecast peaks around ${bestDark.time} (${bestDark.clear}% clear, score ${bestDark.score}/99). Check back later tonight.`
-      : `預計 ${bestDark.time} 晴空率 ${bestDark.clear}%（指數 ${bestDark.score}/99），今晚稍後仍有機會。`;
+    const title = tx(L, 'eng.actClearQuietPeak', { time: bestDark.time },
+      `天空晴朗但目前極光偏弱，預計 ${bestDark.time} 後轉佳`,
+      `Clear & quiet now; peaks around ${bestDark.time}`);
+    const lead = tx(L, 'eng.actClearQuietPeakLead', { time: bestDark.time, clear: bestDark.clear, score: bestDark.score },
+      `預計 ${bestDark.time} 晴空率 ${bestDark.clear}%（指數 ${bestDark.score}/99），今晚稍後仍有機會。`,
+      `Forecast peaks around ${bestDark.time} (${bestDark.clear}% clear, score ${bestDark.score}/99). Check back later tonight.`);
     return { ...base, title, lead, actionType: 'wait', auroraWorthDriving, ctaView: null, ctaLabel: '' };
   }
 
-  // 4b. Midnight Stay-or-Sleep Advisor (clear/usable skies, score < 40):
-  //     Uses live magnetotail phase to answer the #1 field question: "Stay 30-45m more, or head back to warm up?"
+  // 4b. Midnight Stay-or-Sleep Advisor
   if (sc.skyScore >= 45 && sc.total < 40 && substormPhase && typeof substormPhase === 'object') {
     const freshSouthWave = Boolean((Number.isFinite(bal?.nextBz) && bal.nextBz <= -4) || bal?.shockActive);
     if (substormPhase.phase === 'loading') {
@@ -5545,27 +5692,32 @@ export function synthesizeTonightAction({
       return {
         ...base,
         title: waitUntilHM
-          ? (en ? `Geomagnetic energy building: worth staying 30 to 45 min (until ~${waitUntilHM})` : `地磁正在蓄能，建議等到 ${waitUntilHM} 再決定`)
-          : (en ? 'Geomagnetic energy building: worth staying 30 to 45 min' : '地磁正在蓄能，建議多留守 30–45 分鐘'),
-        lead: en
-          ? 'Magnetotail energy is loading; substorm bursts often erupt within 30 to 45 min under clear skies.'
-          : '磁尾能量累積中，這類蓄能常在 30–45 分鐘內觸發突然爆發，天空條件不錯值得再等等。',
+          ? tx(L, 'eng.actLoadClock', { time: waitUntilHM }, `地磁正在蓄能，建議等到 ${waitUntilHM} 再決定`, `Geomagnetic energy building: worth staying 30 to 45 min (until ~${waitUntilHM})`)
+          : tx(L, 'eng.actLoadPlain', null, '地磁正在蓄能，建議多留守 30–45 分鐘', 'Geomagnetic energy building: worth staying 30 to 45 min'),
+        lead: tx(L, 'eng.actLoadLead', null,
+          '磁尾能量累積中，這類蓄能常在 30–45 分鐘內觸發突然爆發，天空條件不錯值得再等等。',
+          'Magnetotail energy is loading; substorm bursts often erupt within 30 to 45 min under clear skies.'),
         actionType: 'wait', stayAdvisor: 'loading', auroraWorthDriving: true, ctaView: null, ctaLabel: ''
       };
     }
     if (substormPhase.phase === 'recovery' && sc.total < 40 && !freshSouthWave) {
       const quietUntilHM = fmtClockOffset(bal?.etaMin || 45);
-      const warmPlaceShortZh = isFootMode ? '先回室內暖身' : '先回車暖身';
-      const warmPlaceLongZh = isFootMode ? '先回室內保暖' : '先回車內保暖';
-      const warmPlaceEn = isFootMode ? 'warm up indoors or rest' : 'warm up or rest';
+      const title = quietUntilHM
+        ? (isFootMode
+            ? tx(L, 'eng.actRecClockFoot', { time: quietUntilHM }, `這波爆發已轉弱，${quietUntilHM} 前暫無新訊號，先回室內暖身`, `This burst is fading: no fresh surge before ~${quietUntilHM}, warm up indoors or rest`)
+            : tx(L, 'eng.actRecClockCar', { time: quietUntilHM }, `這波爆發已轉弱，${quietUntilHM} 前暫無新訊號，先回車暖身`, `This burst is fading: no fresh surge before ~${quietUntilHM}, warm up or rest`))
+        : (isFootMode
+            ? tx(L, 'eng.actRecPlainFoot', null, '這波爆發已進尾聲，可先回暖或休息', 'This burst is fading: good time to warm up indoors or rest')
+            : tx(L, 'eng.actRecPlainCar', null, '這波爆發已進尾聲，可先回暖或休息', 'This burst is fading: good time to warm up or rest'));
+      const lead = isFootMode
+        ? tx(L, 'eng.actRecLeadFoot', null,
+            '地磁擾動正在衰退，且上游暫無新一波南向太陽風；建議先回室內保暖或開啟「待機模式」等候下一波。',
+            'Substorm activity is tapering off with no fresh southward surge upstream. Head indoors to warm up and let alerts watch for the next wave.')
+        : tx(L, 'eng.actRecLeadCar', null,
+            '地磁擾動正在衰退，且上游暫無新一波南向太陽風；建議先回車內保暖或開啟「待機模式」等候下一波。',
+            'Substorm activity is tapering off with no fresh southward surge upstream. Warm up and let alerts watch for the next wave.');
       return {
-        ...base,
-        title: quietUntilHM
-          ? (en ? `This burst is fading: no fresh surge before ~${quietUntilHM}, ${warmPlaceEn}` : `這波爆發已轉弱，${quietUntilHM} 前暫無新訊號，${warmPlaceShortZh}`)
-          : (en ? `This burst is fading: good time to ${warmPlaceEn}` : '這波爆發已進尾聲，可先回暖或休息'),
-        lead: en
-          ? `Substorm activity is tapering off with no fresh southward surge upstream. ${isFootMode ? 'Head indoors to warm up' : 'Warm up'} and let alerts watch for the next wave.`
-          : `地磁擾動正在衰退，且上游暫無新一波南向太陽風；建議${warmPlaceLongZh}或開啟「待機模式」等候下一波。`,
+        ...base, title, lead,
         actionType: sc.total >= 18 ? 'wait' : 'sleep', stayAdvisor: 'recovery', auroraWorthDriving, ctaView: null, ctaLabel: ''
       };
     }
@@ -5577,15 +5729,15 @@ export function synthesizeTonightAction({
     futureNights.sort((a, b) => (b.bestNightScore || 0) - (a.bestNightScore || 0));
     const bestFuture = futureNights[0];
     const lead = bestFuture
-      ? (en
-          ? `Overcast with weak activity right now; save your energy for ${bestFuture.label} (${bestFuture.badge}).`
-          : `目前多雲且極光偏弱，建議先休息養足體力，${bestFuture.label}（${bestFuture.badge}）機會較佳。`)
-      : (en
-          ? 'Overcast with weak solar wind right now; good time to rest and check back later.'
-          : '目前多雲且太陽風偏弱，建議先休息，稍後或明晚再看。');
+      ? tx(L, 'eng.actSleepFuture', { label: bestFuture.label, badge: bestFuture.badge },
+          `目前多雲且極光偏弱，建議先休息養足體力，${bestFuture.label}（${bestFuture.badge}）機會較佳。`,
+          `Overcast with weak activity right now; save your energy for ${bestFuture.label} (${bestFuture.badge}).`)
+      : tx(L, 'eng.actSleepPlain', null,
+          '目前多雲且太陽風偏弱，建議先休息，稍後或明晚再看。',
+          'Overcast with weak solar wind right now; good time to rest and check back later.');
     return {
       ...base,
-      title: en ? 'Low chance right now, save your energy' : '目前機率偏低，建議先休息',
+      title: tx(L, 'eng.actSleepTitle', null, '目前機率偏低，建議先休息', 'Low chance right now, save your energy'),
       lead, actionType: 'sleep', auroraWorthDriving, ctaView: null, ctaLabel: ''
     };
   }
@@ -5596,11 +5748,11 @@ export function synthesizeTonightAction({
 export function summarizeEnergyTrend(series, speed, langOrBal, maybeLang) {
   const hasBal = langOrBal && typeof langOrBal === 'object';
   const balOpt = hasBal ? langOrBal : null;
-  const en = isEn(hasBal ? maybeLang : langOrBal);
+  const L = resolveLang((hasBal ? maybeLang : langOrBal) ?? currentLang, 'zh');
   if (!Array.isArray(series) || !series.length) {
     return {
       good: false,
-      text: en ? 'Temporarily unable to read solar wind satellite data; retrying soon.' : '暫時無法讀取太陽風衛星資料，稍後自動重試。',
+      text: tx(L, 'eng.swNoData', null, '暫時無法讀取太陽風衛星資料，稍後自動重試。', 'Temporarily unable to read solar wind satellite data; retrying soon.'),
       raw: '', etaMin: 45
     };
   }
@@ -5618,15 +5770,39 @@ export function summarizeEnergyTrend(series, speed, langOrBal, maybeLang) {
   const maxE30 = Math.max(...energies.slice(-30));
 
   if (lastE >= 62 || (lastBz <= -4 && lastE >= 40)) {
-    return { good: true, text: en ? `Solar wind entered the Active zone; aurora may brighten in ~${etaMin} min.` : `太陽風進入「活躍區」，預計約 ${etaMin} 分鐘後有機會觸發極光增強。`, raw, etaMin };
+    return {
+      good: true,
+      text: tx(L, 'eng.swActive', { eta: etaMin },
+        `太陽風進入「活躍區」，預計約 ${etaMin} 分鐘後有機會觸發極光增強。`,
+        `Solar wind entered the Active zone; aurora may brighten in ~${etaMin} min.`),
+      raw, etaMin
+    };
   }
   if ((maxE30 >= 62 || minBzRecent <= -4) && lastE >= 25) {
-    return { good: true, text: en ? `Energy spiked in the past 30 min; keep watching for the next ${etaMin} min.` : `過去 30 分鐘曾出現能量高峰，接下來約 ${etaMin} 分鐘值得留意。`, raw, etaMin };
+    return {
+      good: true,
+      text: tx(L, 'eng.swSpiked', { eta: etaMin },
+        `過去 30 分鐘曾出現能量高峰，接下來約 ${etaMin} 分鐘值得留意。`,
+        `Energy spiked in the past 30 min; keep watching for the next ${etaMin} min.`),
+      raw, etaMin
+    };
   }
   if (lastE >= 25 || lastBz < -0.5) {
-    return { good: false, text: en ? 'Solar wind energy is building gently; watch whether it reaches Active.' : '太陽風能量正在增強，可留意是否進入「活躍」區。', raw, etaMin };
+    return {
+      good: false,
+      text: tx(L, 'eng.swBuilding', null,
+        '太陽風能量正在增強，可留意是否進入「活躍」區。',
+        'Solar wind energy is building gently; watch whether it reaches Active.'),
+      raw, etaMin
+    };
   }
-  return { good: false, text: en ? 'Solar wind is currently quiet; keep Standby mode open for sudden bursts.' : '目前太陽風偏平靜，可開啟「待機模式」，有活動增強再出門觀測。', raw, etaMin };
+  return {
+    good: false,
+    text: tx(L, 'eng.swQuiet', null,
+      '目前太陽風偏平靜，可開啟「待機模式」，有活動增強再出門觀測。',
+      'Solar wind is currently quiet; keep Standby mode open for sudden bursts.'),
+    raw, etaMin
+  };
 }
 
 /** Unified Clear-Sky % compass summary (higher % = clearer = better; never promotes gale/blizzard routes;
@@ -5634,7 +5810,7 @@ export function summarizeEnergyTrend(series, speed, langOrBal, maybeLang) {
  * azimuthal urban skyglow as a bounded <=12% tie-breaker and clear-night metro escape advisor). */
 export function summarizeCompass(dirResults, lang, opts = null) {
   if (!Array.isArray(dirResults) || dirResults.length < 2) return null;
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   const here = dirResults[0];
   if (!here || here.unavailable || !Number.isFinite(here.avg3h)) return null;
   const hereClear = Math.max(0, Math.min(100, Math.round(100 - here.avg3h)));
@@ -5649,7 +5825,7 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       if (!d || !d.key) continue;
       glareByKey[d.key] = evaluateCorridorSkyglow({
         dir: d, originGlare, geom: opts.geom || null,
-        auroraScore: opts.auroraScore ?? 30, effMoonPct: opts.effMoonPct ?? 0, lang
+        auroraScore: opts.auroraScore ?? 30, effMoonPct: opts.effMoonPct ?? 0, lang: L
       });
     }
   }
@@ -5679,41 +5855,44 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       }
     }
 
-    let clearZh, clearEn;
+    let clearText;
     if (glareEscapeActive && glareEscapeDir) {
       const escKm = Number.isFinite(glareEscapeDir.roadKm) ? glareEscapeDir.roadKm : glareEscapeDir.distKm;
       const escClr = Math.max(0, Math.min(100, Math.round(100 - glareEscapeDir.avg3h)));
-      const kmZh = Number.isFinite(escKm) ? `（~${escKm} km，晴空 ${escClr}%）` : `（晴空 ${escClr}%）`;
-      const kmEn = Number.isFinite(escKm) ? ` (~${escKm} km, ${escClr}% clear)` : ` (${escClr}% clear)`;
-      const cleanTargetZh = glareEscapeDir.label.replace(/^往[東西南北]+\s*/, '');
-      clearZh = `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需為找雲縫遠行；${padLatinInZh('', originGlare.cityName, '市區光害偏強')}，原地避開路燈仍有機會，想更清楚可考慮前往「${cleanTargetZh}」${kmZh}把市區光害留在身後。`;
-      clearEn = `Already clear right here (${hereClear}% clear over the next 3h), no need to drive for cloud breaks. ${originGlare.cityName} city glare is strong; step away from streetlamps locally, or consider "${tDirLabel(glareEscapeDir.label, 'en')}"${kmEn} to put the city glow behind you.`;
+      const kmInfo = Number.isFinite(escKm)
+        ? tx(L, 'eng.compEscKm', { km: escKm, clr: escClr }, `（~${escKm} km，晴空 ${escClr}%）`, ` (~${escKm} km, ${escClr}% clear)`)
+        : tx(L, 'eng.compEscNoKm', { clr: escClr }, `（晴空 ${escClr}%）`, ` (${escClr}% clear)`);
+      const targetLbl = L === 'zh' ? glareEscapeDir.label.replace(/^往[東西南北]+\s*/, '') : tDirLabel(glareEscapeDir, L);
+      clearText = tx(L, 'eng.compClearGlareTarget', { hereClear, city: originGlare.cityName, target: targetLbl, kmInfo },
+        `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需為找雲縫遠行；${padLatinInZh('', originGlare.cityName, '市區光害偏強')}，原地避開路燈仍有機會，想更清楚可考慮前往「${targetLbl}」${kmInfo}把市區光害留在身後。`,
+        `Already clear right here (${hereClear}% clear over the next 3h), no need to drive for cloud breaks. ${originGlare.cityName} city glare is strong; step away from streetlamps locally, or consider "${targetLbl}"${kmInfo} to put the city glow behind you.`);
     } else if (glareEscapeActive) {
       const hasPolewardLand = landOthers.some(d => {
         const g = glareByKey[d.key];
         return g && (g.status === 'behind' || g.status === 'away');
       });
-      const dirShortZh = originGlare.escapeDirShort || (originGlare.escapeDir === '南方' ? '南' : '北');
-      const dirEn = originGlare.escapeDir || 'north';
-      if (hasPolewardLand) {
-        clearZh = `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需為找雲縫遠行；${padLatinInZh('', originGlare.cityName, '市區光害偏強')}，建議移往${dirShortZh}側避開市區光害。`;
-        clearEn = `Already clear right here (${hereClear}% clear over the next 3h), no need to drive for cloud breaks, though ${originGlare.cityName} glare is strong; move ${dirEn} to put the city glow behind you.`;
-      } else {
-        clearZh = `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需為找雲縫遠行；${padLatinInZh('', originGlare.cityName, '市區光害偏強')}，建議就近前往暗處並避開直射路燈。`;
-        clearEn = `Already clear right here (${hereClear}% clear over the next 3h), no need to drive for cloud breaks, though ${originGlare.cityName} glare is strong; find a locally dark spot away from direct streetlights.`;
-      }
+      const dirShort = originGlare.escapeDirShort || (originGlare.escapeDir === '南方' ? '南' : '北');
+      const dirLong = originGlare.escapeDir || tDirWord(false, L, 'long');
+      clearText = hasPolewardLand
+        ? tx(L, 'eng.compClearGlareDir', { hereClear, city: originGlare.cityName, dir: dirLong, dirShort },
+            `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需為找雲縫遠行；${padLatinInZh('', originGlare.cityName, '市區光害偏強')}，建議移往${dirShort}側避開市區光害。`,
+            `Already clear right here (${hereClear}% clear over the next 3h), no need to drive for cloud breaks, though ${originGlare.cityName} glare is strong; move ${dirLong} to put the city glow behind you.`)
+        : tx(L, 'eng.compClearGlareLocal', { hereClear, city: originGlare.cityName },
+            `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需為找雲縫遠行；${padLatinInZh('', originGlare.cityName, '市區光害偏強')}，建議就近前往暗處並避開直射路燈。`,
+            `Already clear right here (${hereClear}% clear over the next 3h), no need to drive for cloud breaks, though ${originGlare.cityName} glare is strong; find a locally dark spot away from direct streetlights.`);
     } else {
-      clearZh = hereClear >= 85
-        ? `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需驅車遠行；若市區光害明顯，就近避開路燈即可。`
-        : `原地未來 3 小時偏晴（晴空率 ${hereClear}%），無需遠行；若在市區建議就近避開路燈並朝開闊處觀察。`;
-      clearEn = hereClear >= 85
-        ? `Already clear right here (${hereClear}% clear over the next 3h), no need to drive. Step away from city lights if needed.`
-        : `Mostly clear right here for the next 3h (${hereClear}% clear), no need to drive; step away from city lights if needed.`;
+      clearText = hereClear >= 85
+        ? tx(L, 'eng.compClearVery', { hereClear },
+            `目前所在地已晴空（未來 3 小時晴空率 ${hereClear}%），無需驅車遠行；若市區光害明顯，就近避開路燈即可。`,
+            `Already clear right here (${hereClear}% clear over the next 3h), no need to drive. Step away from city lights if needed.`)
+        : tx(L, 'eng.compClearMostly', { hereClear },
+            `原地未來 3 小時偏晴（晴空率 ${hereClear}%），無需遠行；若在市區建議就近避開路燈並朝開闊處觀察。`,
+            `Mostly clear right here for the next 3h (${hereClear}% clear), no need to drive; step away from city lights if needed.`);
     }
     return {
       bestKey: 'here', bestClear: hereClear, hereClear, diff: 0, good: true,
       glareEscapeKey, glareEscapeActive, glareByKey,
-      text: en ? clearEn : clearZh
+      text: clearText
     };
   }
   if (!landOthers.length) {
@@ -5721,15 +5900,17 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       return {
         bestKey: null, bestClear: null, hereClear, diff: 0, good: false, daylightArrivalOnly: true,
         glareEscapeKey: null, glareEscapeActive: false, glareByKey,
-        text: en
-          ? 'Dawn arrives before driving ETA on nearby routes; stay local and use the remaining dark window.'
-          : '周邊路線抵達時天色已亮，建議留在當地把握剩餘暗空時段觀察。'
+        text: tx(L, 'eng.compDawnEta', null,
+          '周邊路線抵達時天色已亮，建議留在當地把握剩餘暗空時段觀察。',
+          'Dawn arrives before driving ETA on nearby routes; stay local and use the remaining dark window.')
       };
     }
     return {
       bestKey: null, bestClear: null, hereClear, diff: 0, good: false,
       glareEscapeKey: null, glareEscapeActive: false, glareByKey,
-      text: en ? 'Surrounding points are open sea or unavailable. Stay local or check Sky & maps for inland roads.' : '周邊多為海面或暫無資料，建議留在當地或透過「觀測地圖」查看內陸路線。'
+      text: tx(L, 'eng.compSeaOnly', null,
+        '周邊多為海面或暫無資料，建議留在當地或透過「觀測地圖」查看內陸路線。',
+        'Surrounding points are open sea or unavailable. Stay local or check Sky & maps for inland roads.')
     };
   }
   const etaClearCheck = (d, c) => {
@@ -5749,7 +5930,6 @@ export function summarizeCompass(dirResults, lang, opts = null) {
     ? qualCleanReturn
     : (qualSafe.length ? qualSafe : (safeCleanReturn.length ? safeCleanReturn : safeOthers));
   let best = rankSource[0] || landOthers[0];
-  // Hard <=12% cloud-margin pool: light-dome orientation ONLY breaks close cloud ties (clouds ALWAYS stay #1!)
   if (glareEnabled && rankSource.length >= 2) {
     const cMin = rankSource[0].avg3h;
     const pool = rankSource.filter(d => (d.avg3h - cMin) <= 12);
@@ -5766,8 +5946,6 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       best = pool[0];
     }
   } else if (rankSource.length >= 2) {
-    // Anti-whiplash NWP noise guard: within <=8% cloud margin (pure forecast noise), prefer the closer road
-    // instead of sending drivers 60+ km further or flip-flopping directions on 3% model jitter.
     const cMin = rankSource[0].avg3h;
     const nearPool = rankSource.filter(d => (d.avg3h - cMin) <= 8);
     if (nearPool.length >= 2) {
@@ -5780,8 +5958,6 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       best = nearPool[0];
     }
   }
-  // Mid-drive hysteresis: if driver was already committed to prevBestKey and it stays safe, genuinely clear
-  // (<=35% cloud, >=65% clear), and within <=10% of any runner-up, hold course instead of causing a winter U-turn!
   if (opts?.prevBestKey && opts.prevBestKey !== 'here' && best && best.key !== opts.prevBestKey) {
     const prevCand = rankSource.find(d => d.key === opts.prevBestKey);
     if (prevCand && prevCand.avg3h <= 35 && (prevCand.avg3h - best.avg3h) <= 10) {
@@ -5794,31 +5970,34 @@ export function summarizeCompass(dirResults, lang, opts = null) {
   const diff = bestClear - hereClear;
   const qualifiesBase = (diff >= 25 && best.avg3h <= 50) || (best.avg3h <= 30 && diff >= 15);
   const qualifiesEta = etaClearCheck(best, bestClear);
+  const bestDirLbl = tDirLabel(best, L);
   if (qualifiesBase && qualifiesEta && !isCorridorHazard(best)) {
     if (opts?.travelMode === 'foot') {
       const roadKm = Number.isFinite(best.roadKm) ? best.roadKm : (Number.isFinite(best.distKm) ? best.distKm : null);
-      const kmZh = roadKm !== null ? `約 ${roadKm} km 外` : '較遠處';
-      const kmEn = roadKm !== null ? `~${roadKm} km away` : 'outside walking distance';
-      const footTxt = en
-        ? `Clearer skies sit toward "${tDirLabel(best.label, 'en')}" (${kmEn}, ${bestClear}% clear). In On-foot mode, stay local away from streetlights for cloud gaps or join a guided tour.`
-        : `較晴空位在「${best.label}」（${kmZh}，晴空率 ${bestClear}%）；目前為無車步行模式，建議就近避開路燈守雲縫或洽當地追光團。`;
+      const kmTxt = roadKm !== null
+        ? tx(L, 'eng.kmAway', { km: roadKm }, `約 ${roadKm} km 外`, `~${roadKm} km away`)
+        : tx(L, 'eng.outsideWalk', null, '較遠處', 'outside walking distance');
       return {
         bestKey: null, bestClear, hereClear, diff, good: false, footMode: true,
         glareEscapeKey: null, glareEscapeActive: false, glareByKey,
-        text: footTxt
+        text: tx(L, 'eng.compFoot', { dir: bestDirLbl, km: kmTxt, clear: bestClear },
+          `較晴空位在「${bestDirLbl}」（${kmTxt}，晴空率 ${bestClear}%）；目前為無車步行模式，建議就近避開路燈守雲縫或洽當地追光團。`,
+          `Clearer skies sit toward "${bestDirLbl}" (${kmTxt}, ${bestClear}% clear). In On-foot mode, stay local away from streetlights for cloud gaps or join a guided tour.`)
       };
     }
     const bestGlare = glareByKey[best.key];
     const glareWarn = bestGlare && (bestGlare.status === 'blocking' || bestGlare.status === 'blocking-far' || bestGlare.status === 'other-city')
-      ? (en ? ` Note: ${bestGlare.tagText.replace(/^⚠\s*/, '')}.` : `留意：${bestGlare.tagText.replace(/^⚠\s*/, '')}。`)
+      ? tx(L, 'eng.compGlareNote', { tag: bestGlare.tagText.replace(/^⚠\s*/, '') },
+          `留意：${bestGlare.tagText.replace(/^⚠\s*/, '')}。`,
+          ` Note: ${bestGlare.tagText.replace(/^⚠\s*/, '')}.`)
       : '';
     const bestTxt = best.isGeneric
-      ? (en
-          ? `Clearer skies around ${tDirLabel(best.label, 'en')} (${bestClear}% clear, +${diff}% clearer than here); tap View area to pick a safe road or town.${glareWarn}`
-          : `${best.label} 方向有明顯晴空區（未來 3 小時晴空率 ${bestClear}%，比原地高 ${diff}%），點「看區域」挑選主幹道城鎮或停靠處。${glareWarn}`)
-      : (en
-          ? `Clearer skies toward "${tDirLabel(best.label, 'en')}" (${bestClear}% clear, +${diff}% clearer than here).${glareWarn}`
-          : `「${best.label}」有明顯晴空空檔（未來 3 小時晴空率 ${bestClear}%，比原地高 ${diff}%）。${glareWarn}`);
+      ? tx(L, 'eng.compBestGeneric', { dir: bestDirLbl, clear: bestClear, diff, glare: glareWarn },
+          `${bestDirLbl} 方向有明顯晴空區（未來 3 小時晴空率 ${bestClear}%，比原地高 ${diff}%），點「看區域」挑選主幹道城鎮或停靠處。${glareWarn}`,
+          `Clearer skies around ${bestDirLbl} (${bestClear}% clear, +${diff}% clearer than here); tap View area to pick a safe road or town.${glareWarn}`)
+      : tx(L, 'eng.compBestCurated', { dir: bestDirLbl, clear: bestClear, diff, glare: glareWarn },
+          `「${bestDirLbl}」有明顯晴空空檔（未來 3 小時晴空率 ${bestClear}%，比原地高 ${diff}%）。${glareWarn}`,
+          `Clearer skies toward "${bestDirLbl}" (${bestClear}% clear, +${diff}% clearer than here).${glareWarn}`);
     return {
       bestKey: best.key, bestClear, hereClear, diff, good: true,
       glareEscapeKey: null, glareEscapeActive: false, glareByKey,
@@ -5833,38 +6012,42 @@ export function summarizeCompass(dirResults, lang, opts = null) {
       bestKey: null, bestClear, hereClear, diff, good: false, localClearingSoon: clearingSoon,
       glareEscapeKey: null, glareEscapeActive: false, glareByKey,
       text: clearingSoon
-        ? (en
-            ? `Local sky is forecast to clear (~${hEtaClr}% clear) within ~${etaH}h; better to wait here than drive.`
-            : `原地約 ${etaH} 小時後可望轉晴（晴空率約 ${hEtaClr}%），先在原地等候放晴比長途驅車更划算。`)
-        : (en
-            ? `Local sky is forecast to improve to ~${hEtaClr}% clear by driving ETA (~${etaH}h), narrowing the margin over "${tDirLabel(best.label, 'en')}" (${bestClear}%); watch locally first.`
-            : `抵達「${best.label}」（${bestClear}%）時，原地也預估改善至晴空率約 ${hEtaClr}%（約 ${etaH} 小時後），差距有限，建議先原地觀察。`)
+        ? tx(L, 'eng.compLocalClearSoon', { etaH, clr: hEtaClr },
+            `原地約 ${etaH} 小時後可望轉晴（晴空率約 ${hEtaClr}%），先在原地等候放晴比長途驅車更划算。`,
+            `Local sky is forecast to clear (~${hEtaClr}% clear) within ~${etaH}h; better to wait here than drive.`)
+        : tx(L, 'eng.compLocalImproveEta', { dir: bestDirLbl, bestClear, clr: hEtaClr, etaH },
+            `抵達「${bestDirLbl}」（${bestClear}%）時，原地也預估改善至晴空率約 ${hEtaClr}%（約 ${etaH} 小時後），差距有限，建議先原地觀察。`,
+            `Local sky is forecast to improve to ~${hEtaClr}% clear by driving ETA (~${etaH}h), narrowing the margin over "${bestDirLbl}" (${bestClear}%); watch locally first.`)
     };
   }
-  // If a clearer corridor exists ONLY under gale/blizzard conditions, explicitly warn instead of recommending a drive
   const hazardousBest = landOthers[0];
   if (isCorridorHazard(hazardousBest) && hazardousBest.avg3h <= 50) {
     const hClear = Math.max(0, Math.min(100, Math.round(100 - hazardousBest.avg3h)));
     const wMs = Math.round(hazardousBest.maxWind3h || 0);
+    const hazDirLbl = tDirLabel(hazardousBest, L);
     return {
       bestKey: null, bestClear: hClear, hereClear, diff: hClear - hereClear, good: false, hazardOnly: true,
       glareEscapeKey: null, glareEscapeActive: false, glareByKey,
-      text: en
-        ? `Clearer sky toward "${tDirLabel(hazardousBest.label, 'en')}" (${hClear}%), but high wind/blowing snow (${wMs} m/s) makes driving hazardous; check road closures before leaving.`
-        : `「${hazardousBest.label}」雖有晴空（${hClear}%），但強風／吹雪達 ${wMs} m/s，冬季行車風險高，請先查封路或留在原地。`
+      text: tx(L, 'eng.compHazard', { dir: hazDirLbl, clear: hClear, wind: wMs },
+        `「${hazDirLbl}」雖有晴空（${hClear}%），但強風／吹雪達 ${wMs} m/s，冬季行車風險高，請先查封路或留在原地。`,
+        `Clearer sky toward "${hazDirLbl}" (${hClear}%), but high wind/blowing snow (${wMs} m/s) makes driving hazardous; check road closures before leaving.`)
     };
   }
   if (best.avg3h <= 50) {
     return {
       bestKey: null, bestClear, hereClear, diff, good: false,
       glareEscapeKey: null, glareEscapeActive: false, glareByKey,
-      text: en ? `Nearby routes have similar partly-cloudy skies (~${bestClear}% clear); watch locally first.` : `周邊與原地皆為局部雲隙（最晴方向晴空率約 ${bestClear}%），差距不大，建議先原地觀察。`
+      text: tx(L, 'eng.compSimilarPartly', { clear: bestClear },
+        `周邊與原地皆為局部雲隙（最晴方向晴空率約 ${bestClear}%），差距不大，建議先原地觀察。`,
+        `Nearby routes have similar partly-cloudy skies (~${bestClear}% clear); watch locally first.`)
     };
   }
   return {
     bestKey: null, bestClear, hereClear, diff, good: false,
     glareEscapeKey: null, glareEscapeActive: false, glareByKey,
-    text: en ? `Nearby land routes are also overcast (~${bestClear}% clear). Better to wait locally.` : `周邊陸路目前同樣雲厚（晴空率約 ${bestClear}%），建議先原地等候放晴。`
+    text: tx(L, 'eng.compAllOvercast', { clear: bestClear },
+      `周邊陸路目前同樣雲厚（晴空率約 ${bestClear}%），建議先原地等候放晴。`,
+      `Nearby land routes are also overcast (~${bestClear}% clear). Better to wait locally.`)
   };
 }
 
@@ -6060,11 +6243,10 @@ function computeBearingDeg(lat1, lon1, lat2, lon2) {
 export function estimateUrbanSkyglow({
   lat, lon, geom = null, auroraScore = 30, effMoonPct = 0, lang
 } = {}) {
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   const isSouth = Number.isFinite(lat) && lat < 0;
-  const escapeDirZh = isSouth ? '南方' : '北方';
-  const escapeDirShortZh = isSouth ? '南' : '北';
-  const escapeDirEn = isSouth ? 'south' : 'north';
+  const escapeDir = tDirWord(isSouth, L, 'long');
+  const escapeDirShort = tDirWord(isSouth, L, 'short');
   const fallback = {
     level: 'unknown',
     knownDark: false,
@@ -6079,8 +6261,8 @@ export function estimateUrbanSkyglow({
     effectiveL: 0,
     extraMagLoss: 0,
     stormPierces: auroraScore >= 82,
-    escapeDir: en ? escapeDirEn : escapeDirZh,
-    escapeDirShort: en ? escapeDirEn : escapeDirShortZh,
+    escapeDir,
+    escapeDirShort,
     tagText: ''
   };
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return fallback;
@@ -6089,8 +6271,8 @@ export function estimateUrbanSkyglow({
   for (const c of URBAN_GLARE_CENTERS) {
     const d = computeDistanceKm(lat, lon, c.lat, c.lon);
     if (d <= c.domeKm) {
-      const L = c.peakL / (1 + Math.pow(d / c.coreKm, 2.3));
-      hits.push({ c, d, L });
+      const lum = c.peakL / (1 + Math.pow(d / c.coreKm, 2.3));
+      hits.push({ c, d, L: lum });
     }
   }
   if (!hits.length) return fallback;
@@ -6099,12 +6281,9 @@ export function estimateUrbanSkyglow({
   const excessL = +(primary.L + (hits[1] ? hits[1].L : 0)).toFixed(2);
   if (excessL < 1.2) return fallback;
 
-  // Additive sky background luminance (never double-penalizes full moon + city lights)
   const lMoon = 6.0 * Math.max(0, Math.min(100, Number(effMoonPct) || 0)) / 100;
   const extraMagLoss = +(2.5 * Math.log10((1 + lMoon + excessL) / (1 + lMoon))).toFixed(2);
 
-  // Azimuthal horizon-dome check: looking THROUGH city dome vs city dome BEHIND you
-  // Applies whenever aurora is at low/mid elevation OR observer is at sub-auroral latitudes (<62° magLat)
   let domeImpact = primary.d < 2 ? 'core' : 'overhead';
   let effectiveL = excessL;
   const az = Number.isFinite(geom?.azimuthDeg) ? geom.azimuthDeg : computeAuroraBearing(lat, lon);
@@ -6131,17 +6310,16 @@ export function estimateUrbanSkyglow({
   } else if (effectiveL >= 2.5) {
     level = 'moderate';
   }
-  // Moonlight-additive dilution: under bright full moon, moderate-size city domes add <1.2 mag marginal loss
   if (level === 'strong' && domeImpact !== 'blocking-horizon' && Number(effMoonPct) >= 75 && effectiveMagLoss < 1.2) {
     level = 'moderate';
   }
   if (level === 'unknown') return fallback;
 
   const stormPierces = Number(auroraScore) >= 82;
-  const cityName = en ? primary.c.nameEn : primary.c.name;
+  const cityName = tGlareCity(primary.c, L);
   const tagText = level === 'strong'
-    ? (en ? 'Est. urban glare' : '估計市區光害')
-    : (en ? 'Est. local glare' : '估計郊區光害');
+    ? tx(L, 'eng.glareStrongTag', null, '估計市區光害', 'Est. urban glare')
+    : tx(L, 'eng.glareModTag', null, '估計郊區光害', 'Est. local glare');
 
   return {
     level,
@@ -6157,71 +6335,58 @@ export function estimateUrbanSkyglow({
     effectiveL,
     extraMagLoss,
     stormPierces,
-    escapeDir: en ? escapeDirEn : escapeDirZh,
-    escapeDirShort: en ? escapeDirEn : escapeDirShortZh,
+    escapeDir,
+    escapeDirShort,
     tagText
   };
 }
 
-/**
- * Evaluate a single 360° compass corridor's azimuthal urban light-dome relationship
- * relative to BOTH any destination metro AND the origin metro dome.
- *
- * Guardrails:
- * - Catches second-city ambushes (e.g., Edinburgh -> West 60 km hitting Glasgow, or rural -> city core).
- * - Never labels unmapped destinations as "verified dark" / "zero light pollution" / Bortle.
- * - Positive labels ('behind' / 'away') are strictly relative to the known origin city glow.
- */
 export function evaluateCorridorSkyglow({
   dir = null, originGlare = null, geom = null, auroraScore = 30, effMoonPct = 0, lang
 } = {}) {
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? currentLang, 'zh');
   const none = { status: 'none', cityName: '', tagText: '', penaltyPct: 0, isWarning: false };
   if (!dir || dir.isOcean || dir.unavailable || !Number.isFinite(dir.lat) || !Number.isFinite(dir.lon)) return none;
   if (Number(auroraScore) >= 82 || originGlare?.stormPierces) return none;
 
   const destGlare = estimateUrbanSkyglow({
-    lat: dir.lat, lon: dir.lon, geom, auroraScore, effMoonPct, lang
+    lat: dir.lat, lon: dir.lon, geom, auroraScore, effMoonPct, lang: L
   });
   const originCity = originGlare?.cityName || '';
 
-  // 1. Destination directly faces ANY mapped city light dome toward the auroral horizon
   if (destGlare.domeImpact === 'blocking-horizon' && destGlare.cityName) {
     return {
       status: 'blocking',
       cityName: destGlare.cityName,
-      tagText: en ? `⚠ Faces ${destGlare.cityName} glow` : padLatinInZh('⚠ 面向', destGlare.cityName, '光害'),
+      tagText: tx(L, 'eng.glareFaceCity', { city: destGlare.cityName }, padLatinInZh('⚠ 面向', destGlare.cityName, '光害'), `⚠ Faces ${destGlare.cityName} glow`),
       penaltyPct: 8,
       isWarning: true
     };
   }
-  // 2. Second-city or rural-to-city ambush (e.g., Edinburgh -> West hitting Glasgow, or rural -> Dunedin core)
   if (destGlare.level !== 'unknown' && destGlare.cityName && ((originCity && destGlare.cityName !== originCity) || (!originCity && destGlare.domeImpact === 'core'))) {
     return {
       status: 'other-city',
       cityName: destGlare.cityName,
-      tagText: en ? `⚠ Near ${destGlare.cityName} glare` : padLatinInZh('⚠ 接近', destGlare.cityName, '光害區'),
+      tagText: tx(L, 'eng.glareNearCity', { city: destGlare.cityName }, padLatinInZh('⚠ 接近', destGlare.cityName, '光害區'), `⚠ Near ${destGlare.cityName} glare`),
       penaltyPct: destGlare.level === 'strong' ? 8 : 5,
       isWarning: true
     };
   }
-  // 3. Still inside a strong metro glare core (not behind)
   if (destGlare.level === 'strong' && destGlare.domeImpact !== 'behind' && destGlare.cityName) {
     return {
       status: 'core',
       cityName: destGlare.cityName,
-      tagText: en ? `⚠ Est. ${destGlare.cityName} glare` : padLatinInZh('⚠ 仍在', destGlare.cityName, '光害區'),
+      tagText: tx(L, 'eng.glareInCore', { city: destGlare.cityName }, padLatinInZh('⚠ 仍在', destGlare.cityName, '光害區'), `⚠ Est. ${destGlare.cityName} glare`),
       penaltyPct: 6,
       isWarning: true
     };
   }
-  // 4. Relative to a known strong origin metro dome (works cleanly past 1.7x coreKm!)
   if (originGlare?.level === 'strong' && Number.isFinite(originGlare.centerLat) && Number.isFinite(originGlare.centerLon)) {
     if (destGlare.domeImpact === 'behind' && destGlare.cityName === originCity) {
       return {
         status: 'behind',
         cityName: originCity,
-        tagText: en ? `${originCity} glow behind` : padLatinInZh('背對', originCity, '光害'),
+        tagText: tx(L, 'eng.glareBehind', { city: originCity }, padLatinInZh('背對', originCity, '光害'), `${originCity} glow behind`),
         penaltyPct: -4,
         isWarning: false
       };
@@ -6237,7 +6402,7 @@ export function evaluateCorridorSkyglow({
       return {
         status: 'blocking-far',
         cityName: originCity,
-        tagText: en ? `⚠ Toward ${originCity} glow` : padLatinInZh('⚠ 朝向', originCity, '光害'),
+        tagText: tx(L, 'eng.glareToward', { city: originCity }, padLatinInZh('⚠ 朝向', originCity, '光害'), `⚠ Toward ${originCity} glow`),
         penaltyPct: 6,
         isWarning: true
       };
@@ -6246,7 +6411,7 @@ export function evaluateCorridorSkyglow({
       return {
         status: 'away',
         cityName: originCity,
-        tagText: en ? `Away from ${originCity} glow` : padLatinInZh('避開', originCity, '光害'),
+        tagText: tx(L, 'eng.glareAway', { city: originCity }, padLatinInZh('避開', originCity, '光害'), `Away from ${originCity} glow`),
         penaltyPct: -4,
         isWarning: false
       };

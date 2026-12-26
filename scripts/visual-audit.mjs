@@ -150,7 +150,7 @@ const WINDY_HTML = `<!doctype html><html><body style="margin:0;background:#08162
   </div>
 </body></html>`;
 
-function buildInterceptor({ lang = 'zh', tab = 'now', modal = '', standby = false, red = false, rootPx = 16 }) {
+function buildInterceptor({ lang = 'zh', tab = 'now', modal = '', standby = false, red = false, rootPx = 16, langMenu = false }) {
   const FIXED_MS = Date.UTC(2026, 10, 25, 20, 5, 0);
   return `<script>
 (() => {
@@ -315,6 +315,10 @@ function buildInterceptor({ lang = 'zh', tab = 'now', modal = '', standby = fals
         }
         if (modal === 'city') document.getElementById('pickBtn')?.click();
         if (modal === 'trust') (isDesk ? document.getElementById('railTrustBtn') : document.getElementById('trustBtn'))?.click();
+        if (${JSON.stringify(langMenu)}) {
+          if (isDesk) document.getElementById('railLangBtn')?.click();
+          else { document.getElementById('trustBtn')?.click(); document.getElementById('langBtn')?.click(); }
+        }
         if (${JSON.stringify(standby)}) (isDesk ? document.getElementById('railStandbyBtn') : document.getElementById('alertBtn'))?.click();
       }, 180);
     }, 80);
@@ -389,6 +393,30 @@ const server = http.createServer((req, res) => {
     </body></html>`);
     return;
   }
+  if (u.pathname === '/sheet-5') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html><head><meta charset="utf-8"><style>
+      body { margin:0; padding:26px; background:#040812; color:#f4f7fc; font-family:-apple-system,"Noto Sans CJK JP","Noto Sans CJK KR","Noto Sans CJK SC","Noto Sans CJK TC",sans-serif; }
+      h1 { margin:0 0 18px; font-size:26px; font-weight:700; }
+      .grid-top { display:flex; gap:24px; align-items:flex-start; margin-bottom:24px; }
+      .grid-bot { display:flex; gap:24px; align-items:flex-start; }
+      .lbl { font-size:15px; font-weight:600; color:#58dba4; margin-bottom:8px; }
+      iframe { border:1.5px solid rgba(255,255,255,.22); border-radius:24px; display:block; background:#08101c; }
+    </style></head><body>
+      <h1>Visual Audit Sheet 5 — v103 5-Locale Global Expansion (JA / KO / zh-Hans + Custom Pickers + Red Mode)</h1>
+      <div class="grid-top">
+        <div><div class="lbl">1. JA Mobile (390×844 · 日本語 17px)</div><iframe src="/render?lang=ja&tab=now&rootPx=17" width="390" height="844" scrolling="no"></iframe></div>
+        <div><div class="lbl">2. KO Mobile (390×844 · 한국어 17px)</div><iframe src="/render?lang=ko&tab=now&rootPx=17" width="390" height="844" scrolling="no"></iframe></div>
+        <div><div class="lbl">3. zh-Hans Mobile (390×844 · 简体中文 17px)</div><iframe src="/render?lang=zh-Hans&tab=now&rootPx=17" width="390" height="844" scrolling="no"></iframe></div>
+        <div><div class="lbl" style="color:#ff867c">4. Red-Mode #langPickerBar (390×844 · JA)</div><iframe src="/render?lang=ja&tab=now&red=1&langMenu=1&rootPx=17" width="390" height="844" scrolling="no"></iframe></div>
+      </div>
+      <div class="grid-bot">
+        <div><div class="lbl">5. JA Desktop + #railLangMenu Popover (1280×800)</div><iframe src="/render?lang=ja&tab=now&langMenu=1&rootPx=16" width="1280" height="800" scrolling="no"></iframe></div>
+        <div><div class="lbl">6. KO Desktop (1280×800 · 한국어)</div><iframe src="/render?lang=ko&tab=now&rootPx=16" width="1280" height="800" scrolling="no"></iframe></div>
+      </div>
+    </body></html>`);
+    return;
+  }
   if (u.pathname === '/sheet-4') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(`<!doctype html><html><head><meta charset="utf-8"><style>
@@ -425,7 +453,7 @@ const server = http.createServer((req, res) => {
     const localCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data:; img-src 'self' data:; frame-src 'self'; connect-src 'self';"><style>*,*::before,*::after{animation:none!important;transition:none!important;}</style>`;
     const html = indexHtmlRaw
       .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/i, localCsp)
-      .replace('<script type="module" src="src/app.js"></script>', `${buildInterceptor({ lang, tab, modal, standby, red, rootPx })}\n<script type="module" src="src/app.js"></script>`);
+      .replace('<script type="module" src="src/app.js"></script>', `${buildInterceptor({ lang, tab, modal, standby, red, rootPx, langMenu: u.searchParams.get('langMenu') === '1' })}\n<script type="module" src="src/app.js"></script>`);
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(html);
     return;
@@ -508,7 +536,9 @@ try {
   await capture('/sheet-2', s2, 2660, 1780, 11000);
   await capture('/sheet-3', s3, 2860, 1140, 11000);
   await capture('/sheet-4', s4, 2640, 1410, 13000);
-  console.log(`[PASS] Generated 4 composite VLM visual audit sheets (19 real-app states) in ${OUT_DIR}`);
+  const s5 = path.join(OUT_DIR, 'sheet_5_multilocale.png');
+  await capture('/sheet-5', s5, 2640, 1820, 13000);
+  console.log(`[PASS] Generated 5 composite VLM visual audit sheets (incl. 6 multi-locale states) in ${OUT_DIR}`);
 
   // 2. Render standalone pixel-audit PNGs for 3-viewport dark-navy-aware Red Mode + Pure-OLED verification
   const redDeskPng = path.join(OUT_DIR, 'pixel_red_1280.png');

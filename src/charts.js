@@ -6,9 +6,10 @@
  */
 
 import {
-  isEn, getZoneParts, parseUtcMs, utcTagToLocalHM, computeL1EtaMin, bzToEnergy
+  getLang, getZoneParts, parseUtcMs, utcTagToLocalHM, computeL1EtaMin, bzToEnergy
 } from './aurora-engine.js';
-import { TERMS, term } from './glossary.js';
+import { TERMS, term, resolveLang } from './glossary.js';
+import { tx, tCorridorLabel } from './locale-runtime.js';
 
 function clampNum(v, lo, hi, fb = 0) {
   const n = typeof v === 'number' ? v : (v === null || v === undefined || v === '' ? NaN : Number(v));
@@ -132,9 +133,9 @@ export function buildSkySceneSVG({ cloudPct, auroraScore, moonUp, moonPct, isToo
  * L1 telemetry dropout splitting when consecutive gaps exceed 5 minutes).
  */
 export function buildBzChartSVG(series, timeZone, speed, balOpt, lang, selectedIdx = -1) {
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? getLang(), 'zh');
   if (!Array.isArray(series) || series.length < 2) {
-    return `<text x="210" y="84" text-anchor="middle" fill="var(--muted)" font-size="13" font-weight="600">${en ? 'No live satellite energy data' : '暫無衛星即時太陽風曲線'}</text>`;
+    return `<text x="210" y="84" text-anchor="middle" fill="var(--muted)" font-size="13" font-weight="600">${tx(L, 'chart.noBz', null, '暫無衛星即時太陽風曲線', 'No live satellite energy data')}</text>`;
   }
   const W = 420, H = 156, padL = 56, padR = 14, padT = 22, padB = 26;
   const plotW = W - padL - padR, plotH = H - padT - padB;
@@ -213,12 +214,12 @@ export function buildBzChartSVG(series, timeZone, speed, balOpt, lang, selectedI
     const firstTick = Math.ceil(minMs / stepMs) * stepMs;
     let guardCount = 0;
     for (let t = firstTick; t <= maxMs && guardCount < 24; t += stepMs, guardCount++) {
-      const tx = xOfMs(t);
-      if (tx < padL + 14 || tx > W - padR - 14) continue;
+      const txPos = xOfMs(t);
+      if (txPos < padL + 14 || txPos > W - padR - 14) continue;
       const z = getZoneParts(new Date(t), timeZone);
       xTicksSvg += `
-        <line x1="${tx.toFixed(1)}" y1="${baseY}" x2="${tx.toFixed(1)}" y2="${(padT + plotH + 3.5).toFixed(1)}" stroke="var(--chart-axis)" stroke-width="1"/>
-        <text x="${tx.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="500">${escSvg(z.hourStr)}:${escSvg(z.minStr)}</text>`;
+        <line x1="${txPos.toFixed(1)}" y1="${baseY}" x2="${txPos.toFixed(1)}" y2="${(padT + plotH + 3.5).toFixed(1)}" stroke="var(--chart-axis)" stroke-width="1"/>
+        <text x="${txPos.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="500">${escSvg(z.hourStr)}:${escSvg(z.minStr)}</text>`;
     }
   }
   if (!xTicksSvg) {
@@ -240,7 +241,7 @@ export function buildBzChartSVG(series, timeZone, speed, balOpt, lang, selectedI
     arriveSvg = `
       <line x1="${ax.toFixed(1)}" y1="${padT}" x2="${ax.toFixed(1)}" y2="${baseY}" stroke="var(--text)" stroke-width="1" opacity="0.34"/>
       <circle cx="${ax.toFixed(1)}" cy="${yOf(energies[balOpt.arrivingIdx]).toFixed(1)}" r="3.2" fill="var(--text)" stroke="var(--bg)" stroke-width="1.4"/>
-      <text x="${lxClamped.toFixed(1)}" y="14" text-anchor="middle" fill="var(--text-soft)" font-size="11.5" font-weight="600">${en ? `Now ${tNowEarth}` : `現在 ${tNowEarth}`}</text>`;
+      <text x="${lxClamped.toFixed(1)}" y="14" text-anchor="middle" fill="var(--text-soft)" font-size="11.5" font-weight="600">${tx(L, 'chart.nowEarth', { time: tNowEarth }, `現在 ${tNowEarth}`, `Now ${tNowEarth}`)}</text>`;
   }
 
   const hasSel = Number.isInteger(selectedIdx) && selectedIdx >= 0 && selectedIdx < energies.length;
@@ -264,14 +265,14 @@ export function buildBzChartSVG(series, timeZone, speed, balOpt, lang, selectedI
         <stop offset="100%" stop-color="${col}" stop-opacity="0"/>
       </linearGradient>
     </defs>
-    <text x="${padL}" y="14" data-role="y-title" fill="var(--muted)" font-size="11.5" font-weight="600">${term(TERMS.solarWind.axisTitle, en)}</text>
+    <text x="${padL}" y="14" data-role="y-title" fill="var(--muted)" font-size="11.5" font-weight="600">${term(TERMS.solarWind.axisTitle, L)}</text>
     ${futureBandSvg}
     ${xTicksSvg}
     <line x1="${padL}" y1="${yBurst.toFixed(1)}" x2="${W - padR}" y2="${yBurst.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1"/>
     <line x1="${padL}" y1="${yWarm.toFixed(1)}" x2="${W - padR}" y2="${yWarm.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1"/>
     <line x1="${padL}" y1="${baseY}" x2="${W - padR}" y2="${baseY}" stroke="var(--chart-axis)"/>
-    <text x="${padL - 8}" y="${(yBurst + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="11.5" font-weight="500">${term(TERMS.solarWind.active, en)}</text>
-    <text x="${padL - 8}" y="${(yWarm + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="11.5" font-weight="500">${term(TERMS.solarWind.building, en)}</text>
+    <text x="${padL - 8}" y="${(yBurst + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="11.5" font-weight="500">${term(TERMS.solarWind.active, L)}</text>
+    <text x="${padL - 8}" y="${(yWarm + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="11.5" font-weight="500">${term(TERMS.solarWind.building, L)}</text>
     ${areaSvg}
     ${gapSvg}
     ${lineSvg}
@@ -283,9 +284,10 @@ export function buildBzChartSVG(series, timeZone, speed, balOpt, lang, selectedI
 
 /** 24h Single-Metric Viewing-Score Bar Chart + Separated Clear-Sky Context Strip (Direction B Nordic 1P) */
 export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? getLang(), 'zh');
+  const en = L === 'en';
   if (!Array.isArray(hrs) || hrs.length < 2) {
-    return `<text x="210" y="78" text-anchor="middle" fill="var(--muted)" font-size="12.5">${en ? 'Loading hourly forecast…' : '讀取逐時預報中…'}</text>`;
+    return `<text x="210" y="78" text-anchor="middle" fill="var(--muted)" font-size="12.5">${tx(L, 'chart.loadingHourly', null, '讀取逐時預報中…', 'Loading hourly forecast…')}</text>`;
   }
   const is24 = hrs.length > 14;
   const tickStep = is24 ? 4 : 2;
@@ -310,8 +312,8 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
     : '';
   const splitSvg = hasSplit
     ? `<line data-role="horizon-split" x1="${splitX.toFixed(1)}" y1="121" x2="${splitX.toFixed(1)}" y2="130" stroke="var(--chart-mid)" stroke-width="1" opacity="0.55"/>` +
-      `<text data-role="zone-live" x="${(splitX - 5).toFixed(1)}" y="128.5" text-anchor="end" fill="var(--text-soft)" font-size="9.5" font-weight="600">${term(TERMS.nowcastShort, en)}</text>` +
-      `<text data-role="zone-trend" x="${(splitX + 5).toFixed(1)}" y="128.5" text-anchor="start" fill="var(--muted)" font-size="9.5" font-weight="500">${term(TERMS.trendShort, en)}</text>`
+      `<text data-role="zone-live" x="${(splitX - 5).toFixed(1)}" y="128.5" text-anchor="end" fill="var(--text-soft)" font-size="9.5" font-weight="600">${term(TERMS.nowcastShort, L)}</text>` +
+      `<text data-role="zone-trend" x="${(splitX + 5).toFixed(1)}" y="128.5" text-anchor="start" fill="var(--muted)" font-size="9.5" font-weight="500">${term(TERMS.trendShort, L)}</text>`
     : '';
 
   // Daylight shading covers ONLY the score-bar plot area (never overlaps the clear-sky strip)
@@ -336,7 +338,7 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
     const dx2 = Math.min(W - padR, xOf(bestRun[1]) + stepW / 2);
     if (dx2 - dx1 >= 40) {
       dayLabelX = (dx1 + dx2) / 2;
-      dayLabelSvg = `<text x="${dayLabelX.toFixed(1)}" y="${padT + 15}" text-anchor="middle" fill="var(--blue)" font-size="11" font-weight="600">${term(TERMS.status.tooBright, en)}</text>`;
+      dayLabelSvg = `<text x="${dayLabelX.toFixed(1)}" y="${padT + 15}" text-anchor="middle" fill="var(--blue)" font-size="11" font-weight="600">${term(TERMS.status.tooBright, L)}</text>`;
     }
   }
 
@@ -345,7 +347,7 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
     : -1;
   const bestX = bestIdx >= 0 ? xOf(bestIdx) : -1;
   const titleOnRight = bestIdx >= 0 && bestX < 210;
-  const titleTxt = en ? `${term(TERMS.score, true)} (0–99)` : `${term(TERMS.score, false)}（0–99）`;
+  const titleTxt = (L === 'en' || L === 'ko') ? `${term(TERMS.score, L)} (0–99)` : `${term(TERMS.score, L)}（0–99）`;
   const titleSvg = titleOnRight
     ? `<text x="${W - padR}" y="13.5" data-role="y-title" text-anchor="end" fill="var(--muted)" font-size="11" font-weight="500">${titleTxt}</text>`
     : `<text x="${padL}" y="13.5" data-role="y-title" fill="var(--muted)" font-size="11" font-weight="500">${titleTxt}</text>`;
@@ -359,7 +361,7 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
     const tooCloseToDay = Math.abs(mx - dayLabelX) < 42;
     const midLine = `<line data-role="midnight-line" x1="${mx.toFixed(1)}" y1="${padT}" x2="${mx.toFixed(1)}" y2="${(padT + plotH).toFixed(1)}" stroke="var(--chart-axis)" stroke-width="1" opacity="0.72"/>`;
     const midLbl = (!tooCloseToBest && !tooCloseToDay)
-      ? `<text x="${Math.min(W - padR - 18, mx + 4).toFixed(1)}" y="${padT + 13}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-weight="500">${term(TERMS.tomorrow, en)}</text>`
+      ? `<text x="${Math.min(W - padR - 18, mx + 4).toFixed(1)}" y="${padT + 13}" text-anchor="start" fill="var(--muted)" font-size="10.5" font-weight="500">${term(TERMS.tomorrow, L)}</text>`
       : '';
     midnightSvg = `${midLine}${midLbl}`;
   }
@@ -371,7 +373,7 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
   const tileW = Math.max(4, stepW - 2.6);
 
   const scoreBars = allOutOfZone
-    ? `<text x="${(padL + plotW / 2).toFixed(1)}" y="${(padT + plotH / 2 + 4).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="600">${term(TERMS.status.outOfZoneLong, en)}</text>`
+    ? `<text x="${(padL + plotW / 2).toFixed(1)}" y="${(padT + plotH / 2 + 4).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="600">${term(TERMS.status.outOfZoneLong, L)}</text>`
     : hrs.map((h, i) => {
         if (!h || h.isDay) return '';
         const scVal = clampNum(h?.score, 0, 100, 0);
@@ -409,12 +411,12 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
   const clearStrip = hrs.map((h, i) => {
     const clearVal = clampNum(h?.clear, 0, 100, 0);
     const x = xOf(i) - tileW / 2;
-    const tx = Math.max(padL, x);
-    const tw = Math.max(2, Math.min(tileW, W - padR - tx));
+    const txPos = Math.max(padL, x);
+    const tw = Math.max(2, Math.min(tileW, W - padR - txPos));
     const isTrend = hasSplit && i >= 4;
     const op = (0.08 + (isTrend ? 0.60 : 0.72) * (clearVal / 100)).toFixed(2);
     const isSel = i === selectedIdx;
-    return `<rect x="${tx.toFixed(1)}" y="${stripY}" width="${tw.toFixed(1)}" height="${stripH}" rx="2" fill="var(--blue)" fill-opacity="${op}"${isSel ? ' stroke="var(--text)" stroke-width="0.9"' : ''}/>`;
+    return `<rect x="${txPos.toFixed(1)}" y="${stripY}" width="${tw.toFixed(1)}" height="${stripH}" rx="2" fill="var(--blue)" fill-opacity="${op}"${isSel ? ' stroke="var(--text)" stroke-width="0.9"' : ''}/>`;
   }).join('');
 
   const overlays = hrs.map((h, i) => {
@@ -430,9 +432,9 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
       : '';
     let bestSvg = '';
     if (isBest) {
-      const peakTxt = `${hhmm} ${term(TERMS.best, en)}`;
-      const tx = Math.max(padL + 36, Math.min(W - padR - 36, x));
-      bestSvg = `<text x="${tx.toFixed(1)}" y="13.5" text-anchor="middle" fill="${bestCol}" font-size="11" font-weight="600">${peakTxt}</text>`;
+      const peakTxt = `${hhmm} ${term(TERMS.best, L)}`;
+      const txPos = Math.max(padL + 36, Math.min(W - padR - 36, x));
+      bestSvg = `<text x="${txPos.toFixed(1)}" y="13.5" text-anchor="middle" fill="${bestCol}" font-size="11" font-weight="600">${peakTxt}</text>`;
     }
     const selLine = isSel
       ? `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${baseY.toFixed(1)}" stroke="var(--text)" stroke-opacity="0.34" stroke-width="1.1"/>`
@@ -450,9 +452,9 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
     <line x1="${padL}" y1="${y65.toFixed(1)}" x2="${W - padR}" y2="${y65.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1"/>
     <line x1="${padL}" y1="${y40.toFixed(1)}" x2="${W - padR}" y2="${y40.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1"/>
     <line x1="${padL}" y1="${baseY.toFixed(1)}" x2="${W - padR}" y2="${baseY.toFixed(1)}" stroke="var(--chart-axis)"/>
-    <text x="${padL - 7}" y="${(y65 + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${en ? '9.8' : '10.5'}" font-weight="500">${term(TERMS.tier.excellent, en)}</text>
-    <text x="${padL - 7}" y="${(y40 + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${en ? '9.8' : '10.5'}" font-weight="500">${term(TERMS.tier.goodShort, en)}</text>
-    <text x="${padL - 7}" y="${(stripY + 4.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${en ? '9.8' : '10.5'}" font-weight="500">${term(TERMS.clearShort, en)}</text>
+    <text x="${padL - 7}" y="${(y65 + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${en ? '9.8' : '10.5'}" font-weight="500">${term(TERMS.tier.excellent, L)}</text>
+    <text x="${padL - 7}" y="${(y40 + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${en ? '9.8' : '10.5'}" font-weight="500">${term(TERMS.tier.goodShort, L)}</text>
+    <text x="${padL - 7}" y="${(stripY + 4.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${en ? '9.8' : '10.5'}" font-weight="500">${term(TERMS.clearShort, L)}</text>
     ${scoreBars}
     ${clearStrip}
     ${splitSvg}
@@ -463,7 +465,7 @@ export function buildSkyWaveSVG(hrs, bestDark, selectedIdx = -1, lang) {
 /** True 360° Continuous Polar Clear-Sky Radar SVG (clickable beacons, real compass bearing + proportional distance) */
 export function buildCompassRadarSVG(dirResults, originPos, lang) {
   if (!Array.isArray(dirResults) || dirResults.length < 3) return '';
-  const en = isEn(lang);
+  const L = resolveLang(lang ?? getLang(), 'zh');
   const byKey = {};
   for (const d of dirResults) {
     if (d && typeof d.key === 'string') byKey[d.key] = d;
@@ -508,16 +510,17 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
     const unavail = Boolean(d.unavailable) || !Number.isFinite(Number(d.avg3h));
     const clearPct = Math.round(100 - clampNum(d.avg3h, 0, 100, 100));
     const hazard = !d.isOcean && !unavail && ((d.maxWind3h || 0) >= 12 || ((d.maxWind3h || 0) >= 9 && (d.maxPrecip3h || 0) >= 0.2 && (d.temp ?? 5) <= 1.5));
-    const cleanLbl = String((en && d.labelEn) ? d.labelEn : (d.label || d.key)).replace(/^[⬆️⬇️➡️⬅️]+\s*/, '');
-    const shortLblRaw = (d.isGeneric || cleanLbl.includes('km'))
-      ? (en
-          ? cleanLbl.replace('往東北', 'NE').replace('往西北', 'NW').replace('往東南', 'SE').replace('往西南', 'SW')
-              .replace('往北', 'N').replace('往南', 'S').replace('往東', 'E').replace('往西', 'W').replace(/\s*\d+\s*km$/i, '').trim()
-          : cleanLbl.replace(/^往/, '').replace(/\s*\d+\s*km$/i, '').trim())
-      : (en && d.labelEn
-          ? cleanLbl.replace(/^(?:NE|NW|SE|SW|N|S|E|W)\s*·\s*|^(?:North|South|East|West)\s+/i, '')
-          : cleanLbl.replace(/^往[東西南北]+\s*/, ''));
-    return { d, deg, km, unavail, clearPct, hazard, shortLbl: escSvg(d.isOcean ? term(TERMS.status.sea, en) : shortLblRaw) };
+    const cleanLbl = String(tCorridorLabel(d, L) || d.key).replace(/^[⬆️⬇️➡️⬅️]+\s*/, '');
+    const shortLblRaw = (d.isGeneric || /\b\d+\s*km$/i.test(cleanLbl))
+      ? cleanLbl
+          .replace(/^往/, '')
+          .replace(/^North\b/i, 'N').replace(/^South\b/i, 'S').replace(/^East\b/i, 'E').replace(/^West\b/i, 'W')
+          .replace(/\s*\d+\s*km$/i, '').trim()
+      : cleanLbl
+          .replace(/^(?:NE|NW|SE|SW|N|S|E|W)\s*·\s*|^(?:North|South|East|West)\s+/i, '')
+          .replace(/^(?:北東|北西|南東|南西|北|南|東|西|북동|북서|남동|남서|북쪽|남쪽|동쪽|서쪽)\s*·\s*/, '')
+          .replace(/^往[東西南北东]+\s*/, '');
+    return { d, deg, km, unavail, clearPct, hazard, shortLbl: escSvg(d.isOcean ? term(TERMS.status.sea, L) : shortLblRaw) };
   });
 
   const maxKmRaw = Math.max(60, ...plotted.map(p => p.km));
@@ -527,7 +530,7 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
   const estRadarTextW = (str, px) => {
     let w = 0;
     for (const ch of String(str || '')) {
-      w += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? px * 1.02 : px * 0.61;
+      w += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/.test(ch) ? px * 1.02 : px * 0.61;
     }
     return w;
   };
@@ -622,7 +625,7 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
     const cy = CY + 98 * Math.sin(rad);
     return `<g class="radar-sector radar-closed">
       <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="var(--muted)" fill-opacity="0.5"/>
-      <text x="${cx.toFixed(1)}" y="${(cy + 15).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="600">${term(TERMS.status.closedWinter, en)}</text>
+      <text x="${cx.toFixed(1)}" y="${(cy + 15).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="600">${term(TERMS.status.closedWinter, L)}</text>
     </g>`;
   }).join('');
 
@@ -646,7 +649,7 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
   const hUnavail = Boolean(h.unavailable) || !Number.isFinite(Number(h.avg3h));
   const hClear = Math.round(100 - clampNum(h.avg3h, 0, 100, 100));
   const hCol = colOf(hClear, false, hUnavail, false);
-  const hTxt = hUnavail ? '--' : `${en ? '' : '晴空 '}${hClear}%`;
+  const hTxt = hUnavail ? '--' : tx(L, 'chart.radarCenterVal', { pct: hClear }, `晴空 ${hClear}%`, `${hClear}%`);
   const rMid = R_MIN + 0.5 * (R_MAX - R_MIN);
 
   // Pick the clearest diagonal quadrant (NE, SW, SE, NW) for ring distance labels so they never collide with town pills
@@ -682,16 +685,16 @@ export function buildCompassRadarSVG(dirResults, originPos, lang) {
     <circle cx="${CX}" cy="${CY}" r="${R_MAX}" fill="none" stroke="var(--chart-grid)" stroke-dasharray="2 4"/>
     <circle cx="${CX}" cy="${CY}" r="${rMid.toFixed(1)}" fill="none" stroke="var(--chart-grid)" stroke-dasharray="3 4"/>
     ${radialGuides}
-    <text x="${CX}" y="22" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'N' : '北'}</text>
-    <text x="298" y="${CY + 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'E' : '東'}</text>
-    <text x="${CX}" y="311" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'S' : '南'}</text>
-    <text x="22" y="${CY + 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${en ? 'W' : '西'}</text>
+    <text x="${CX}" y="22" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${tx(L, 'chart.dirN', null, '北', 'N')}</text>
+    <text x="298" y="${CY + 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${tx(L, 'chart.dirE', null, '東', 'E')}</text>
+    <text x="${CX}" y="311" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${tx(L, 'chart.dirS', null, '南', 'S')}</text>
+    <text x="22" y="${CY + 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="600">${tx(L, 'chart.dirW', null, '西', 'W')}</text>
     <text x="${midLblX}" y="${midLblY}" text-anchor="${bestQuad.anchor}" fill="var(--muted)" font-size="10" font-weight="500">${midRingKm} km</text>
     <text x="${maxLblX}" y="${maxLblY}" text-anchor="${bestQuad.anchor}" fill="var(--muted)" font-size="10" font-weight="500">${scaleMaxKm} km</text>
     ${closedMarks}
     ${beaconsSvg}
     <circle cx="${CX}" cy="${CY}" r="38" fill="var(--bg)" stroke="${hCol}" stroke-width="2"/>
-    <text x="${CX}" y="${CY - 6}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="500">${en ? 'Here (3h)' : '目前 3h'}</text>
+    <text x="${CX}" y="${CY - 6}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="500">${tx(L, 'chart.here3h', null, '目前 3h', 'Here (3h)')}</text>
     <text x="${CX}" y="${CY + 14}" text-anchor="middle" fill="${hCol}" font-size="14" font-weight="600">${hTxt}</text>
   `;
 }
@@ -727,7 +730,7 @@ export function buildAuroraFactorIcon(auroraScore = 0) {
   if (a >= 35) {
     return `<svg viewBox="0 0 16 16" fill="none" stroke="${col}" stroke-width="1.45" stroke-linecap="round"><path d="M4.5 12.5V8M8 12.5V5.8M11.5 12.5V8.5"/><path d="M3 13.5h10" opacity="0.35"/></svg>`;
   }
-  return `<svg viewBox="0 0 16 16" fill="none" stroke="${col}" stroke-width="1.4" stroke-linecap="round"><path d="M5 12.5V10M8 12.5V8.8M11 12.5V10.4"/><path d="M3 13.5h10" opacity="0.35"/></svg>`;
+  return `<svg viewBox="0 0 16 16" fill="none" stroke="${col}" stroke-width="1.4" stroke-linecap="round"><path d="M5 12.5V10M8 12.5V8.8M11.5 12.5V10.4"/><path d="M3 13.5h10" opacity="0.35"/></svg>`;
 }
 
 /**
@@ -789,7 +792,8 @@ export function buildOutlookSkyIcon(opts) {
  * (Quiet -> Building -> Burst likely) with zero space-physics jargon on the main surface.
  */
 export function buildSolarWindMeterHtml(opts) {
-  const { bz = null, speed = null, energy = null, en = false } = (opts && typeof opts === 'object') ? opts : {};
+  const { bz = null, speed = null, energy = null, en = false, lang = null } = (opts && typeof opts === 'object') ? opts : {};
+  const L = resolveLang(lang ?? (en ? 'en' : 'zh'), 'zh');
   const hasE = energy !== null && Number.isFinite(Number(energy));
   const hasBz = bz !== null && Number.isFinite(Number(bz));
   if (!hasE && !hasBz) return '';
@@ -799,10 +803,10 @@ export function buildSolarWindMeterHtml(opts) {
   const isStrong = rawE >= 62;
   const isBuild = rawE >= 25;
   const dotCol = isStrong ? 'var(--green)' : (isBuild ? 'var(--amber)' : 'var(--muted)');
-  const l1 = en ? 'Quiet' : '平靜';
-  const l2 = en ? 'Building' : '增強';
-  const l3 = en ? 'Burst likely' : '可能爆發';
-  const aria = en ? `Aurora burst signal ${posPct}%` : `極光爆發訊號強度 ${posPct}%`;
+  const l1 = tx(L, 'chart.swQuiet', null, '平靜', 'Quiet');
+  const l2 = tx(L, 'chart.swBuilding', null, '增強', 'Building');
+  const l3 = tx(L, 'chart.swBurst', null, '可能爆發', 'Burst likely');
+  const aria = tx(L, 'chart.swAria', { pct: posPct }, `極光爆發訊號強度 ${posPct}%`, `Aurora burst signal ${posPct}%`);
   return `
     <div class="sw-meter-track" role="img" aria-label="${escSvg(aria)}">
       <div class="sw-meter-grad"></div>
@@ -817,8 +821,7 @@ export function buildSolarWindMeterHtml(opts) {
 }
 
 /** Ground Magnetometer Waveform SVG (signed ΔBx/ΔH bay drop for FMI/USGS, unsigned |ΔB| magnitude for AuroraWatch UK) */
-export function buildFmiMagChartSVG(fmiMag, timeZone = 'Europe/Oslo', lang) {
-  const en = isEn(lang);
+export function buildFmiMagChartSVG(fmiMag, timeZone = 'Europe/Oslo') {
   const rawSeries = Array.isArray(fmiMag?.series) ? fmiMag.series : [];
   const series = rawSeries.filter(p => p && typeof p === 'object' && Number.isFinite(p.tMs));
   if (series.length < 4) return '';

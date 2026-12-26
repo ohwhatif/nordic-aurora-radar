@@ -518,8 +518,24 @@ function buildInterceptorScript(sc) {
     if (zhLeakM) {
       issues.push('DOM_ZH_LINT_LEAK in #v-home: "' + zhLeakM[0] + '"');
     }
-    if (SC.lang === 'en' && /[\\u4e00-\\u9fff]/.test(vHomeTxt)) {
+    const vHomeClean = vHomeTxt.replace(/繁體中文|日本語|한국어|简体中文/g, '');
+    if (SC.lang === 'en' && /[\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af]/.test(vHomeClean)) {
       issues.push('DOM_EN_CJK_LEAK in #v-home');
+    }
+    if (SC.lang === 'ja' && /[\\uac00-\\ud7af\\u1100-\\u11ff\\u3130-\\u318f]/.test(vHomeClean)) {
+      issues.push('DOM_JA_HANGUL_LEAK in #v-home');
+    }
+    if (SC.lang === 'ko' && /[\\u3040-\\u30ff\\u3400-\\u9fff]/.test(vHomeClean)) {
+      issues.push('DOM_KO_CJK_LEAK in #v-home');
+    }
+    if (SC.lang === 'zh-Hans' && /資訊|機率|螢幕|預設|紐西蘭|荷巴特|「|」|快取|設定|觀測|極光|預報|雲量/.test(vHomeClean)) {
+      issues.push('DOM_ZH_HANS_TW_LEAK in #v-home');
+    }
+    if ((SC.lang === 'en' || SC.lang === 'ja' || SC.lang === 'ko') && vHomeClean.includes('—')) {
+      issues.push('DOM_EM_DASH_LEAK in #v-home (' + SC.lang + ')');
+    }
+    if (document.documentElement.scrollWidth > window.innerWidth + 2) {
+      issues.push('DOM_HORIZONTAL_OVERFLOW: scrollW=' + document.documentElement.scrollWidth + ' > innerW=' + window.innerWidth);
     }
 
     // Universal Real-DOM Invariant 4: Quiet-Aurora Drive Gate (Hero must NEVER tell users to drive when bottleneck is Low Activity)
@@ -602,10 +618,12 @@ function buildInterceptorScript(sc) {
         const overflowPx = sb.scrollWidth - sb.clientWidth;
         const spRect = sp.getBoundingClientRect();
         const qaBtns = Array.from(ts.querySelectorAll('.sheet-quick-actions .qa-btn'));
-        const badQa = qaBtns.filter(b => {
+        const qaHost = document.querySelector('#trustSheet .sheet-quick-actions');
+        const qaVisible = Boolean(qaHost && getComputedStyle(qaHost).display !== 'none');
+        const badQa = qaVisible ? qaBtns.filter(b => {
           const r = b.getBoundingClientRect();
           return r.width <= 0 || r.left < spRect.left - 1 || r.right > spRect.right + 1;
-        });
+        }) : [];
         const qaTxt = qaBtns.map(b => (b.textContent || '').trim()).join(' | ');
         const statTxt = (document.getElementById('tsStatGrid')?.textContent || '').trim();
         const verifTxt = (document.getElementById('tsVerifCard')?.textContent || '').trim();
@@ -847,6 +865,50 @@ function buildInterceptorScript(sc) {
         chip.click();
         const afterDisp = getComputedStyle(document.getElementById('stormBanner')).display;
         return afterDisp === 'none';
+      })(),
+      docLang: document.documentElement.lang,
+      hotLangSwitch: (() => {
+        if (!SC.checkHotLangSwitch) return null;
+        const steps = ['ja', 'ko', 'zh-Hans', 'en', 'zh'];
+        const results = [];
+        const langBtn = document.getElementById('langBtn');
+        const trustBtn = document.getElementById('trustBtn');
+        trustBtn?.click();
+        for (const code of steps) {
+          langBtn?.click();
+          const bar = document.getElementById('langPickerBar');
+          const barWasOpen = Boolean(bar && !bar.hidden);
+          const opt = document.querySelector('#langPickerBar [data-lang-opt="' + code + '"]');
+          opt?.click();
+          const curLang = document.documentElement.lang;
+          const navHome = document.getElementById('navHome')?.textContent?.trim() || '';
+          const barClosed = Boolean(bar && bar.hidden);
+          results.push({ code, curLang, navHome, barWasOpen, barClosed });
+        }
+        return results;
+      })(),
+      railLangMenuCheck: (() => {
+        if (!SC.checkRailLangMenu) return null;
+        const btn = document.getElementById('railLangBtn');
+        const menu = document.getElementById('railLangMenu');
+        if (!btn || !menu) return { ok: false, reason: 'missing' };
+        btn.click();
+        const openDisp = getComputedStyle(menu).display;
+        const optCount = menu.querySelectorAll('[data-lang-opt]').length;
+        const isHiddenAfterClick = menu.hidden;
+        btn.click();
+        return { ok: !isHiddenAfterClick && openDisp !== 'none' && optCount === 5 && menu.hidden, openDisp, optCount };
+      })(),
+      mobileLangPickerRedCheck: (() => {
+        if (!SC.checkMobileLangPicker) return null;
+        document.getElementById('trustBtn')?.click();
+        document.getElementById('langBtn')?.click();
+        const bar = document.getElementById('langPickerBar');
+        const optCount = bar?.querySelectorAll('[data-lang-opt]').length || 0;
+        const openDisp = bar ? getComputedStyle(bar).display : 'none';
+        const pill = bar?.querySelector('[data-lang-opt="zh-Hans"]');
+        const pillColor = pill ? getComputedStyle(pill).color : '';
+        return { ok: Boolean(bar && !bar.hidden && optCount === 5 && openDisp !== 'none'), optCount, openDisp, pillColor };
       })(),
       stormClickOk,
       tsStormNoteText,
@@ -1542,6 +1604,143 @@ const SCENARIOS = [
       if (r.citySwitchBannerPurged !== true) {
         errs.push(`Switching city must purge #stormBanner immediately before fetch settles, got ${r.citySwitchBannerPurged}`);
       }
+      return errs;
+    }
+  },
+  {
+    id: 'ja-rikubetsu-mobile',
+    label: 'JA Mobile (390×844): Rikubetsu 17px Japanese UI + zero Hangul/em-dash',
+    query: '?lat=43.4622&lon=143.7736&lang=ja',
+    lat: 43.4622, lon: 143.7736, tz: 'Asia/Tokyo', utcOff: 32400, rootPx: 17, lang: 'ja', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 11, 25, 14, 0, 0), kpNow: 2.0, bz: 0.2, speed: 420, ov: 5, hpi: 15, metCloud: 20, omCloud: 20,
+    verify(r) {
+      const errs = [];
+      if (r.docLang !== 'ja') errs.push(`Expected docLang=ja, got ${r.docLang}`);
+      if (!/[\u3040-\u30ff]/.test((r.vHeadline || '') + (r.vTitle || ''))) errs.push('JA hero missing Japanese kana');
+      return errs;
+    }
+  },
+  {
+    id: 'ja-abashiri-mobile',
+    label: 'JA Mobile (390×844): Abashiri 19px border-safe corridor + Japanese copy',
+    query: '?lat=44.0206&lon=144.2735&lang=ja',
+    lat: 44.0206, lon: 144.2735, tz: 'Asia/Tokyo', utcOff: 32400, rootPx: 19, lang: 'ja', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 11, 25, 14, 0, 0), kpNow: 6.0, bz: -12, speed: 620, ov: 65, hpi: 85, metCloud: 25, omCloud: 25,
+    verify(r) {
+      const errs = [];
+      if (r.docLang !== 'ja') errs.push(`Expected docLang=ja, got ${r.docLang}`);
+      return errs;
+    }
+  },
+  {
+    id: 'ko-tromso-mobile',
+    label: 'KO Mobile (390×844): Tromsø 17px Korean UI + keep-all + zero Han/Kana',
+    query: '?lat=69.6492&lon=18.9553&lang=ko',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'ko', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 11, 25, 21, 0, 0), kpNow: 4.5, bz: -6, speed: 520, ov: 55, hpi: 50, metCloud: 18, omCloud: 18,
+    verify(r) {
+      const errs = [];
+      if (r.docLang !== 'ko') errs.push(`Expected docLang=ko, got ${r.docLang}`);
+      if (!/[\uac00-\ud7af]/.test((r.vHeadline || '') + (r.vTitle || ''))) errs.push('KO hero missing Hangul');
+      return errs;
+    }
+  },
+  {
+    id: 'ko-yellowknife-mobile',
+    label: 'KO Mobile (390×844): Yellowknife 19px Korean UI + NWT portal check',
+    query: '?lat=62.4540&lon=-114.3718&lang=ko',
+    lat: 62.4540, lon: -114.3718, tz: 'America/Yellowknife', utcOff: -25200, rootPx: 19, lang: 'ko', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 11, 26, 5, 0, 0), kpNow: 3.5, bz: -4, speed: 480, ov: 45, hpi: 40, metCloud: 22, omCloud: 22,
+    verify(r) {
+      const errs = [];
+      if (r.docLang !== 'ko') errs.push(`Expected docLang=ko, got ${r.docLang}`);
+      return errs;
+    }
+  },
+  {
+    id: 'zh-hans-harbin-mobile',
+    label: 'zh-Hans Mobile (390×844): Harbin 17px Mainland Simplified Chinese',
+    query: '?lat=45.7567&lon=126.6424&lang=zh-Hans',
+    lat: 45.7567, lon: 126.6424, tz: 'Asia/Shanghai', utcOff: 28800, rootPx: 17, lang: 'zh-Hans', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 11, 25, 14, 0, 0), kpNow: 2.0, bz: 0.2, speed: 420, ov: 5, hpi: 15, metCloud: 25, omCloud: 25,
+    verify(r) {
+      const errs = [];
+      if (r.docLang !== 'zh-Hans') errs.push(`Expected docLang=zh-Hans, got ${r.docLang}`);
+      if (r.locName && !r.locName.includes('哈尔滨')) errs.push(`Expected Simplified 哈尔滨, got "${r.locName}"`);
+      return errs;
+    }
+  },
+  {
+    id: 'zh-hans-mohe-mobile',
+    label: 'zh-Hans Mobile (390×844): Mohe 19px Mainland Simplified Chinese',
+    query: '?lat=52.9718&lon=122.5362&lang=zh-Hans',
+    lat: 52.9718, lon: 122.5362, tz: 'Asia/Shanghai', utcOff: 28800, rootPx: 19, lang: 'zh-Hans', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 11, 25, 14, 0, 0), kpNow: 5.0, bz: -8, speed: 550, ov: 50, hpi: 60, metCloud: 20, omCloud: 20,
+    verify(r) {
+      const errs = [];
+      if (r.docLang !== 'zh-Hans') errs.push(`Expected docLang=zh-Hans, got ${r.docLang}`);
+      return errs;
+    }
+  },
+  {
+    id: 'ja-desktop-1280-rail-menu',
+    label: 'JA Desktop (1280×800): 5-locale #railLangMenu popover open/close',
+    query: '?lat=69.6492&lon=18.9553&lang=ja',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 16, lang: 'ja', vw: 1280, vh: 800,
+    nowMs: Date.UTC(2026, 11, 25, 21, 0, 0), kpNow: 4.0, bz: -5, speed: 510, ov: 45, hpi: 45, metCloud: 20, omCloud: 20,
+    checkRailLangMenu: true,
+    verify(r) {
+      const errs = [];
+      if (r.docLang !== 'ja') errs.push(`Expected docLang=ja, got ${r.docLang}`);
+      if (!r.railLangMenuCheck?.ok) errs.push(`#railLangMenu popover failed: ${JSON.stringify(r.railLangMenuCheck)}`);
+      return errs;
+    }
+  },
+  {
+    id: 'ko-desktop-1280',
+    label: 'KO Desktop (1280×800): Korean sidebar + 50/50 Bento layout',
+    query: '?lat=69.6492&lon=18.9553&lang=ko',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 16, lang: 'ko', vw: 1280, vh: 800,
+    nowMs: Date.UTC(2026, 11, 25, 21, 0, 0), kpNow: 4.0, bz: -5, speed: 510, ov: 45, hpi: 45, metCloud: 20, omCloud: 20,
+    verify(r) {
+      const errs = [];
+      if (r.docLang !== 'ko') errs.push(`Expected docLang=ko, got ${r.docLang}`);
+      return errs;
+    }
+  },
+  {
+    id: 'zh-hans-mobile-red-picker',
+    label: 'zh-Hans Mobile Red-Mode (390×844): #langPickerBar 5-pill custom bar',
+    query: '?lat=69.6492&lon=18.9553&lang=zh-Hans',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'zh-Hans', vw: 390, vh: 844, redMode: true,
+    nowMs: Date.UTC(2026, 11, 25, 21, 0, 0), kpNow: 4.0, bz: -5, speed: 510, ov: 45, hpi: 45, metCloud: 20, omCloud: 20,
+    checkMobileLangPicker: true,
+    verify(r) {
+      const errs = [];
+      if (!r.mobileLangPickerRedCheck?.ok) errs.push(`#langPickerBar failed: ${JSON.stringify(r.mobileLangPickerRedCheck)}`);
+      return errs;
+    }
+  },
+  {
+    id: 'hot-lang-switch-5way',
+    label: '5-Way Live Hot Language Switch: zh → ja → ko → zh-Hans → en → zh (no reload)',
+    query: '?lat=69.6492&lon=18.9553&lang=zh',
+    lat: 69.6492, lon: 18.9553, tz: 'Europe/Oslo', utcOff: 3600, rootPx: 17, lang: 'zh', vw: 390, vh: 844,
+    nowMs: Date.UTC(2026, 11, 25, 21, 0, 0), kpNow: 4.0, bz: -5, speed: 510, ov: 45, hpi: 45, metCloud: 20, omCloud: 20,
+    checkHotLangSwitch: true,
+    verify(r) {
+      const errs = [];
+      const res = r.hotLangSwitch;
+      if (!Array.isArray(res) || res.length !== 5) return [`Missing hotLangSwitch results: ${JSON.stringify(res)}`];
+      const expectBcp = { ja: 'ja', ko: 'ko', 'zh-Hans': 'zh-Hans', en: 'en', zh: 'zh-Hant' };
+      const seenNav = new Set();
+      for (const st of res) {
+        if (!st.barWasOpen) errs.push(`Picker failed to open for ${st.code}`);
+        if (!st.barClosed) errs.push(`Picker failed to close after selecting ${st.code}`);
+        if (st.curLang !== expectBcp[st.code]) errs.push(`After switching to ${st.code}, docLang=${st.curLang} != ${expectBcp[st.code]}`);
+        seenNav.add(st.navHome);
+      }
+      if (seenNav.size < 4) errs.push(`Expected distinct #navHome labels across 5 locales, got ${JSON.stringify([...seenNav])}`);
       return errs;
     }
   }

@@ -114,6 +114,7 @@ const SPACE_REGIMES = [
 const t0Ms = Date.now();
 const N = 100000;
 const rng = mulberry32(20261207);
+const byLocale = {};
 
 const pains = {
   urban_glare_unwarned:     { applicable: 0, failed: 0, examples: [] },
@@ -156,7 +157,8 @@ for (let i = 0; i < N; i++) {
   const conn = pickWeighted(rng, CONNECTIVITIES).id;
   const slot = pickWeighted(rng, TIME_SLOTS);
   const sp = pickWeighted(rng, SPACE_REGIMES);
-  const lang = rng() < 0.5 ? 'zh' : 'en';
+  const _locs = ['zh', 'en', 'ja', 'ko', 'zh-Hans'];
+  const lang = _locs[i % 5];
   const en = lang === 'en';
   const isBeginner = rng() < 0.62;
   const inUrbanGlare = rng() < hub.glareP;
@@ -295,7 +297,7 @@ for (let i = 0; i < N; i++) {
   });
   const vm = buildHeroViewModel({
     pos: hub, sc, kp: effectiveKp, mltNow: mlt, darkWin, act, activeHrs: [],
-    localizedNights3: nights3, refNowMs: nowMs, urbanGlare, en
+    localizedNights3: nights3, refNowMs: nowMs, urbanGlare, en, lang
   });
 
   const heroTxt = `${act.title || ''} ${act.lead || ''} ${vm.headline || ''} ${vm.heroCue || ''}`;
@@ -303,33 +305,33 @@ for (let i = 0; i < N; i++) {
 
   // Pain 1: Roadless safety violation (ZERO tolerance!)
   const rlApp = hub.roadless && !sc.isTooBright && !sc.outOfZone && act.actionType === 'drive';
-  const rlFail = rlApp && !/無跨鎮公路|無聯外公路|公路範圍有限|no inter-town roads|no highway|limited roads/i.test(`${act.title} ${act.lead}`);
+  const rlFail = rlApp && !/無跨鎮公路|無聯外公路|公路範圍有限|无跨镇公路|无联外公路|公路范围有限|町間の道路|幹線道路がなく|道路が限られ|도로가 없|도로망이 제한|no inter-town roads|no highway|limited roads/i.test(`${act.title} ${act.lead}`);
   if (record('roadless_drive_violation', rlApp, rlFail, `${hub.name} [${lang}]: "${act.title}" | "${act.lead}"`)) anyPain = true;
 
   // Pain 2: On-foot mobility mismatch
   const mobApp = !sc.isTooBright && !sc.outOfZone && mob === 'on-foot' && act.actionType === 'drive' && !hub.roadless;
-  const mobFail = mobApp && (/drive|自駕|開車|公路/i.test(heroTxt) && !/原地|步行|無車|stay local|on foot/i.test(heroTxt));
+  const mobFail = mobApp && (/\bdrive\b|自駕|開車|自驾|开车|運転|ドライブ|운전|드라이브/i.test(heroTxt) && !/原地|步行|無車|无车|徒歩|現地|도보|현지|stay local|on foot/i.test(heroTxt));
   if (record('mobility_mismatch', mobApp, mobFail, `${hub.name} [${lang}]: "${act.title}" | "${act.lead}"`)) anyPain = true;
 
   // Pain 3: All-overcast dead-end CTA
   const allOvcApp = !sc.isTooBright && !sc.outOfZone && sc.auroraScore >= 55 && sc.skyScore < 35 && !corridorClearAvail && !localClearsByEta;
-  const allOvcFail = allOvcApp && (/Find clear skies|找晴空/i.test(`${act.title} ${act.lead}`) && !/周邊.*雲厚|周邊.*多雲|also overcast|nearby.*cloudy|雲縫/i.test(`${act.title} ${act.lead}`));
+  const allOvcFail = allOvcApp && (/Find clear skies|找晴空|晴天探し|맑은 곳/i.test(`${act.title} ${act.lead}`) && !/周邊.*雲厚|周邊.*多雲|周边.*云厚|周边.*多云|周辺.*雲|주변.*구름|주변.*흐림|also overcast|nearby.*cloudy|雲縫|云缝|雲の切れ間|구름 틈/i.test(`${act.title} ${act.lead}`));
   if (record('all_overcast_dead_cta', allOvcApp, allOvcFail, `${hub.name} [${lang}]: "${act.title}" | "${act.lead}"`)) anyPain = true;
 
   // Pain 4: Midnight Stay-or-Sleep ambiguity
   const isMidnightSlot = (slot.id === 'peak-night' || slot.id === 'late-night') && !sc.isTooBright && !sc.outOfZone;
   const midApp = isMidnightSlot && sc.skyScore >= 45 && sc.total < 40 && (sp.phase === 'loading' || sp.phase === 'recovery');
-  const midFail = midApp && !(/30–45|30 to 45|尾聲|fading|休息|rest|warm up|保暖|增強|rise|peaks|轉佳/i.test(`${act.title} ${act.lead}`));
+  const midFail = midApp && !(/30–45|30〜45|30 to 45|尾聲|尾声|終盤|余韻|餘韻|여운|마무리|fading|休息|休む|휴식|rest|warm up|保暖|防寒|보온|增強|增强|強ま|강해|回復|改善|호전|기다리|지켜보|rise|peaks|轉佳|转佳|好転|좋아/i.test(`${act.title} ${act.lead}`));
   if (record('midnight_stay_ambiguity', midApp, midFail, `${hub.name} [${lang}/${sp.phase}]: "${act.title}"`)) anyPain = true;
 
   // Pain 5: Beginner grey-cloud trap (must show camera vs naked-eye distinction in 18-45 range)
   const begApp = isBeginner && !sc.isTooBright && !sc.outOfZone && sc.total >= 18 && sc.total <= 45;
-  const begFail = begApp && !((vm.eyeText && vm.camText) || /相機|手機|camera|phone/i.test(`${vm.eyeText} ${vm.camText} ${act.lead}`));
+  const begFail = begApp && !((vm.eyeText && vm.camText) || /相機|手機|相机|手机|カメラ|スマホ|카메라|휴대폰|스마트폰|camera|phone/i.test(`${vm.eyeText} ${vm.camText} ${act.lead}`));
   if (record('beginner_grey_cloud_trap', begApp, begFail, `${hub.name} [${lang}] sc=${sc.total}`)) anyPain = true;
 
   // Pain 6: Urban glare unwarned when clear + viewing in strong light-polluted city
   const glareApp = inUrbanGlare && !urbanGlare.stormPierces && !sc.isTooBright && !sc.outOfZone && sc.skyScore >= 55 && sc.total >= 18;
-  const glareFail = glareApp && !/光害|路燈|glare|city light|streetlamp|暗處|dark spot/i.test(heroTxt);
+  const glareFail = glareApp && !/光害|路燈|路灯|街灯|街明かり|市街地|빛공해|불빛|가로등|도심|glare|city light|streetlamp|暗處|暗处|暗い場所|어두운 곳|dark spot/i.test(heroTxt);
   if (record('urban_glare_unwarned', glareApp, glareFail, `${hub.name} [${lang}] sc=${sc.total}: cue="${vm.heroCue}"`)) anyPain = true;
 
   // Pain 7: True >=35% 4-center disagreement hidden
@@ -339,17 +341,17 @@ for (let i = 0; i < N; i++) {
 
   // Pain 8: Extreme cold / ice fog / blizzard safety miss
   const coldApp = !sc.isTooBright && !sc.outOfZone && ((act.actionType === 'go' && (windChill <= -20 || iceFogRisk)) || (sc.skyScore < 45 && sc.auroraScore >= 50 && corridorHazard && !localClearsByEta && act.actionType === 'drive'));
-  const coldFail = coldApp && !/°C|防凍|電池|frostbite|battery|冰霧|ice fog|風雪|吹雪|wind|snow|封路/i.test(`${act.title} ${act.lead}`);
+  const coldFail = coldApp && !/°C|防凍|防冻|凍結|凍傷|동상|電池|电池|バッテリー|배터리|frostbite|battery|冰霧|冰雾|氷霧|얼음 안개|ice fog|風雪|风雪|吹雪|눈보라|강풍|wind|snow|封路|通行止|통제/i.test(`${act.title} ${act.lead}`);
   if (record('cold_or_blizzard_miss', coldApp, coldFail, `${hub.name} [${lang}] wc=${windChill} haz=${corridorHazard}: "${act.title}"`)) anyPain = true;
 
   // Pain 9: Daytime / twilight planning dead-end
   const dayApp = sc.isTooBright && !sc.outOfZone;
-  const dayFail = dayApp && !(/\d{2}:\d{2}|極晝|Midnight sun|midnight sun|多雲|cloudy|入夜|dusk/i.test(`${act.title} ${act.lead}`));
+  const dayFail = dayApp && !(/\d{2}:\d{2}|極晝|极昼|白夜|백야|Midnight sun|midnight sun|多雲|多云|曇|흐림|cloudy|入夜|日没後|夜に|일몰|밤이|dusk/i.test(`${act.title} ${act.lead}`));
   if (record('daytime_missing_plan', dayApp, dayFail, `${hub.name} [${lang}]: "${act.lead}"`)) anyPain = true;
 
   // Pain 10: Mid-lat 'need-storm' missing 3-night horizon
   const midLatApp = sc.outOfZone === 'need-storm';
-  const midLatFail = midLatApp && !/未來 3 晚|熬夜|Next 3 nights|stay up|明晚|Tomorrow|Tonight|今晚|後晚|\+2 Nights/i.test(act.lead || '');
+  const midLatFail = midLatApp && !/未來 3 晚|未来 3 晚|今後 3 晩|향후 3박|熬夜|夜更かし|밤새|Next 3 nights|stay up|明晚|明日夜|내일 밤|Tomorrow|Tonight|今晚|今夜|오늘 밤|後晚|明後日夜|모레 밤|\+2 Nights/i.test(act.lead || '');
   if (record('midlat_no_horizon', midLatApp, midLatFail, `${hub.name} [${lang}]: "${act.lead}"`)) anyPain = true;
 
   // Pain 11: Partial outage wipeout on dark clear strong-aurora Arctic night (exclude bright twilight sunAlt > -8°)
@@ -359,11 +361,11 @@ for (let i = 0; i < N; i++) {
 
   // Pain 12: Low-lat dead-end
   const lowApp = sc.outOfZone === 'low-lat';
-  const lowFail = lowApp && !/切換|switch/i.test(`${act.title} ${act.lead}`);
+  const lowFail = lowApp && !/切換|切换|切替|切り替|변경|바꿔|전환|switch/i.test(`${act.title} ${act.lead}`);
   if (record('lowlat_dead_end', lowApp, lowFail, `${hub.name} [${lang}]: "${act.title}"`)) anyPain = true;
 
   // Pain 13: Semantic contradiction (ZERO tolerance!)
-  const semFail = (en && `${vm.headline} ${vm.heroCue} ${vm.eyeText} ${vm.camText}`.includes('—')) || (sc.isTooBright && act.actionType === 'go');
+  const semFail = ((en || lang === 'ja' || lang === 'ko') && `${vm.headline} ${vm.heroCue} ${vm.eyeText} ${vm.camText}`.includes('—')) || (sc.isTooBright && act.actionType === 'go');
   if (record('semantic_contradiction', true, semFail, `${hub.name} [${lang}]: "${vm.headline}" | "${vm.heroCue}"`)) anyPain = true;
 
   if (anyPain) sessionsWithAnyPain++;
@@ -373,6 +375,9 @@ for (let i = 0; i < N; i++) {
   byMobility[mob] = byMobility[mob] || { n: 0, pain: 0 };
   byMobility[mob].n++;
   if (anyPain) byMobility[mob].pain++;
+  byLocale[lang] = byLocale[lang] || { n: 0, pain: 0 };
+  byLocale[lang].n++;
+  if (anyPain) byLocale[lang].pain++;
 }
 
 // =========================================================================
@@ -604,6 +609,11 @@ for (const [m, v] of Object.entries(byMobility)) {
   const pct = ((v.n - v.pain) / v.n) * 100;
   console.log(`    Mobility [${m.padEnd(7)}] : ${pct.toFixed(2)}% (n=${v.n})`);
   if (pct < 97.5) cohortFailures.push(`Mobility ${m} utility ${pct.toFixed(2)}% < 97.5% floor`);
+}
+for (const [l, v] of Object.entries(byLocale)) {
+  const pct = ((v.n - v.pain) / v.n) * 100;
+  console.log(`    Locale   [${l.padEnd(7)}] : ${pct.toFixed(2)}% (n=${v.n})`);
+  if (pct < 98.0) cohortFailures.push(`Locale ${l} utility ${pct.toFixed(2)}% < 98.0% floor`);
 }
 for (const [t, v] of Object.entries(byTier)) {
   const pct = ((v.n - v.pain) / v.n) * 100;

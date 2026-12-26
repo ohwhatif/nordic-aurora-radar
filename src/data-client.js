@@ -1232,13 +1232,24 @@ export async function reverseGeocodeBilingual(lat, lon) {
 
 export async function reverseGeocodeSingle(lat, lon, lang) {
   try {
-    if (lang === 'en') {
+    const code = (typeof lang === 'string' && lang.trim()) ? lang.trim() : 'zh';
+    if (code === 'en') {
       const res = await fetchWithTimeout(
         `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`,
         { timeoutMs: 4000 }
       );
       const enJson = await safeJson(res);
       return enJson ? formatReverseGeo(enJson, 'en') : null;
+    }
+    if (code === 'ja' || code === 'ko' || code === 'zh-Hans') {
+      const bcp = code === 'zh-Hans' ? 'zh-Hans' : code;
+      const [locRes, enRes] = await Promise.all([
+        fetchWithTimeout(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=${bcp}`, { timeoutMs: 4000 }).catch(() => null),
+        fetchWithTimeout(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`, { timeoutMs: 4000 }).catch(() => null)
+      ]);
+      const locJson = await safeJson(locRes);
+      const enJson = await safeJson(enRes);
+      return (locJson || enJson) ? formatReverseGeo(locJson || enJson, code, enJson) : null;
     }
     const { zhName } = await reverseGeocodeBilingual(lat, lon);
     return zhName;
@@ -1247,12 +1258,18 @@ export async function reverseGeocodeSingle(lat, lon, lang) {
   }
 }
 
-/** Search up to 5 deduplicated candidate cities by Chinese alias or Latin spelling via Open-Meteo geocoding */
+const NON_LATIN_RE = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/;
+
+/** Search up to 5 deduplicated candidate cities by multi-script (ZH/JA/KO) alias or Latin spelling via Open-Meteo geocoding */
 export async function geocodeCityCandidates(rawQuery, maxCount = 5) {
   const qNorm = normalizeChineseCityQuery(rawQuery);
   if (!qNorm) return [];
   const count = Math.max(1, Math.min(8, maxCount));
-  const queryLang = hasCjkChars(qNorm) ? 'zh' : 'en';
+  const queryLang = /[\u3040-\u30FF]/.test(qNorm)
+    ? 'ja'
+    : (/[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/.test(qNorm)
+        ? 'ko'
+        : (hasCjkChars(qNorm) ? 'zh' : 'en'));
   let r = await fetchWithTimeout(
     `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(qNorm)}&count=${count}&language=${queryLang}`,
     { timeoutMs: 4500 }
@@ -1268,7 +1285,7 @@ export async function geocodeCityCandidates(rawQuery, maxCount = 5) {
       d = await safeJson(r);
     }
   }
-  if (!d?.results?.length && queryLang === 'zh') {
+  if (!d?.results?.length && queryLang !== 'en') {
     r = await fetchWithTimeout(
       `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(qNorm)}&count=${count}&language=en`,
       { timeoutMs: 4500 }
@@ -1288,9 +1305,12 @@ export async function geocodeCityCandidates(rawQuery, maxCount = 5) {
     const fallbackEn = (g.country && g.country !== g.name) ? `${g.country} · ${g.name}` : g.name;
     out.push({
       name: matched ? matched.zh : fallbackZh,
-      nameEn: matched ? matched.en : (hasCjkChars(fallbackEn) ? `${g.latitude.toFixed(2)}°, ${g.longitude.toFixed(2)}°` : fallbackEn),
+      nameEn: matched ? matched.en : (NON_LATIN_RE.test(fallbackEn) ? `${g.latitude.toFixed(2)}°, ${g.longitude.toFixed(2)}°` : fallbackEn),
+      ...(!matched && queryLang === 'ja' ? { nameJa: fallbackEn } : {}),
+      ...(!matched && queryLang === 'ko' ? { nameKo: fallbackEn } : {}),
       admin1: g.admin1 || '',
       country: g.country || '',
+      countryCode: g.country_code || '',
       countryZh: countryZh || g.country || '',
       lat: g.latitude,
       lon: g.longitude,

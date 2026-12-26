@@ -23,6 +23,9 @@ import {
   buildSolarWindMeterHtml
 } from '../src/charts.js';
 import { computeBallisticCoupling } from '../src/aurora-engine.js';
+import { LOCALE_META, TERMS, term } from '../src/glossary.js';
+import { STATIC_TEXT_MAP } from '../src/i18n.js';
+import { tStatic, tx } from '../src/locale-runtime.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -72,6 +75,12 @@ function buildPageHtml({
   safeTop = 0, safeBottom = 0, safeLeft = 0, safeRight = 0, mode = 'prime', redMode = false, lang = 'zh', swExpanded = false
 }) {
   const en = lang === 'en';
+  const L = LOCALE_META[lang] ? lang : 'zh';
+  const bcp47 = LOCALE_META[L].bcp47;
+  const ts = (id) => {
+    const pair = STATIC_TEXT_MAP[id];
+    return pair ? tStatic(id, L, pair[0], pair[1]) : '';
+  };
   const isCloudy = mode === 'cloudy';
   const skySvg = isCloudy
     ? buildSkySceneSVG({ cloudPct: 86, auroraScore: 20, moonUp: true, moonPct: 78, isTooBright: false })
@@ -85,10 +94,10 @@ function buildPageHtml({
     ? buildMoonPhaseIcon({ pct: 78, up: true, waxing: true, isTooBright: false })
     : buildMoonPhaseIcon({ pct: 14, up: false, waxing: true, isTooBright: false });
   const swMeterHtml = swExpanded
-    ? buildSolarWindMeterHtml({ bz: -3.8, speed: 480, energy: bzBalSample.energy120[119], en })
+    ? buildSolarWindMeterHtml({ bz: -3.8, speed: 480, energy: bzBalSample.energy120[119], en, lang: L })
     : (isCloudy
-        ? buildSolarWindMeterHtml({ bz: 2.8, speed: 365, en })
-        : buildSolarWindMeterHtml({ bz: -6.8, speed: 540, en }));
+        ? buildSolarWindMeterHtml({ bz: 2.8, speed: 365, en, lang: L })
+        : buildSolarWindMeterHtml({ bz: -6.8, speed: 540, en, lang: L }));
 
   const nights = [
     {
@@ -152,7 +161,7 @@ function buildPageHtml({
     ? `<button id="vActionBtn" class="hero-cta" type="button"><span class="cta-txt"><span>${en ? 'Drive E Skibotn · 84% clear' : '往東 Skibotn · 晴空 84%'}</span><span class="cta-sub">${en ? '~1h 50m · 118 km · Clear sky radar' : '約 1h 50m · 118 km · 查看周邊晴空'}</span></span>${chevSvg}</button>`
     : '';
 
-  return `<!DOCTYPE html><html lang="${en ? 'en' : 'zh-Hant'}" style="font-size:${rootPx}px !important;"><head><meta charset="UTF-8"/><meta name="viewport" content="width=${width},initial-scale=1"/>
+  return `<!DOCTYPE html><html lang="${bcp47}" style="font-size:${rootPx}px !important;"><head><meta charset="UTF-8"/><meta name="viewport" content="width=${width},initial-scale=1"/>
 <style>
 ${emulatedCss}
 html { font-size: ${rootPx}px !important; }
@@ -165,16 +174,16 @@ html { font-size: ${rootPx}px !important; }
   <aside id="desktopRail" class="desk-rail">
     <div class="rail-brand">
       <div class="rail-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 16c3-7 6-10 9-10s5 4 9-2"/><path d="M3 20c4-4 7-6 10-6s4 2 8-1" opacity="0.55"/></svg></div>
-      <div class="rail-brand-txt"><div class="rail-title">Aurora Radar</div><div class="rail-sub">${en ? 'Live Aurora Observatory' : '極光即時觀測站'}</div></div>
+      <div class="rail-brand-txt"><div class="rail-title">Aurora Radar</div><div class="rail-sub">${ts('railSub')}</div></div>
     </div>
     <nav class="rail-nav">
-      <button class="rail-nav-btn on" type="button"><span>${en ? 'Overview' : '總覽'}</span></button>
-      <button class="rail-nav-btn" type="button"><span>${en ? 'Clear skies' : '找晴空'}</span></button>
-      <button class="rail-nav-btn" type="button"><span>${en ? 'Sky & maps' : '觀測地圖'}</span></button>
+      <button class="rail-nav-btn on" type="button"><span>${ts('navHome')}</span></button>
+      <button class="rail-nav-btn" type="button"><span>${ts('navDir')}</span></button>
+      <button class="rail-nav-btn" type="button"><span>${ts('navSat')}</span></button>
     </nav>
     <div class="rail-sec">
-      <div class="rail-sec-hd"><span>${en ? 'Locations' : '觀測地點'}</span><button class="rail-mini-btn" type="button">${en ? 'Search…' : '搜尋…'}</button></div>
-      <button class="rail-gps-btn" type="button">${en ? 'Use my location' : '使用目前位置'}</button>
+      <div class="rail-sec-hd"><span>${ts('railLocLbl')}</span><button class="rail-mini-btn" type="button">${ts('railSearchTxt')}</button></div>
+      <button class="rail-gps-btn" type="button">${ts('railGpsTxt')}</button>
       <div class="rail-cities">
         <button class="rail-city on" type="button"><span class="rail-city-name">${en ? 'Tromsø' : '特羅姆瑟 Tromsø'}</span><span class="rail-city-sub">${en ? 'Norway' : '挪威'}</span></button>
         <button class="rail-city" type="button"><span class="rail-city-name">${en ? 'Abisko' : '阿比斯庫 Abisko'}</span><span class="rail-city-sub">${en ? 'Sweden' : '瑞典'}</span></button>
@@ -184,12 +193,12 @@ html { font-size: ${rootPx}px !important; }
       </div>
     </div>
     <div class="rail-foot">
-      <button class="rail-util-btn" type="button">${en ? 'Red light' : '紅光夜視'}</button>
-      <button class="rail-util-btn" type="button">${en ? 'Standby' : '待機模式'}</button>
+      <button class="rail-util-btn" type="button">${ts('redBtnLbl')}</button>
+      <button class="rail-util-btn" type="button">${ts('alertBtnLbl')}</button>
       <div class="rail-foot-sub">
-        <button class="rail-util-btn" type="button">${en ? '繁體中文' : 'English'}</button>
+        <button class="rail-util-btn" type="button">${LOCALE_META[L].nativeName}</button>
         <button class="rail-util-btn rail-unit-btn" type="button"><span class="u-on">°C</span><span class="u-sep">/</span><span>°F</span></button>
-        <button class="rail-util-btn" type="button">${en ? 'Info' : '說明'}</button>
+        <button class="rail-util-btn" type="button">${ts('railTrustTxt')}</button>
       </div>
     </div>
   </aside>
@@ -198,19 +207,19 @@ html { font-size: ${rootPx}px !important; }
       <button class="hdr-loc-btn" type="button">
         <span class="hdr-loc-row">
           <svg class="loc-arrow" viewBox="0 0 24 24"><path d="M21 3 3 10.53v.98l6.84 2.65L12.48 21h.98z" fill="currentColor"/></svg>
-          <span class="hdr-loc-name">${en ? 'Norway · Tromsø' : '挪威 · Tromsø'}</span>
+          <span class="hdr-loc-name">${tx(L, 'knownCities_tromso', null, '挪威 · Tromsø', 'Norway · Tromsø') === 'Norway · Tromsø' && L !== 'en' ? (L === 'ja' ? 'ノルウェー · トロムソ' : (L === 'ko' ? '노르웨이 · 트롬쇠' : '挪威 · 特罗姆瑟')) : (en ? 'Norway · Tromsø' : '挪威 · Tromsø')}</span>
           <svg class="chev-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 6.2L8 10l3.8-3.8"/></svg>
         </span>
         <span class="hdr-loc-meta"><span>21:05</span> <span>·</span> <span>${en ? 'Just now' : '剛剛更新'}</span></span>
       </button>
       <div class="hdr-tools">
-        <button class="icon-btn ${redMode ? 'red-on' : ''}" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg><span class="hdr-btn-lbl">${en ? 'Red light' : '紅光夜視'}</span></button>
-        <button class="icon-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8.5-2.5 8.5h17S18 15 18 8.5"/><path d="M13.7 20.5a2 2 0 0 1-3.4 0"/></svg><span class="hdr-btn-lbl">${en ? 'Standby' : '待機模式'}</span></button>
-        <button class="icon-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5.5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor"/></svg><span class="hdr-btn-lbl">${en ? 'Settings' : '設定'}</span></button>
+        <button class="icon-btn ${redMode ? 'red-on' : ''}" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg><span class="hdr-btn-lbl">${ts('redBtnLbl')}</span></button>
+        <button class="icon-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8.5-2.5 8.5h17S18 15 18 8.5"/><path d="M13.7 20.5a2 2 0 0 1-3.4 0"/></svg><span class="hdr-btn-lbl">${ts('alertBtnLbl')}</span></button>
+        <button class="icon-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5.5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor"/></svg><span class="hdr-btn-lbl">${ts('trustBtnLbl')}</span></button>
       </div>
       <div class="hdr-desk-actions">
-        <button class="hdr-act-btn primary" type="button"><span>${en ? 'Save card' : '存成圖卡'}</span></button>
-        <button class="hdr-act-btn" type="button"><span>${en ? 'Share link' : '分享連結'}</span></button>
+        <button class="hdr-act-btn primary" type="button"><span>${ts('hdrShareCardTxt')}</span></button>
+        <button class="hdr-act-btn" type="button"><span>${ts('hdrShareLinkTxt')}</span></button>
       </div>
     </header>
 
@@ -219,7 +228,7 @@ html { font-size: ${rootPx}px !important; }
         <div class="sky-stage">
           <button class="hero-score-btn ring-btn index-pill" type="button" data-tone="${isCloudy ? 'muted' : 'prime'}">
             <span class="index-dot" aria-hidden="true"></span>
-            <span id="ringSubLbl" class="ring-sub">${en ? 'Index' : '觀測指數'}</span>
+            <span id="ringSubLbl" class="ring-sub">${ts('ringSubLbl')}</span>
             <span class="ring-val-wrap"><span class="ring-num">${isCloudy ? '11' : '84'}</span><span class="ring-max" aria-hidden="true">/99</span></span>
             <span class="ring-tier" aria-hidden="true">· ${isCloudy ? (en ? 'Low' : '偏低') : (en ? 'Excellent' : '極佳')}</span>
             <span class="ring-grade sr-only">${isCloudy ? (en ? 'Cloudy' : '雲層過厚') : (en ? 'Excellent' : '極佳')}</span>
@@ -230,11 +239,11 @@ html { font-size: ${rootPx}px !important; }
             <p class="sky-title">${isCloudy ? (en ? 'Rest for now · skies improve after 21:00' : '先休息，預計 21:00 後有望轉佳') : (en ? 'Go out now · look overhead and north' : '現在適合出門，朝頭頂與北方觀察')}</p>
             <div class="dual-track">
               <div class="dt-card">
-                <div class="dt-lbl"><span>${en ? 'Naked eye' : '肉眼觀察'}</span></div>
+                <div class="dt-lbl"><span>${ts('dtEyeLbl')}</span></div>
                 <div class="dt-val ${isCloudy ? 'dt-muted' : 'dt-prime'}">${isCloudy ? (en ? 'Blocked by thick cloud' : '厚雲遮擋視線') : (en ? 'Bright movement likely' : '高機率見清晰舞動')}</div>
               </div>
               <div class="dt-card">
-                <div class="dt-lbl"><span>${en ? 'Phone Night Mode' : '手機夜拍'}</span></div>
+                <div class="dt-lbl"><span>${ts('dtCamLbl')}</span></div>
                 <div class="dt-val ${isCloudy ? 'dt-amber' : 'dt-prime'}">${isCloudy ? (en ? 'Needs a clear gap' : '需等雲洞開啟') : (en ? 'Crisp in 1–2s exposure' : '短曝 1–2 秒即清晰')}</div>
               </div>
             </div>
@@ -245,12 +254,12 @@ html { font-size: ${rootPx}px !important; }
         <div class="sky-body">
           <div class="factors">
             <div class="f-box">
-              <div class="f-lbl-row"><span class="f-ico">${fSkyIco}</span><span class="f-lbl">${en ? 'Clear sky' : '晴空率'}</span></div>
+              <div class="f-lbl-row"><span class="f-ico">${fSkyIco}</span><span class="f-lbl">${term(TERMS.clearSky, L)}</span></div>
               <div class="f-val" style="color:${isCloudy ? 'var(--muted)' : 'var(--text)'};">${isCloudy ? '24' : '92'}<span class="f-unit">%</span></div>
               <div class="f-sub"><span class="nowrap">-5°C</span><span class="sub-dot">·</span><span class="nowrap">${en ? 'Feels -9°C' : '體感 -9°C'}</span></div>
             </div>
             <div class="f-box">
-              <div class="f-lbl-row"><span class="f-ico">${fAurIco}</span><span class="f-lbl">${en ? 'Aurora' : '極光活動'}</span></div>
+              <div class="f-lbl-row"><span class="f-ico">${fAurIco}</span><span class="f-lbl">${term(TERMS.aurora, L)}</span></div>
               <div class="f-val" style="color:${isCloudy ? 'var(--muted)' : 'var(--text)'};">${isCloudy ? (en ? 'Quiet' : '偏弱') : (en ? 'Very high' : '極強')}</div>
               <div class="f-sub"><span class="nowrap">${isCloudy ? 'Kp 0.3' : 'Kp 5.0'}</span></div>
             </div>
@@ -272,7 +281,7 @@ html { font-size: ${rootPx}px !important; }
 
       <section class="card" id="waveCard">
         <h2 class="wave-h2">
-          <span class="h2-grp"><svg class="h2-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg><span>${en ? 'Hourly trend' : '逐時趨勢'}</span></span>
+          <span class="h2-grp"><svg class="h2-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg><span>${ts('h2Wave')}</span></span>
           <span class="wave-range">${en ? '24h' : '24 小時'}</span>
         </h2>
         <div class="wave-peak">${isCloudy
@@ -297,7 +306,7 @@ html { font-size: ${rootPx}px !important; }
 
       <section class="card" id="outlookCard">
         <h2 class="h2-with-info">
-          <span class="h2-grp"><svg class="h2-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M5 1.8v2.4M11 1.8v2.4M2 6.8h12"/></svg><span>${en ? 'Next 3 nights' : '未來三晚'}</span></span>
+          <span class="h2-grp"><svg class="h2-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M5 1.8v2.4M11 1.8v2.4M2 6.8h12"/></svg><span>${ts('h2Outlook')}</span></span>
           <button class="info-btn" type="button"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6"/><circle cx="8" cy="5.1" r="0.7" fill="currentColor" stroke="none"/></svg></button>
         </h2>
         <div class="outlook-grid">${outlookHtml}</div>
@@ -306,7 +315,7 @@ html { font-size: ${rootPx}px !important; }
 
       <section class="card card-sw ${swExpanded ? 'sw-expanded' : ''}" id="solarWindCard">
         <h2>
-          <span class="h2-grp"><svg class="h2-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 1.8L3.8 9h4.1l-1.1 5.2L12.2 7H8.1l1.1-5.2z"/></svg><span>${en ? 'Aurora early warning' : '極光即時預警'}</span></span>
+          <span class="h2-grp"><svg class="h2-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 1.8L3.8 9h4.1l-1.1 5.2L12.2 7H8.1l1.1-5.2z"/></svg><span>${ts('h2Noaa')}</span></span>
           <span class="sw-badge ${swExpanded ? 'sw-warn' : (isCloudy ? '' : 'sw-good')}">${swExpanded ? (en ? '~48m · Building' : '約 48 分後 · 能量累積') : (isCloudy ? (en ? '~52m · Quiet' : '約 52 分後 · 維持平靜') : (en ? '~40m · May brighten' : '約 40 分後 · 可能變亮'))}</span>
         </h2>
         <div class="sw-summary ${swExpanded ? 'sw-sum-warn' : (isCloudy ? '' : 'sw-sum-good')}">${swExpanded
@@ -323,7 +332,7 @@ html { font-size: ${rootPx}px !important; }
           <div class="chart-box" style="margin-top:4px;"><svg id="bzChart" class="chart-svg" viewBox="0 0 420 156">${bzSvg}</svg></div>
           <div class="scrub-bar">
             <div id="bzDetail" class="hr-detail">
-              <div class="sb-top"><strong>16:48</strong><strong style="color:var(--amber);">${en ? 'Building' : '能量累積'} · 46<span class="sb-unit">/100</span></strong></div>
+              <div class="sb-top"><strong>16:48</strong><strong style="color:var(--amber);">${term(TERMS.solarWind.building, L)} · 46<span class="sb-unit">/100</span></strong></div>
               <div class="sb-bot">${en ? 'In ~28m · Bz -3.8 nT · 480 km/s' : '約 28 分後抵達 · Bz -3.8 nT · 480 km/s'}</div>
             </div>
             <div class="steppers">
@@ -339,9 +348,9 @@ html { font-size: ${rootPx}px !important; }
 
   <nav class="bottom-nav">
     <div class="bottom-inner">
-      <button class="nav-btn on" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3z"/></svg><span>${en ? 'Overview' : '總覽'}</span></button>
-      <button class="nav-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg><span>${en ? 'Clear skies' : '找晴空'}</span></button>
-      <button class="nav-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21 3 6"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg><span>${en ? 'Sky & maps' : '觀測地圖'}</span></button>
+      <button class="nav-btn on" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3z"/></svg><span>${ts('navHome')}</span></button>
+      <button class="nav-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg><span>${ts('navDir')}</span></button>
+      <button class="nav-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21 3 6"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg><span>${ts('navSat')}</span></button>
     </div>
   </nav>
 
@@ -417,14 +426,27 @@ html { font-size: ${rootPx}px !important; }
 
       // 3. EN zero-CJK-leak audit (including SVG text nodes, allowing native 繁體中文 language toggle!)
       if (${JSON.stringify(en)}) {
-        const allText = (document.body.innerText.replace(/繁體中文/g, '')) + ' ' + Array.from(document.querySelectorAll('svg text')).map(t => t.textContent).join(' ');
+        const allText = (document.body.innerText.replace(/繁體中文|日本語|한국어|简体中文/g, '')) + ' ' + Array.from(document.querySelectorAll('svg text')).map(t => t.textContent).join(' ');
         if (/[\\u4e00-\\u9fff]/.test(allText)) {
           issues.push('EN_CJK_LEAK: Chinese characters found in EN DOM/SVG');
         }
       }
 
       // 4. Vocabulary consistency check: ZERO "月光", "月亮已落下", or cryptic "機場" in Overview UI
-      if (/月光|月亮已落下|機場/.test(document.body.innerText)) {
+      // 3b. Anti-tofu font check for CJK/JA/KO locales
+      if (${JSON.stringify(L === 'ja' || L === 'ko' || L === 'zh-Hans' || L === 'zh')}) {
+        const ff = getComputedStyle(document.body).fontFamily || '';
+        if (!ff.trim()) issues.push('FONT_FAMILY_EMPTY');
+        const cjkSample = ${JSON.stringify(L === 'ja' ? '観測指数晴天率' : (L === 'ko' ? '관측지수맑음' : (L === 'zh-Hans' ? '观测指数晴空率' : '觀測指數晴空率')))};
+        const cv = document.createElement('canvas');
+        const cx = cv.getContext('2d');
+        if (cx) {
+          cx.font = '16px ' + ff;
+          const wSample = cx.measureText(cjkSample).width;
+          if (!(wSample > 40)) issues.push('FONT_TOFU_OR_ZERO_WIDTH: w=' + wSample);
+        }
+      }
+      if (${JSON.stringify(L === 'zh')} && /月光|月亮已落下|機場/.test(document.body.innerText)) {
         issues.push('VOCAB_DRIFT: Found 月光/月亮已落下/機場 in Overview UI instead of unified consumer copy');
       }
 
@@ -612,7 +634,25 @@ const cases = [
   { id: 'desktop_1024', label: 'Desktop / iPad Mini Land (1024×768)', rootPx: 16, width: 1024, height: 768 },
   { id: 'desktop_1024_en', label: 'Desktop Tight EN (1024×768)', rootPx: 16, width: 1024, height: 768, lang: 'en' },
   { id: 'desktop_1280', label: 'Desktop 2-Col ZH (1280×800)', rootPx: 16, width: 1280, height: 800 },
-  { id: 'desktop_1280_en', label: 'Desktop 2-Col EN (1280×800)', rootPx: 16, width: 1280, height: 800, lang: 'en' }
+  { id: 'desktop_1280_en', label: 'Desktop 2-Col EN (1280×800)', rootPx: 16, width: 1280, height: 800, lang: 'en' },
+  { id: 'ios15_17_ja', label: 'iPhone 15 17px JA Top', rootPx: 17, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, lang: 'ja' },
+  { id: 'ios15_19_ja_cloudy', label: 'iPhone 15 19px JA Cloudy', rootPx: 19, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, mode: 'cloudy', lang: 'ja' },
+  { id: 'f21_390_ja', label: '21px JA XL Reflow', rootPx: 21, width: 390, height: 1580, lang: 'ja' },
+  { id: 'ios15_17_ja_red', label: 'iPhone 15 17px JA Red', rootPx: 17, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, redMode: true, lang: 'ja' },
+  { id: 'ipad_mini_744_ja', label: 'iPad Mini 744 JA', rootPx: 17, width: 744, height: 1133, lang: 'ja' },
+  { id: 'desktop_1280_ja', label: 'Desktop 1280 JA', rootPx: 16, width: 1280, height: 800, lang: 'ja' },
+  { id: 'ios15_17_ko', label: 'iPhone 15 17px KO Top', rootPx: 17, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, lang: 'ko' },
+  { id: 'ios15_19_ko_cloudy', label: 'iPhone 15 19px KO Cloudy', rootPx: 19, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, mode: 'cloudy', lang: 'ko' },
+  { id: 'f21_390_ko', label: '21px KO XL Reflow', rootPx: 21, width: 390, height: 1580, lang: 'ko' },
+  { id: 'ios15_17_ko_red', label: 'iPhone 15 17px KO Red', rootPx: 17, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, redMode: true, lang: 'ko' },
+  { id: 'ipad_mini_744_ko', label: 'iPad Mini 744 KO', rootPx: 17, width: 744, height: 1133, lang: 'ko' },
+  { id: 'desktop_1280_ko', label: 'Desktop 1280 KO', rootPx: 16, width: 1280, height: 800, lang: 'ko' },
+  { id: 'ios15_17_zh-Hans', label: 'iPhone 15 17px SC Top', rootPx: 17, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, lang: 'zh-Hans' },
+  { id: 'ios15_19_zh-Hans_cloudy', label: 'iPhone 15 19px SC Cloudy', rootPx: 19, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, mode: 'cloudy', lang: 'zh-Hans' },
+  { id: 'f21_390_zh-Hans', label: '21px SC XL Reflow', rootPx: 21, width: 390, height: 1580, lang: 'zh-Hans' },
+  { id: 'ios15_17_zh-Hans_red', label: 'iPhone 15 17px SC Red', rootPx: 17, width: 390, height: 844, safeTop: 59, safeBottom: 34, scrollY: 0, redMode: true, lang: 'zh-Hans' },
+  { id: 'ipad_mini_744_zh-Hans', label: 'iPad Mini 744 SC', rootPx: 17, width: 744, height: 1133, lang: 'zh-Hans' },
+  { id: 'desktop_1280_zh-Hans', label: 'Desktop 1280 SC', rootPx: 16, width: 1280, height: 800, lang: 'zh-Hans' }
 ];
 
 for (const c of cases) {
