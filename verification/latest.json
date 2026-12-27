@@ -544,9 +544,9 @@
     ]
   },
   "geomagAudit": {
-    "gfzHp30Bins30d": 0,
-    "activeEvents30d": 0,
-    "stormEvents30d": 0,
+    "gfzHp30Bins30d": 4319,
+    "activeEvents30d": 250,
+    "stormEvents30d": 74,
     "l1MatchedBins": 1420,
     "l1CompleteFeatureBins": 960,
     "l1ActiveEvents": 69,

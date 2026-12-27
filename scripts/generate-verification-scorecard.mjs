@@ -1058,6 +1058,18 @@ async function run() {
     console.error('Aborting publish: neither cloud nor geomagnetic independent feed succeeded.');
     process.exit(1);
   }
+  if (!hasValidGeomag && fs.existsSync(LATEST_PATH)) {
+    try {
+      const prevLatest = JSON.parse(fs.readFileSync(LATEST_PATH, 'utf8'));
+      const prevGa = prevLatest?.geomagAudit;
+      if (Number.isFinite(prevGa?.gfzHp30Bins30d) && prevGa.gfzHp30Bins30d >= 200) {
+        gfzBins = prevGa.gfzHp30Bins30d;
+        gfzActive = Number.isFinite(prevGa.activeEvents30d) ? prevGa.activeEvents30d : gfzActive;
+        gfzStorm = Number.isFinite(prevGa.stormEvents30d) ? prevGa.stormEvents30d : gfzStorm;
+        console.warn(`GFZ Hp30 transient outage detected; preserved prior valid 30d counts (${gfzBins} bins).`);
+      }
+    } catch {}
+  }
 
   const latest = {
     version: 3,
