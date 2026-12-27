@@ -7,15 +7,43 @@
  */
 
 import { resolveLang } from './glossary.js';
-import { LOCALE_JA } from './locale-ja.js';
-import { LOCALE_KO } from './locale-ko.js';
-import { LOCALE_ZH_HANS } from './locale-zh-hans.js';
 
-export const LOCALE_PACKS = Object.freeze({
-  ja: LOCALE_JA,
-  ko: LOCALE_KO,
-  'zh-Hans': LOCALE_ZH_HANS
-});
+export const LOCALE_PACKS = {};
+
+const LOCALE_LOADERS = {
+  ja: () => import('./locale-ja.js').then(m => m.LOCALE_JA),
+  ko: () => import('./locale-ko.js').then(m => m.LOCALE_KO),
+  'zh-Hans': () => import('./locale-zh-hans.js').then(m => m.LOCALE_ZH_HANS)
+};
+const inflightPacks = {};
+
+/**
+ * Dynamically load a non-core locale pack (ja / ko / zh-Hans) on demand.
+ * zh & en stay inline at call sites (zero extra bytes downloaded).
+ */
+export async function ensureLocalePack(langOrEn) {
+  const L = resolveLang(langOrEn, 'zh');
+  if (L === 'zh' || L === 'en') return null;
+  if (LOCALE_PACKS[L]) return LOCALE_PACKS[L];
+  const loader = LOCALE_LOADERS[L];
+  if (!loader) return null;
+  if (!inflightPacks[L]) {
+    inflightPacks[L] = loader().then(pack => {
+      LOCALE_PACKS[L] = pack;
+      return pack;
+    }).catch(err => {
+      delete inflightPacks[L];
+      throw err;
+    });
+  }
+  return inflightPacks[L];
+}
+
+// Node.js test/verification runners expect synchronous access to all 3 locale packs.
+// Browsers lazy-load only the active locale via ensureLocalePack(), saving ~296 KB on cold load.
+if (typeof window === 'undefined') {
+  await Promise.all(Object.keys(LOCALE_LOADERS).map(L => ensureLocalePack(L)));
+}
 
 function interpolate(tpl, vars) {
   if (!vars || typeof tpl !== 'string') return String(tpl ?? '');

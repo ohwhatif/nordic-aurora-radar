@@ -1211,7 +1211,7 @@ test('36. Full i18n zero-CJK-leak audit across engine outputs & HTML-to-applySta
 
   // Verify every static Chinese text element with an id in index.html is handled in src/app.js or src/i18n.js
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const uiCode = ['src/app.js', 'src/i18n.js'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+  const uiCode = ['src/app.js', 'src/standby-hud.js', 'src/trip-watchlist.js', 'src/trust-sheet.js', 'src/i18n.js'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   const htmlIdsWithCjk = [...html.matchAll(/<([a-z0-9]+)\b[^>]*\bid="([^"]+)"[^>]*>([^<]*[\u3400-\u9fff][^<]*)<\/\1>/gi)];
   const exemptedDynamicIds = new Set(['locName', 'tsLiveTotal']);
   for (const [, , id] of htmlIdsWithCjk) {
@@ -3458,7 +3458,8 @@ test('65. v60 Trust Sheet Storm Detail Card (#tsStormNote) & Pure Hero ViewModel
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
 
   assert.ok(htmlSrc.includes('id="tsStormNote"') && htmlSrc.includes('class="ts-storm-note"'), 'index.html must mount #tsStormNote inside #trustSheet');
-  assert.ok(appSrc.includes('formatStormAlertDetail') && appSrc.includes("const sn = $('tsStormNote')"), 'app.js must render #tsStormNote via formatStormAlertDetail');
+  const trustSrc65 = fs.readFileSync(path.join(__dirname, '..', 'src', 'trust-sheet.js'), 'utf8');
+  assert.ok(trustSrc65.includes('formatStormAlertDetail') && trustSrc65.includes("const sn = $('tsStormNote')"), 'trust-sheet.js must render #tsStormNote via formatStormAlertDetail');
   assert.ok(/aurora-radar-shell-v\d+/.test(swSrc), 'sw.js CACHE_NAME must be versioned');
 
   const askSc = api.computeAuroraScore({ lat: 60.06, lon: 11.04, cloudNow: 2, sunAlt: 3, kp: 0.7, ovation: 5, hpiGw: 10 });
@@ -3754,7 +3755,8 @@ test('70. v65 System-Level Tab 3 IA (觀測地圖), Copernicus GLO-30 Ridge Lowe
   assert.ok(htmlSrc.includes('polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21 3 6"'), 'Tab 3 bottom nav must use Folded Map SVG');
   assert.ok(htmlSrc.includes('id="tsVerifCard"'), 'Trust Sheet must mount #tsVerifCard');
   assert.ok(htmlSrc.includes('動態雲量預報（Windy）') && htmlSrc.includes('北半球極光範圍預報（NOAA）'), 'Tab 3 card titles must honestly label Windy cloud & NOAA aurora forecasts');
-  assert.ok(appSrc.includes('loadVerificationScorecard') && appSrc.includes('7 * 86400000'), 'app.js must lazily load verification scorecard with 7-day staleness guard');
+  const trustSrc70 = fs.readFileSync(path.join(__dirname, '..', 'src', 'trust-sheet.js'), 'utf8');
+  assert.ok(trustSrc70.includes('loadVerificationScorecard') && trustSrc70.includes('7 * 86400000'), 'trust-sheet.js must lazily load verification scorecard with 7-day staleness guard');
 
   // (c) Copernicus GLO-30 fixed-corridor horizon table: 112 curated spots, strict <=1.5 km non-interpolated lookup, advisory-only
   const keys = Object.keys(HORIZON_LOWER_BOUNDS);
@@ -5339,8 +5341,10 @@ test('91. v88 Cross-Surface Parity: Honest NOAA-Blind & Local-Cloudy Sync Across
   assert.ok(appSrc.indexOf('st.effSc = effSc;') > 0 && appSrc.indexOf('st.effSc = effSc;') < appSrc.indexOf('renderTrustSheetLive(expNow, effSc'),
     'renderFromState must compute effSc before rendering Trust Sheet');
   assert.ok(appSrc.includes("LOCAL_CLOUDY_KEY = 'aurora_local_cloudy_v1'"), 'localCloudyOverride must persist via sessionStorage');
-  assert.ok((appSrc.match(/clearLocalCloudyOverride\(\)/g) || []).length >= 5, 'localCloudyOverride must clear on GPS/preset/search city switches, expiry, and reset');
-  assert.ok(appSrc.includes('if (state.renderState?.noaaBlind && !fmiMag?.active) return;'), 'maybeTriggerAlert must suppress alerts during total NOAA outage');
+  const uiAll91 = appSrc + fs.readFileSync(path.join(ROOT, 'src/trip-watchlist.js'), 'utf8');
+  const standbySrc91 = fs.readFileSync(path.join(ROOT, 'src/standby-hud.js'), 'utf8');
+  assert.ok((uiAll91.match(/clearLocalCloudyOverride\(\)/g) || []).length >= 5, 'localCloudyOverride must clear on GPS/preset/search city switches, expiry, and reset');
+  assert.ok(standbySrc91.includes('if (state.renderState?.noaaBlind && !fmiMag?.active) return;'), 'maybeTriggerAlert must suppress alerts during total NOAA outage');
 });
 
 test('92. v89 Science & Beginner UX Polish: Koschmieder Vertical Fog Optics, Polar Night Twilight, Day-3 Pending Score, On-Foot Demotion & Sky-Cam Auto-Retry', () => {
@@ -5466,7 +5470,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v104');
+  assert.equal(api.ENGINE_VERSION, 'v105');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5535,7 +5539,8 @@ test('96. v93 Score Scale Clarity (/99 + Tier Benchmark) & Zero-Orphan Hero Foot
 
   // (c) 3-Night Outlook, Standby HUD, Daylight footnote & Share Card all surface explicit /99 or 0–99 scale
   assert.ok(appSrc.includes('<span class="od-max">/99</span>'), '3-Night Outlook must render /99 denominator');
-  assert.ok(appSrc.includes("setTile('sbValIndex', 'sbSubIndex', vm.tiles.index, '<span class=\"sb-max\">/99</span>')"), 'Standby HUD must render /99 denominator on index tile');
+  const standbySrc96 = fs.readFileSync(path.join(__dirname, '..', 'src', 'standby-hud.js'), 'utf8');
+  assert.ok(standbySrc96.includes("setTile('sbValIndex', 'sbSubIndex', vm.tiles.index, '<span class=\"sb-max\">/99</span>')"), 'Standby HUD must render /99 denominator on index tile');
   assert.ok(appSrc.includes('/99` : `今晚') || appSrc.includes('est. ${Math.round(b.score)}/99'), 'Daylight best-tonight footnote must include /99');
   assert.ok(shareSrc.includes('觀測指數 · 0–99') && shareSrc.includes('SCORE · 0–99'), 'Share Card ring header must display 0–99 scale');
   assert.ok(shareSrc.includes("ctx.fillText('/99'"), 'Share Card 3-night outlook tiles must display /99');
@@ -5633,7 +5638,7 @@ test('98. v95 Validation Cleanliness, 24-Airport Prospective Audit, 30-Yr 734-St
   const scSrc = fs.readFileSync(path.join(ROOT, 'scripts/generate-verification-scorecard.mjs'), 'utf8');
   const airportMatches = scSrc.match(/\{\s*icao:\s*'[A-Z0-9]{4}'/g) || [];
   assert.ok(airportMatches.length >= 24, `Daily verification must track >= 24 global aurora airports, got ${airportMatches.length}`);
-  assert.ok(scSrc.includes('function toFinite(') && scSrc.includes('l1CompleteInstRocAuc') && scSrc.includes('oiMatchedLayeredBrierClr'),
+  assert.ok((scSrc.includes('function toFinite(') || scSrc.includes('{ toFinite } = api')) && scSrc.includes('l1CompleteInstRocAuc') && scSrc.includes('oiMatchedLayeredBrierClr'),
     'Scorecard must guard null-zeroing, compute matched-cohort Brier, and export matched complete-cohort L1 baselines');
   assert.ok(scSrc.includes('obsMs: obs.obsMs') && scSrc.includes('effectiveLeadMin'),
     'Scorecard must anchor prospective lead time to obs.obsMs and record honest effectiveLeadMin');
@@ -5873,7 +5878,7 @@ test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Gl
     'Standby HUD header must wrap cleanly under a11y-large so city name never truncates to ellipsis');
   assert.ok(cssSrc.includes('body.a11y-large .fc-conf-btn { white-space: normal;'),
     '#fcConfBtn must allow clean wrapping under a11y-large/xlarge to prevent 24px XXL horizontal overflow');
-  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v104'"), 'sw.js CACHE_NAME must match v104');
+  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v105'"), 'sw.js CACHE_NAME must match v105');
 
   // (b) Zero NWP/ENS/MHD/Hp30/AUC jargon in traveler-facing Trust Sheet stat grid, verification card & confidence copy
   const { renderTrustStatGrid } = await import('../src/i18n.js');

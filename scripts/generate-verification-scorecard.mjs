@@ -33,11 +33,7 @@ const LATEST_PATH = path.join(VERIF_DIR, 'latest.json');
 
 const UA = 'NordicAuroraRadar-DailyVerify/1.2 (https://github.com/ohwhatif/nordic-aurora-radar)';
 
-function toFinite(v) {
-  if (v === null || v === undefined || v === '') return NaN;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : NaN;
-}
+const { toFinite } = api;
 
 // 28 diverse global aurora-belt airports matching src/geo-catalog.js METAR_STATIONS
 // (10 Nordic MEPS 2.5km + 3 Iceland/Greenland + 6 Alaska/Canada + 6 Eurasia/East Asia + 3 Southern Hemisphere)

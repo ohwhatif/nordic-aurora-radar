@@ -540,6 +540,248 @@ async function fetchMetNorwayNowcast(lat, lon, nowMs = Date.now(), signal = null
   return null;
 }
 
+/** Fallback IANA timezone when Open-Meteo is unavailable so local clock stays valid globally */
+function resolveFallbackTimezone(pos, inNordic) {
+  const knownTz = matchKnownCity(pos.lat, pos.lon, 1.5)?.tz;
+  if (knownTz) return knownTz;
+  if (inNordic) {
+    return pos.lat >= 74.0
+      ? 'Arctic/Longyearbyen'
+      : ((pos.lon >= 20.6 && pos.lat < 69.15 && pos.lat >= 59.5) ? 'Europe/Helsinki' : 'Europe/Oslo');
+  }
+  if (pos.lat >= 62.5 && pos.lat <= 67.5 && pos.lon >= -26 && pos.lon <= -12) return 'Atlantic/Reykjavik';
+  if (pos.lat >= 49 && pos.lat <= 62 && pos.lon >= -11 && pos.lon <= 3) return 'Europe/London';
+  if (pos.lat >= 59 && pos.lat <= 69 && pos.lon <= -128 && pos.lon >= -141) return 'America/Whitehorse';
+  if (pos.lat >= 54 && pos.lon < -141 && pos.lon >= -170) return 'America/Anchorage';
+  if (pos.lat >= 48 && pos.lat < 59 && pos.lon <= -120 && pos.lon >= -135) return 'America/Vancouver';
+  if (pos.lat >= 48 && pos.lon < -105 && pos.lon > -128) return 'America/Yellowknife';
+  if (pos.lat <= -34 && pos.lon >= 164 && pos.lon <= 180) return 'Pacific/Auckland';
+  if (pos.lat <= -39 && pos.lon >= 140 && pos.lon <= 152) return 'Australia/Hobart';
+  return 'UTC';
+}
+
+/** Tri-nation ground station precedence: Airport METAR <=25km, SMHI/FMI Lapland gaps, then wider METAR/SMHI */
+async function fetchPreferredGroundStation({ pos, nowMs, inFinland, nearMetar, nearSmhi, signal }) {
+  const preferSmhi = Boolean(nearSmhi && (!nearMetar || (nearMetar.distKm > 25 && nearSmhi.distKm + 10 < nearMetar.distKm)));
+  let metarTried = false;
+  if (preferSmhi) {
+    const smhiObs = await fetchSmhiCloudObs(nearSmhi, nowMs, signal).catch(() => null);
+    if (smhiObs) return { obs: smhiObs, station: nearSmhi };
+  }
+  if (nearMetar && nearMetar.distKm <= 25) {
+    metarTried = true;
+    const mObs = await fetchLiveMetar(nearMetar, nowMs, signal).catch(() => null);
+    if (mObs) return { obs: mObs, station: nearMetar };
+  }
+  if (inFinland) {
+    const fmiObs = await fetchFmiCloudObs(pos.lat, pos.lon, nowMs, signal).catch(() => null);
+    if (fmiObs && (!nearMetar || fmiObs.distKm + 10 < nearMetar.distKm || nearMetar.distKm > 25)) {
+      return { obs: fmiObs, station: { name: fmiObs.name, lat: fmiObs.lat, lon: fmiObs.lon, distKm: fmiObs.distKm } };
+    }
+  }
+  if (nearMetar && !metarTried) {
+    const mObs = await fetchLiveMetar(nearMetar, nowMs, signal).catch(() => null);
+    if (mObs) return { obs: mObs, station: nearMetar };
+  }
+  if (nearSmhi && !preferSmhi) {
+    const smhiObs = await fetchSmhiCloudObs(nearSmhi, nowMs, signal).catch(() => null);
+    if (smhiObs) return { obs: smhiObs, station: nearSmhi };
+  }
+  return null;
+}
+
+/**
+ * v90 4-Layer Global Weather Resilience (Layers 1-3: Primary 4-Center -> Lightweight Rescue -> 1-Point Rescue -> 90m Stale Cache)
+ */
+async function fetchOpenMeteoResilient({ pos, pts, omCoordParams, omModels, nowMs, signal }) {
+  const modelParam = omModels ? `&models=${omModels.join(',')}` : '';
+  const omCenterCoordParams = `latitude=${pts[0].lat}&longitude=${pts[0].lon}`;
+  const omHourlyFields = 'temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility';
+  const baseQuery = `current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=${omHourlyFields}&timezone=auto&timeformat=unixtime&past_hours=6`;
+  const omUrl = `https://api.open-meteo.com/v1/forecast?${omCoordParams}&${baseQuery}&forecast_days=4${modelParam}`;
+  const omRescueUrl = `https://api.open-meteo.com/v1/forecast?${omCoordParams}&${baseQuery}&forecast_days=2`;
+  const omSingleRescueUrl = `https://api.open-meteo.com/v1/forecast?${omCenterCoordParams}&${baseQuery}&forecast_days=2`;
+  const omKey = `${pos.lat.toFixed(2)},${pos.lon.toFixed(2)}`;
+  const saveCache = (data, rescue) => {
+    if (omCache.size >= OM_CACHE_MAX) omCache.delete(omCache.keys().next().value);
+    omCache.set(omKey, { ts: nowMs, data, rescue });
+    return { data, rescue };
+  };
+  const hasHourly = (d) => Boolean(d && (Array.isArray(d) ? d[0]?.hourly : d.hourly));
+
+  const primary = await fetchWithTimeout(omUrl, { timeoutMs: 7500, signal }).then(safeJson).catch(() => null);
+  if (hasHourly(primary)) return saveCache(primary, false);
+  if (signal?.aborted) return { data: null, rescue: false };
+
+  // Lightweight fallback if 4-model or 4-day request timed out / errored upstream
+  const rescue = await fetchWithTimeout(omRescueUrl, { timeoutMs: 4500, signal }).then(safeJson).catch(() => null);
+  if (hasHourly(rescue)) return saveCache(rescue, true);
+  if (signal?.aborted) return { data: null, rescue: false };
+
+  // Single-point center-only rescue if multi-point batch was rate-limited (HTTP 429)
+  if (pts.length > 1) {
+    const singleRescue = await fetchWithTimeout(omSingleRescueUrl, { timeoutMs: 4000, signal }).then(safeJson).catch(() => null);
+    if (hasHourly(singleRescue)) return saveCache(singleRescue, true);
+  }
+  const stale = omCache.get(omKey);
+  if (stale && (nowMs - stale.ts) <= OM_STALE_MAX_MS) {
+    return { data: stale.data, rescue: stale.rescue, stale: true };
+  }
+  return { data: null, rescue: false };
+}
+
+/** Sync blended/assimilated hourly cloud values into multi-day series so Tonight's 3-Night Outlook matches the 24h chart */
+function syncMultiDayWithHourly(multiDayPts, hourlyPts) {
+  if (!multiDayPts?.length || !hourlyPts?.length) return multiDayPts;
+  const validHrs = hourlyPts.filter(h => Number.isFinite(h?.dtMs));
+  if (!validHrs.length) return multiDayPts;
+  return multiDayPts.map(p => {
+    const m = validHrs.find(h => Math.abs(h.dtMs - p.dtMs) <= 15 * 60000);
+    return m ? { ...p, block: m.block, clear: m.clear } : p;
+  });
+}
+
+/** Score ETA-adjusted 3h arrival sky, dawn-arrival guard, and return-trip winter hazard for a compass sector */
+function summarizeCompassPoint(pos, pt, hrs, hereHrs = null) {
+  const distKm = pt.key === 'here' ? 0 : Math.round(computeDistanceKm(pos.lat, pos.lon, pt.lat, pt.lon));
+  if (!hrs.length) {
+    return {
+      ...pt, distKm, unavailable: true, nowC: null, avg3h: null, min12: null, temp: null,
+      maxPrecip3h: 0, maxWind3h: 0, etaHours: 0, arrivalTrend: 'steady', iceFogRisk: false,
+      daylightArrival: false, hereAtEtaAvg3h: null
+    };
+  }
+  // ETA-Adjusted Arrival Sky: score the 3-hour window AFTER winter driving ETA (65 km/h) instead of hours spent driving
+  const kmForDrive = Number.isFinite(pt.roadKm) ? pt.roadKm : distKm;
+  const driveMin = (pt.key === 'here' || pt.isOcean) ? 0 : Math.round((kmForDrive / 65) * 60);
+  const etaHours = (pt.key === 'here' || pt.isOcean) ? 0 : Math.min(3, Math.max(0, Math.round(driveMin / 60)));
+  const winStart = Math.min(etaHours, Math.max(0, hrs.length - 1));
+  const rawArrWin = hrs.slice(winStart, winStart + 3);
+  const baseWin = rawArrWin.length ? rawArrWin : hrs.slice(-Math.min(3, hrs.length));
+  const darkArrWin = baseWin.filter(h => !h.isDay);
+  const originDarkNow = Array.isArray(hereHrs) && hereHrs.length ? !hereHrs[0].isDay : !hrs[0].isDay;
+  const daylightArrival = Boolean(pt.key !== 'here' && !pt.isOcean && etaHours >= 1 && originDarkNow && baseWin.length > 0 && darkArrWin.length === 0);
+  const win = (pt.key !== 'here' && !pt.isOcean && darkArrWin.length > 0 && darkArrWin.length < baseWin.length) ? darkArrWin : baseWin;
+
+  let hereAtEtaAvg3h = null;
+  if (pt.key !== 'here' && !pt.isOcean && etaHours >= 1 && Array.isArray(hereHrs) && hereHrs.length > winStart) {
+    const hRaw = hereHrs.slice(winStart, winStart + 3);
+    const hDark = (darkArrWin.length > 0 && darkArrWin.length < baseWin.length) ? hRaw.filter(h => !h.isDay) : hRaw;
+    const hUse = hDark.length ? hDark : hRaw;
+    if (hUse.length) hereAtEtaAvg3h = Math.round(hUse.reduce((s, h) => s + h.block, 0) / hUse.length);
+  }
+  const first12 = hrs.slice(0, 12);
+  const avg3h = Math.round(win.reduce((s, h) => s + h.block, 0) / win.length);
+  const nowC = hrs[0].block;
+  const clearDelta = (100 - avg3h) - (100 - nowC);
+  const arrivalTrend = etaHours >= 1
+    ? (clearDelta >= 15 ? 'clearing' : (clearDelta <= -15 ? 'closing' : 'steady'))
+    : 'steady';
+  const maxPrecip3h = Math.max(...win.map(h => Number(h.precip || 0)));
+  const maxWind3h = Math.max(...win.map(h => Number(h.windMs || 0)));
+  const iceFogRisk = win.some(h => Boolean(h.iceFogRisk));
+
+  // Return-trip weather check (+2h..+4h after arrival): warns drivers before heading out if storms build for the drive back
+  const retStart = Math.min(hrs.length, winStart + 2);
+  const retWin = (pt.key !== 'here' && !pt.isOcean && retStart < hrs.length) ? hrs.slice(retStart, retStart + 3) : [];
+  const returnMaxWind = retWin.length ? Math.max(...retWin.map(h => Number(h.windMs || 0))) : 0;
+  const returnMaxPrecip = retWin.length ? Math.max(...retWin.map(h => Number(h.precip || 0))) : 0;
+  const returnMinTemp = retWin.length ? Math.min(...retWin.map(h => Number.isFinite(h.temp) ? h.temp : 5)) : 5;
+  const arrivalHaz = maxWind3h >= 12 || (maxWind3h >= 9 && maxPrecip3h >= 0.2 && (win[0].temp ?? 5) <= 1.5);
+  const returnHazard = Boolean(
+    pt.key !== 'here' && !pt.isOcean && !arrivalHaz &&
+    (returnMaxWind >= 12 || (returnMaxWind >= 9 && returnMaxPrecip >= 0.2 && returnMinTemp <= 1.5))
+  );
+  return {
+    ...pt, distKm, unavailable: false, nowC, avg3h,
+    min12: Math.min(...first12.map(h => h.block)), temp: win[0].temp, maxPrecip3h, maxWind3h,
+    returnMaxWind, returnMaxPrecip, returnHazard,
+    etaHours, arrivalTrend, iceFogRisk, daylightArrival, hereAtEtaAvg3h
+  };
+}
+
+/** Match past-6h Open-Meteo multi-model hourly cloud against ground station history for causal running bias */
+function computeOpenMeteoRunningBias6h(om0, activeOmModels, metarRaw, now) {
+  if (!om0?.hourly || !Array.isArray(metarRaw?.history6h) || metarRaw.history6h.length < 2) return null;
+  let pastNwpHrs = [];
+  if (activeOmModels && activeOmModels.length >= 2) {
+    const pastLists = activeOmModels
+      .map(m => extractOpenMeteoModelHourly(om0.hourly, m))
+      .filter(Boolean)
+      .map(h => parseOpenMeteoPastHourly(h, now, om0.utc_offset_seconds, 6))
+      .filter(a => a.length > 0);
+    if (pastLists.length >= 2) {
+      const byBucket = new Map();
+      for (const list of pastLists) {
+        for (const h of list) {
+          const bk = Math.round(h.dtMs / 3600000);
+          if (!byBucket.has(bk)) byBucket.set(bk, []);
+          byBucket.get(bk).push(h);
+        }
+      }
+      pastNwpHrs = [...byBucket.entries()].sort((a, b) => a[0] - b[0]).map(([, arr]) => {
+        const block = Math.round(arr.reduce((s, x) => s + x.block, 0) / arr.length);
+        const avgOpt = (k) => {
+          const vs = arr.map(x => x[k]).filter(v => Number.isFinite(v));
+          return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length) : null;
+        };
+        return {
+          dtMs: arr[0].dtMs, block, clear: 100 - block,
+          cloudLow: avgOpt('cloudLow'), cloudMid: avgOpt('cloudMid'), cloudHigh: avgOpt('cloudHigh'),
+          precip: Math.max(...arr.map(x => x.precip || 0))
+        };
+      });
+    } else {
+      pastNwpHrs = pastLists[0] || [];
+    }
+  } else {
+    pastNwpHrs = parseOpenMeteoPastHourly(om0.hourly, now, om0.utc_offset_seconds, 6);
+  }
+  return matchStationHistory6hToNwp(metarRaw.history6h, pastNwpHrs);
+}
+
+/** Parse one Open-Meteo point across 1..4 NWP centers with optional adaptive BMA & 51-member ECMWF Ensemble */
+function parseOpenMeteoPoint({ omObj, activeOmModels, lat, lon, ptTz, now, horizon = 12, pointEnsHrs = null, useObsBma = false, metarRaw = null, activeStation = null }) {
+  if (!omObj?.hourly) return { hrs: [], multiDay: [], hrs1: [], hrs2: [], hrsLists: [], bmaW2: null, modelCount: 0 };
+  if (activeOmModels && activeOmModels.length >= 2) {
+    const extracted = activeOmModels.map(m => extractOpenMeteoModelHourly(omObj.hourly, m)).filter(Boolean);
+    const hrsLists = extracted.map(h => parseOpenMeteoHourly12(h, lat, lon, ptTz, now, omObj.utc_offset_seconds, horizon)).filter(a => a.length > 0);
+    if (hrsLists.length >= 2) {
+      const [hrs1, hrs2] = hrsLists;
+      const bmaIn = (useObsBma && metarRaw && activeStation && hrs1.length && hrs2.length)
+        ? resolveBmaComparableInputs(hrs1[0], hrs2[0], metarRaw)
+        : null;
+      const bmaW2 = bmaIn
+        ? computeAdaptiveBmaWeight(bmaIn.m1, bmaIn.m2, bmaIn.obs, activeStation.distKm, metarRaw.ageMin)
+        : null;
+      const mdLists = extracted.map(h => parseOpenMeteoMultiDay(h, lat, lon, ptTz, now, omObj.utc_offset_seconds)).filter(a => a.length > 0);
+      if (hrsLists.length >= 3) {
+        const multiBma = (useObsBma && metarRaw && activeStation)
+          ? computeMultiModelBmaWeights(hrsLists.map(l => l[0]), metarRaw, activeStation.distKm, metarRaw.ageMin)
+          : null;
+        const hrs = blendMultiModelHourly(hrsLists, {
+          ...(pointEnsHrs ? { ensHrs: pointEnsHrs } : {}),
+          ...(Array.isArray(multiBma) ? { bmaWeights: multiBma } : (Number.isFinite(bmaW2) ? { bmaWeightPrimary: +(1 - bmaW2).toFixed(3) } : {}))
+        });
+        return { hrs, multiDay: blendMultiModelHourly(mdLists), hrs1, hrs2, hrsLists, bmaW2, modelCount: hrsLists.length };
+      }
+      const blendOpts = {
+        ...(pointEnsHrs ? { ensHrs: pointEnsHrs, replaceSecondaryFromIdx: 4 } : {}),
+        ...(Number.isFinite(bmaW2) ? { bmaWeight2: bmaW2 } : {})
+      };
+      return {
+        hrs: blendHourlyForecasts(hrs1, hrs2, blendOpts),
+        multiDay: blendHourlyForecasts(mdLists[0] || [], mdLists[1] || []),
+        hrs1, hrs2, hrsLists, bmaW2, modelCount: hrsLists.length
+      };
+    }
+  }
+  const rawHrs = parseOpenMeteoHourly12(omObj.hourly, lat, lon, ptTz, now, omObj.utc_offset_seconds, horizon);
+  const hrs = pointEnsHrs ? blendHourlyForecasts(rawHrs, [], { ensHrs: pointEnsHrs, replaceSecondaryFromIdx: 4 }) : rawHrs;
+  const multiDay = parseOpenMeteoMultiDay(omObj.hourly, lat, lon, ptTz, now, omObj.utc_offset_seconds);
+  return { hrs, multiDay, hrs1: rawHrs, hrs2: [], hrsLists: rawHrs.length ? [rawHrs] : [], bmaW2: null, modelCount: rawHrs.length ? 1 : 0 };
+}
+
 /** Track 2: Parallel Elevation + MET Norway 2.5km + 5-min Radar Nowcast + Dual-Model Open-Meteo + 51-member ECMWF Ensemble + Live METAR/SMHI/FMI + BMA */
 export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => true }) {
   const out = {
@@ -556,114 +798,28 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
     const dualModels = selectOpenMeteoModels(pos.lat, pos.lon);
     const nearMetar = findNearestMetarStation(pos.lat, pos.lon, 75);
     const nearSmhi = findNearestSmhiCloudStation(pos.lat, pos.lon, 75);
-
-    // Tri-nation ground station precedence: Airport METAR wins <=25km (layered + wx codes);
-    // SMHI / FMI Lapland stations fill non-airport gaps (Abisko, Kilpisjärvi, Levi, Saariselkä, Sodankylä) or win when >=10km closer.
-    const preferSmhi = Boolean(nearSmhi && (!nearMetar || (nearMetar.distKm > 25 && nearSmhi.distKm + 10 < nearMetar.distKm)));
-    const fetchGroundStation = async () => {
-      const nowMs = now.getTime();
-      let metarTried = false;
-      if (preferSmhi) {
-        const smhiObs = await fetchSmhiCloudObs(nearSmhi, nowMs, signal).catch(() => null);
-        if (smhiObs) return { obs: smhiObs, station: nearSmhi };
-      }
-      if (nearMetar && nearMetar.distKm <= 25) {
-        metarTried = true;
-        const mObs = await fetchLiveMetar(nearMetar, nowMs, signal).catch(() => null);
-        if (mObs) return { obs: mObs, station: nearMetar };
-      }
-      if (inFinland) {
-        const fmiObs = await fetchFmiCloudObs(pos.lat, pos.lon, nowMs, signal).catch(() => null);
-        if (fmiObs && (!nearMetar || fmiObs.distKm + 10 < nearMetar.distKm || nearMetar.distKm > 25)) {
-          return { obs: fmiObs, station: { name: fmiObs.name, lat: fmiObs.lat, lon: fmiObs.lon, distKm: fmiObs.distKm } };
-        }
-      }
-      if (nearMetar && !metarTried) {
-        const mObs = await fetchLiveMetar(nearMetar, nowMs, signal).catch(() => null);
-        if (mObs) return { obs: mObs, station: nearMetar };
-      }
-      if (nearSmhi && !preferSmhi) {
-        const smhiObs = await fetchSmhiCloudObs(nearSmhi, nowMs, signal).catch(() => null);
-        if (smhiObs) return { obs: smhiObs, station: nearSmhi };
-      }
-      return null;
-    };
-
-    // v90 4-Layer Global Weather Resilience:
-    //   1) Primary: 4-Center Independent Super-Ensemble (best_match + ECMWF + UKMO + ICON; 3 centers inside Nordics)
-    //   2) Rescue:  Fast lightweight single-model best_match (all pts, forecast_days=2, 4.5s), then 1-point center-only rescue if multi-point hits HTTP 429
-    //   3) Cache:   90-min stale-on-error in-memory omCache so fjord dead zones never blank the forecast
-    //   4) Global MET Norway Fallback: outside Nordics, if Open-Meteo primary + rescue + cache ALL fail (e.g. HTTP 429), fall back to global api.met.no ECMWF
     const omModels = dualModels || (inNordic ? selectNordicSecondaryModels() : null);
-    const modelParam = omModels ? `&models=${omModels.join(',')}` : '';
     const omCoordParams = `latitude=${pts.map(p => p.lat).join(',')}&longitude=${pts.map(p => p.lon).join(',')}`;
-    const omCenterCoordParams = `latitude=${pts[0].lat}&longitude=${pts[0].lon}`;
-    const omHourlyFields = 'temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,weather_code,visibility';
-    const omUrl = `https://api.open-meteo.com/v1/forecast?${omCoordParams}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=${omHourlyFields}&timezone=auto&timeformat=unixtime&past_hours=6&forecast_days=4${modelParam}`;
-    const omRescueUrl = `https://api.open-meteo.com/v1/forecast?${omCoordParams}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=${omHourlyFields}&timezone=auto&timeformat=unixtime&past_hours=6&forecast_days=2`;
-    const omSingleRescueUrl = `https://api.open-meteo.com/v1/forecast?${omCenterCoordParams}&current=cloud_cover,temperature_2m,wind_speed_10m,precipitation,weather_code&hourly=${omHourlyFields}&timezone=auto&timeformat=unixtime&past_hours=6&forecast_days=2`;
-    const omKey = `${pos.lat.toFixed(2)},${pos.lon.toFixed(2)}`;
     const nowMs = now.getTime();
-    const fetchOpenMeteoResilient = async () => {
-      const primary = await fetchWithTimeout(omUrl, { timeoutMs: 7500, signal }).then(safeJson).catch(() => null);
-      if (primary && (Array.isArray(primary) ? primary[0]?.hourly : primary.hourly)) {
-        if (omCache.size >= OM_CACHE_MAX) omCache.delete(omCache.keys().next().value);
-        omCache.set(omKey, { ts: nowMs, data: primary, rescue: false });
-        return { data: primary, rescue: false };
-      }
-      if (signal?.aborted) return { data: null, rescue: false };
-      // Lightweight fallback if 4-model or 4-day request timed out / errored upstream
-      const rescue = await fetchWithTimeout(omRescueUrl, { timeoutMs: 4500, signal }).then(safeJson).catch(() => null);
-      if (rescue && (Array.isArray(rescue) ? rescue[0]?.hourly : rescue.hourly)) {
-        if (omCache.size >= OM_CACHE_MAX) omCache.delete(omCache.keys().next().value);
-        omCache.set(omKey, { ts: nowMs, data: rescue, rescue: true });
-        return { data: rescue, rescue: true };
-      }
-      if (signal?.aborted) return { data: null, rescue: false };
-      // Single-point center-only rescue if multi-point batch was rate-limited (HTTP 429)
-      if (pts.length > 1) {
-        const singleRescue = await fetchWithTimeout(omSingleRescueUrl, { timeoutMs: 4000, signal }).then(safeJson).catch(() => null);
-        if (singleRescue && (Array.isArray(singleRescue) ? singleRescue[0]?.hourly : singleRescue.hourly)) {
-          if (omCache.size >= OM_CACHE_MAX) omCache.delete(omCache.keys().next().value);
-          omCache.set(omKey, { ts: nowMs, data: singleRescue, rescue: true });
-          return { data: singleRescue, rescue: true };
-        }
-      }
-      const stale = omCache.get(omKey);
-      if (stale && (nowMs - stale.ts) <= OM_STALE_MAX_MS) {
-        return { data: stale.data, rescue: stale.rescue, stale: true };
-      }
-      return { data: null, rescue: false };
-    };
-    const elevPromise = needElev
-      ? fetchWithTimeout(`https://api.open-meteo.com/v1/elevation?${omCoordParams}`, { timeoutMs: 3500, signal }).then(safeJson).catch(() => null)
-      : Promise.resolve(null);
-    const omPromise = fetchOpenMeteoResilient();
-    const metPromise = inNordic
-      ? Promise.all(pts.map(p => fetchMetNorwayPoint(p.lat, p.lon, signal)))
-      : Promise.resolve(null);
-    const stationPromise = (nearMetar || nearSmhi || inFinland) ? fetchGroundStation() : Promise.resolve(null);
-    const nowcastPromise = inRadar
-      ? fetchMetNorwayNowcast(pos.lat, pos.lon, nowMs, signal).catch(() => null)
-      : Promise.resolve(null);
-    const ensPromise = fetchEcmwfEnsemble(pos.lat, pos.lon, now, signal).catch(() => null);
 
     let [elJson, omRes, metList, stationRes, radarNowcast, ensHrs] = await Promise.all([
-      elevPromise, omPromise, metPromise, stationPromise, nowcastPromise, ensPromise
+      needElev ? fetchWithTimeout(`https://api.open-meteo.com/v1/elevation?${omCoordParams}`, { timeoutMs: 3500, signal }).then(safeJson).catch(() => null) : Promise.resolve(null),
+      fetchOpenMeteoResilient({ pos, pts, omCoordParams, omModels, nowMs, signal }),
+      inNordic ? Promise.all(pts.map(p => fetchMetNorwayPoint(p.lat, p.lon, signal))) : Promise.resolve(null),
+      (nearMetar || nearSmhi || inFinland) ? fetchPreferredGroundStation({ pos, nowMs, inFinland, nearMetar, nearSmhi, signal }) : Promise.resolve(null),
+      inRadar ? fetchMetNorwayNowcast(pos.lat, pos.lon, nowMs, signal).catch(() => null) : Promise.resolve(null),
+      fetchEcmwfEnsemble(pos.lat, pos.lon, now, signal).catch(() => null)
     ]);
     if (!isCurrent()) return out;
     const omData = omRes?.data || null;
-    const omRescueUsed = Boolean(omRes?.rescue);
+    const activeOmModels = omRes?.rescue ? null : omModels;
 
     // Layer 4: Global MET Norway Locationforecast 2.0 (ECMWF) rescue when Open-Meteo fails completely outside Nordics (e.g. HTTP 429)
     let usedGlobalMetFallback = false;
     if (!inNordic && !omData && !signal?.aborted) {
       const globalMet = await Promise.all(pts.map(p => fetchMetNorwayPoint(p.lat, p.lon, signal)));
       if (!isCurrent()) return out;
-      if (globalMet?.[0]) {
-        metList = globalMet;
-        usedGlobalMetFallback = true;
-      }
+      if (globalMet?.[0]) { metList = globalMet; usedGlobalMetFallback = true; }
     }
 
     const metarRaw = stationRes?.obs || null;
@@ -671,7 +827,6 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
     if (Array.isArray(ensHrs) && ensHrs.length) {
       out.ensMeta = { members: ensHrs[0].ensMembers || 51, source: 'ECMWF' };
     }
-
     if (Array.isArray(elJson?.elevation)) {
       pts.forEach((pt, i) => {
         const el = elJson.elevation[i];
@@ -679,144 +834,11 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       });
     }
     const omList = omData ? (Array.isArray(omData) ? omData : [omData]) : [];
-    if (omList[0]?.timezone) {
-      out.resolvedTz = omList[0].timezone;
-    } else if (!out.resolvedTz || out.resolvedTz === 'auto') {
-      // Fallback IANA timezone when Open-Meteo is unavailable so local clock stays valid globally
-      const knownTz = matchKnownCity(pos.lat, pos.lon, 1.5)?.tz;
-      if (knownTz) {
-        out.resolvedTz = knownTz;
-      } else if (inNordic) {
-        out.resolvedTz = pos.lat >= 74.0
-          ? 'Arctic/Longyearbyen'
-          : ((pos.lon >= 20.6 && pos.lat < 69.15 && pos.lat >= 59.5) ? 'Europe/Helsinki' : 'Europe/Oslo');
-      } else if (pos.lat >= 62.5 && pos.lat <= 67.5 && pos.lon >= -26 && pos.lon <= -12) {
-        out.resolvedTz = 'Atlantic/Reykjavik';
-      } else if (pos.lat >= 49 && pos.lat <= 62 && pos.lon >= -11 && pos.lon <= 3) {
-        out.resolvedTz = 'Europe/London';
-      } else if (pos.lat >= 59 && pos.lat <= 69 && pos.lon <= -128 && pos.lon >= -141) {
-        out.resolvedTz = 'America/Whitehorse';
-      } else if (pos.lat >= 54 && pos.lon < -141 && pos.lon >= -170) {
-        out.resolvedTz = 'America/Anchorage';
-      } else if (pos.lat >= 48 && pos.lat < 59 && pos.lon <= -120 && pos.lon >= -135) {
-        out.resolvedTz = 'America/Vancouver';
-      } else if (pos.lat >= 48 && pos.lon < -105 && pos.lon > -128) {
-        out.resolvedTz = 'America/Yellowknife';
-      } else if (pos.lat <= -34 && pos.lon >= 164 && pos.lon <= 180) {
-        out.resolvedTz = 'Pacific/Auckland';
-      } else if (pos.lat <= -39 && pos.lon >= 140 && pos.lon <= 152) {
-        out.resolvedTz = 'Australia/Hobart';
-      } else {
-        out.resolvedTz = 'UTC';
-      }
-    }
+    if (omList[0]?.timezone) out.resolvedTz = omList[0].timezone;
+    else if (!out.resolvedTz || out.resolvedTz === 'auto') out.resolvedTz = resolveFallbackTimezone(pos, inNordic);
 
-    const activeOmModels = omRescueUsed ? null : omModels;
-    const parseOmPoint = (omObj, lat, lon, ptTz, horizon = 12, pointEnsHrs = null, useObsBma = false) => {
-      if (!omObj?.hourly) return { hrs: [], multiDay: [], hrs1: [], hrs2: [], hrsLists: [], bmaW2: null, modelCount: 0 };
-      if (activeOmModels && activeOmModels.length >= 2) {
-        const extracted = activeOmModels.map(m => extractOpenMeteoModelHourly(omObj.hourly, m)).filter(Boolean);
-        const hrsLists = extracted.map(h => parseOpenMeteoHourly12(h, lat, lon, ptTz, now, omObj.utc_offset_seconds, horizon)).filter(a => a.length > 0);
-        if (hrsLists.length >= 2) {
-          const hrs1 = hrsLists[0];
-          const hrs2 = hrsLists[1];
-          const bmaIn = (useObsBma && metarRaw && activeStation && hrs1.length && hrs2.length)
-            ? resolveBmaComparableInputs(hrs1[0], hrs2[0], metarRaw)
-            : null;
-          const bmaW2 = bmaIn
-            ? computeAdaptiveBmaWeight(bmaIn.m1, bmaIn.m2, bmaIn.obs, activeStation.distKm, metarRaw.ageMin)
-            : null;
-          const mdLists = extracted.map(h => parseOpenMeteoMultiDay(h, lat, lon, ptTz, now, omObj.utc_offset_seconds)).filter(a => a.length > 0);
-          if (hrsLists.length >= 3) {
-            // 3–4 independent centers: true N-way inverse-variance BMA across all centers + 51-member ECMWF P10/P90 envelope
-            const multiBma = (useObsBma && metarRaw && activeStation)
-              ? computeMultiModelBmaWeights(hrsLists.map(l => l[0]), metarRaw, activeStation.distKm, metarRaw.ageMin)
-              : null;
-            const hrs = blendMultiModelHourly(hrsLists, {
-              ...(pointEnsHrs ? { ensHrs: pointEnsHrs } : {}),
-              ...(Array.isArray(multiBma) ? { bmaWeights: multiBma } : (Number.isFinite(bmaW2) ? { bmaWeightPrimary: +(1 - bmaW2).toFixed(3) } : {}))
-            });
-            const multiDay = blendMultiModelHourly(mdLists);
-            return { hrs, multiDay, hrs1, hrs2, hrsLists, bmaW2, modelCount: hrsLists.length };
-          }
-          const blendOpts = {
-            ...(pointEnsHrs ? { ensHrs: pointEnsHrs, replaceSecondaryFromIdx: 4 } : {}),
-            ...(Number.isFinite(bmaW2) ? { bmaWeight2: bmaW2 } : {})
-          };
-          return {
-            hrs: blendHourlyForecasts(hrs1, hrs2, blendOpts),
-            multiDay: blendHourlyForecasts(mdLists[0] || [], mdLists[1] || []),
-            hrs1, hrs2, hrsLists, bmaW2, modelCount: hrsLists.length
-          };
-        }
-      }
-      const rawHrs = parseOpenMeteoHourly12(omObj.hourly, lat, lon, ptTz, now, omObj.utc_offset_seconds, horizon);
-      const blendOpts = pointEnsHrs ? { ensHrs: pointEnsHrs, replaceSecondaryFromIdx: 4 } : {};
-      const hrs = pointEnsHrs ? blendHourlyForecasts(rawHrs, [], blendOpts) : rawHrs;
-      const multiDay = parseOpenMeteoMultiDay(omObj.hourly, lat, lon, ptTz, now, omObj.utc_offset_seconds);
-      return { hrs, multiDay, hrs1: rawHrs, hrs2: [], hrsLists: rawHrs.length ? [rawHrs] : [], bmaW2: null, modelCount: rawHrs.length ? 1 : 0 };
-    };
-
-    const summarizePoint = (pt, hrs, hereHrs = null) => {
-      const distKm = pt.key === 'here' ? 0 : Math.round(computeDistanceKm(pos.lat, pos.lon, pt.lat, pt.lon));
-      if (!hrs.length) {
-        return {
-          ...pt, distKm, unavailable: true, nowC: null, avg3h: null, min12: null, temp: null,
-          maxPrecip3h: 0, maxWind3h: 0, etaHours: 0, arrivalTrend: 'steady', iceFogRisk: false,
-          daylightArrival: false, hereAtEtaAvg3h: null
-        };
-      }
-      // ETA-Adjusted Arrival Sky: score the 3-hour window AFTER winter driving ETA (65 km/h) instead of hours spent driving!
-      const kmForDrive = Number.isFinite(pt.roadKm) ? pt.roadKm : distKm;
-      const driveMin = (pt.key === 'here' || pt.isOcean) ? 0 : Math.round((kmForDrive / 65) * 60);
-      const etaHours = (pt.key === 'here' || pt.isOcean) ? 0 : Math.min(3, Math.max(0, Math.round(driveMin / 60)));
-      const winStart = Math.min(etaHours, Math.max(0, hrs.length - 1));
-      const rawArrWin = hrs.slice(winStart, winStart + 3);
-      const baseWin = rawArrWin.length ? rawArrWin : hrs.slice(-Math.min(3, hrs.length));
-      // Dawn-arrival guard: if we are currently in darkness (or approaching dark right now) and the entire
-      // post-ETA arrival window is already bright daytime, flag daylightArrival so we don't send drivers into sunrise.
-      const darkArrWin = baseWin.filter(h => !h.isDay);
-      const originDarkNow = Array.isArray(hereHrs) && hereHrs.length ? !hereHrs[0].isDay : !hrs[0].isDay;
-      const daylightArrival = Boolean(pt.key !== 'here' && !pt.isOcean && etaHours >= 1 && originDarkNow && baseWin.length > 0 && darkArrWin.length === 0);
-      const win = (pt.key !== 'here' && !pt.isOcean && darkArrWin.length > 0 && darkArrWin.length < baseWin.length) ? darkArrWin : baseWin;
-      // Same-window origin cloud average at ETA so summarizeCompass advises waiting locally if home clears up by ETA
-      let hereAtEtaAvg3h = null;
-      if (pt.key !== 'here' && !pt.isOcean && etaHours >= 1 && Array.isArray(hereHrs) && hereHrs.length > winStart) {
-        const hRaw = hereHrs.slice(winStart, winStart + 3);
-        const hDark = (darkArrWin.length > 0 && darkArrWin.length < baseWin.length) ? hRaw.filter(h => !h.isDay) : hRaw;
-        const hUse = hDark.length ? hDark : hRaw;
-        if (hUse.length) {
-          hereAtEtaAvg3h = Math.round(hUse.reduce((s, h) => s + h.block, 0) / hUse.length);
-        }
-      }
-      const first12 = hrs.slice(0, 12);
-      const avg3h = Math.round(win.reduce((s, h) => s + h.block, 0) / win.length);
-      const nowC = hrs[0].block;
-      const clearDelta = (100 - avg3h) - (100 - nowC);
-      const arrivalTrend = etaHours >= 1
-        ? (clearDelta >= 15 ? 'clearing' : (clearDelta <= -15 ? 'closing' : 'steady'))
-        : 'steady';
-      const maxPrecip3h = Math.max(...win.map(h => Number(h.precip || 0)));
-      const maxWind3h = Math.max(...win.map(h => Number(h.windMs || 0)));
-      const iceFogRisk = win.some(h => Boolean(h.iceFogRisk));
-      // Return-trip weather check (+2h..+4h after arrival): warns drivers before heading out if storms build for the drive back
-      const retStart = Math.min(hrs.length, winStart + 2);
-      const retWin = (pt.key !== 'here' && !pt.isOcean && retStart < hrs.length) ? hrs.slice(retStart, retStart + 3) : [];
-      const returnMaxWind = retWin.length ? Math.max(...retWin.map(h => Number(h.windMs || 0))) : 0;
-      const returnMaxPrecip = retWin.length ? Math.max(...retWin.map(h => Number(h.precip || 0))) : 0;
-      const returnMinTemp = retWin.length ? Math.min(...retWin.map(h => Number.isFinite(h.temp) ? h.temp : 5)) : 5;
-      const arrivalHaz = maxWind3h >= 12 || (maxWind3h >= 9 && maxPrecip3h >= 0.2 && (win[0].temp ?? 5) <= 1.5);
-      const returnHazard = Boolean(
-        pt.key !== 'here' && !pt.isOcean && !arrivalHaz &&
-        (returnMaxWind >= 12 || (returnMaxWind >= 9 && returnMaxPrecip >= 0.2 && returnMinTemp <= 1.5))
-      );
-      return {
-        ...pt, distKm, unavailable: false, nowC, avg3h,
-        min12: Math.min(...first12.map(h => h.block)), temp: win[0].temp, maxPrecip3h, maxWind3h,
-        returnMaxWind, returnMaxPrecip, returnHazard,
-        etaHours, arrivalTrend, iceFogRisk, daylightArrival, hereAtEtaAvg3h
-      };
-    };
+    const parseOm = (omObj, lat, lon, ptTz, horizon = 12, pointEnsHrs = null, useObsBma = false) =>
+      parseOpenMeteoPoint({ omObj, activeOmModels, lat, lon, ptTz, now, horizon, pointEnsHrs, useObsBma, metarRaw, activeStation });
 
     const dirHrsList = [];
     const metHereHrs = metList?.[0] ? parseMetNorwayHourly12(metList[0], pos.lat, pos.lon, out.resolvedTz, now, 24) : [];
@@ -825,15 +847,12 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
       out.weatherSourceLabel = usedGlobalMetFallback ? 'Yr.no 全球備援' : 'Yr.no 官方';
       out.hereHrs = metHereHrs;
       let metMulti = parseMetNorwayMultiDay(metList[0], pos.lat, pos.lon, out.resolvedTz, now);
-      const omHere = omList[0]?.hourly ? parseOmPoint(omList[0], pos.lat, pos.lon, out.resolvedTz, 24) : { hrs: [], multiDay: [] };
-      if (omHere.hrs.length) {
-        out.cloudConsensus = evaluateCloudConsensus(metHereHrs.slice(0, 12), omHere.hrs.slice(0, 12));
-      }
+      const omHere = omList[0]?.hourly ? parseOm(omList[0], pos.lat, pos.lon, out.resolvedTz, 24) : { hrs: [], multiDay: [] };
+      if (omHere.hrs.length) out.cloudConsensus = evaluateCloudConsensus(metHereHrs.slice(0, 12), omHere.hrs.slice(0, 12));
+
       let dirMetarConfirmsEcmwf = false;
       let dirBmaWeight2 = null;
       if (omHere.hrs.length || (Array.isArray(ensHrs) && ensHrs.length)) {
-        // Inverse-variance Bayesian Model Averaging (BMA) calibrated directly against live ground obs (METAR / SMHI / FMI):
-        // smoothly shifts up to 0.85 toward whichever model matches actual overhead sky, relaxing to 50/50 + 51m ENS by +6h.
         const confirmGap = (metarRaw?.source === 'SMHI' || metarRaw?.source === 'FMI') ? 25 : 20;
         const nordicBmaIn = (metarRaw && activeStation && omHere.hrs.length)
           ? resolveBmaComparableInputs(metHereHrs[0], omHere.hrs[0], metarRaw)
@@ -848,117 +867,52 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
         out.bmaWeight2 = dirBmaWeight2;
         out.hereHrs = blendNordicHourlyForecasts(metHereHrs, omHere.hrs, { metarConfirmsEcmwf: dirMetarConfirmsEcmwf, ensHrs, bmaWeight2: dirBmaWeight2 });
       }
-      // Backfill MET Norway's coarse 6h steps after +48h with hourly multi-model points so Night +2 gets true 1h resolution
+      // Backfill MET Norway's coarse 6h steps after +48h with hourly multi-model points for true 1h Night +2 resolution
       if (omHere.multiDay.length && metMulti.some(p => (p.stepHrs || 1) > 1)) {
         const fineMet = metMulti.filter(p => (p.stepHrs || 1) <= 1);
         const lastFineMs = fineMet.length ? fineMet[fineMet.length - 1].dtMs : -Infinity;
         const tailOm = omHere.multiDay.filter(p => Number.isFinite(p?.dtMs) && p.dtMs > lastFineMs + 30 * 60000);
         if (tailOm.length) metMulti = [...fineMet, ...tailOm];
       }
-      // Sync all 24h blended cloud/clear values into multiDayPts so Tonight's 3-Night Outlook matches the 24h chart
-      if (metMulti.length && out.hereHrs.length) {
-        const blendedPts = out.hereHrs.filter(h => Number.isFinite(h?.dtMs));
-        metMulti = metMulti.map(p => {
-          const m = blendedPts.find(h => Math.abs(h.dtMs - p.dtMs) <= 15 * 60000);
-          return m ? { ...p, block: m.block, clear: m.clear } : p;
-        });
-      }
-      out.multiDayPts = metMulti;
+      out.multiDayPts = syncMultiDayWithHourly(metMulti, out.hereHrs);
       pts.forEach((pt, i) => {
-        let hrs = i === 0
-          ? out.hereHrs
-          : (metList[i] ? parseMetNorwayHourly12(metList[i], pt.lat, pt.lon, out.resolvedTz, now, 12) : []);
-        const omPtHrs = (i > 0 && omList[i]?.hourly)
-          ? parseOmPoint(omList[i], pt.lat, pt.lon, omList[i].timezone || out.resolvedTz, 12).hrs
-          : [];
+        let hrs = i === 0 ? out.hereHrs : (metList[i] ? parseMetNorwayHourly12(metList[i], pt.lat, pt.lon, out.resolvedTz, now, 12) : []);
+        const omPtHrs = (i > 0 && omList[i]?.hourly) ? parseOm(omList[i], pt.lat, pt.lon, omList[i].timezone || out.resolvedTz, 12).hrs : [];
         if (i > 0 && hrs.length && omPtHrs.length && (dirMetarConfirmsEcmwf || (Number.isFinite(dirBmaWeight2) && dirBmaWeight2 > 0.55))) {
-          // Parity guard: when local live obs proved MEPS missed a regional stratus deck, apply ECMWF/UKMO/ICON BMA parity
-          // to surrounding corridor points so the radar never sends drivers into the exact same overcast deck.
-          const corridorBma = Number.isFinite(dirBmaWeight2) ? Math.min(0.65, dirBmaWeight2) : 0.50;
-          hrs = blendNordicHourlyForecasts(hrs, omPtHrs, { metarConfirmsEcmwf: true, bmaWeight2: corridorBma });
+          hrs = blendNordicHourlyForecasts(hrs, omPtHrs, { metarConfirmsEcmwf: true, bmaWeight2: Number.isFinite(dirBmaWeight2) ? Math.min(0.65, dirBmaWeight2) : 0.50 });
         } else if (!hrs.length && omPtHrs.length) {
           hrs = omPtHrs;
         }
         dirHrsList.push(hrs);
-        out.dirResults.push(summarizePoint(pt, hrs, out.hereHrs));
+        out.dirResults.push(summarizeCompassPoint(pos, pt, hrs, out.hereHrs));
       });
     } else if (omList[0]?.hourly) {
-      const p0 = parseOmPoint(omList[0], pos.lat, pos.lon, out.resolvedTz, 24, ensHrs, true);
+      const p0 = parseOm(omList[0], pos.lat, pos.lon, out.resolvedTz, 24, ensHrs, true);
       if (p0.hrs.length) {
         out.metOk = true;
         out.bmaWeight2 = p0.bmaW2;
-        out.weatherSourceLabel = p0.modelCount >= 3
-          ? 'ECMWF+UKMO+ICON'
-          : (p0.hrs1.length && p0.hrs2.length
-              ? 'Open-Meteo+ECMWF'
-              : (inNordic ? 'ECMWF' : 'Open-Meteo'));
+        out.weatherSourceLabel = p0.modelCount >= 3 ? 'ECMWF+UKMO+ICON' : (p0.hrs1.length && p0.hrs2.length ? 'Open-Meteo+ECMWF' : (inNordic ? 'ECMWF' : 'Open-Meteo'));
         out.hereHrs = p0.hrs;
-        // Sync all 24h ensemble-blended cloud/clear values into multiDayPts for Tonight 3-Night parity
-        let gMulti = p0.multiDay;
-        if (gMulti.length) {
-          const blendedPts = out.hereHrs.filter(h => Number.isFinite(h?.dtMs));
-          gMulti = gMulti.map(p => {
-            const m = blendedPts.find(h => Math.abs(h.dtMs - p.dtMs) <= 15 * 60000);
-            return m ? { ...p, block: m.block, clear: m.clear } : p;
-          });
-        }
-        out.multiDayPts = gMulti;
+        out.multiDayPts = syncMultiDayWithHourly(p0.multiDay, out.hereHrs);
         if (Array.isArray(p0.hrsLists) && p0.hrsLists.length >= 2) {
           out.cloudConsensus = evaluateMultiModelConsensus(p0.hrsLists.map(l => l.slice(0, 12)));
         } else if (p0.hrs1.length && p0.hrs2.length) {
           out.cloudConsensus = evaluateCloudConsensus(p0.hrs1.slice(0, 12), p0.hrs2.slice(0, 12));
         }
         pts.forEach((pt, i) => {
-          const ptTz = omList[i]?.timezone || out.resolvedTz;
-          const hrs = i === 0 ? p0.hrs : parseOmPoint(omList[i], pt.lat, pt.lon, ptTz, 12).hrs;
+          const hrs = i === 0 ? p0.hrs : parseOm(omList[i], pt.lat, pt.lon, omList[i]?.timezone || out.resolvedTz, 12).hrs;
           dirHrsList.push(hrs);
-          out.dirResults.push(summarizePoint(pt, hrs, out.hereHrs));
+          out.dirResults.push(summarizeCompassPoint(pos, pt, hrs, out.hereHrs));
         });
       }
     }
 
-    // Causal Optimal Interpolation + Front-Gated 6h Running Bias with live ground ceilometer (METAR / SMHI / FMI, +0h..+6h + smooth +7/+8h handoff)
+    // Causal Optimal Interpolation + Front-Gated 6h Running Bias with live ground ceilometer (METAR / SMHI / FMI)
     if (metarRaw && activeStation && out.hereHrs.length) {
       let runningBias6h = Number.isFinite(metarRaw.runningBias6h) ? metarRaw.runningBias6h : null;
-      // Same-model guard: never subtract Open-Meteo 6h error from MET Norway 2.5km MEPS primary forecasts
-      // unless BMA has shifted majority weight (>=0.65) onto Open-Meteo.
       const allowOmRunningBias = !out.usedMet || (Number.isFinite(out.bmaWeight2) && out.bmaWeight2 >= 0.65);
-      if (allowOmRunningBias && runningBias6h === null && Array.isArray(metarRaw.history6h) && metarRaw.history6h.length >= 2 && omList[0]?.hourly) {
-        let pastNwpHrs = [];
-        if (activeOmModels && activeOmModels.length >= 2) {
-          const pastLists = activeOmModels
-            .map(m => extractOpenMeteoModelHourly(omList[0].hourly, m))
-            .filter(Boolean)
-            .map(h => parseOpenMeteoPastHourly(h, now, omList[0].utc_offset_seconds, 6))
-            .filter(a => a.length > 0);
-          if (pastLists.length >= 2) {
-            const byBucket = new Map();
-            for (const list of pastLists) {
-              for (const h of list) {
-                const bk = Math.round(h.dtMs / 3600000);
-                if (!byBucket.has(bk)) byBucket.set(bk, []);
-                byBucket.get(bk).push(h);
-              }
-            }
-            pastNwpHrs = [...byBucket.entries()].sort((a, b) => a[0] - b[0]).map(([, arr]) => {
-              const block = Math.round(arr.reduce((s, x) => s + x.block, 0) / arr.length);
-              const avgOpt = (k) => {
-                const vs = arr.map(x => x[k]).filter(v => Number.isFinite(v));
-                return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length) : null;
-              };
-              return {
-                dtMs: arr[0].dtMs, block, clear: 100 - block,
-                cloudLow: avgOpt('cloudLow'), cloudMid: avgOpt('cloudMid'), cloudHigh: avgOpt('cloudHigh'),
-                precip: Math.max(...arr.map(x => x.precip || 0))
-              };
-            });
-          } else {
-            pastNwpHrs = pastLists[0] || [];
-          }
-        } else {
-          pastNwpHrs = parseOpenMeteoPastHourly(omList[0].hourly, now, omList[0].utc_offset_seconds, 6);
-        }
-        runningBias6h = matchStationHistory6hToNwp(metarRaw.history6h, pastNwpHrs);
+      if (allowOmRunningBias && runningBias6h === null) {
+        runningBias6h = computeOpenMeteoRunningBias6h(omList[0], activeOmModels, metarRaw, now);
       }
       const metarForFusion = Number.isFinite(runningBias6h) ? { ...metarRaw, runningBias6h } : metarRaw;
       const fusion = assimilateMetarNowcast(out.hereHrs, metarForFusion, activeStation.distKm);
@@ -966,17 +920,8 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
         out.hereHrs = fusion.hours;
         out.metarObs = { ...metarForFusion, name: activeStation.name, distKm: activeStation.distKm };
         out.metarFusion = fusion;
-        // Keep Tonight's multiDayPts synced with station-fused +0..8h cloud values
-        if (out.multiDayPts.length) {
-          const fusedHead = out.hereHrs.slice(0, 9).filter(h => Number.isFinite(h?.dtMs));
-          out.multiDayPts = out.multiDayPts.map(p => {
-            const m = fusedHead.find(h => Math.abs(h.dtMs - p.dtMs) <= 15 * 60000);
-            return m ? { ...p, block: m.block, clear: m.clear } : p;
-          });
-        }
-        if (out.dirResults[0]) {
-          out.dirResults[0] = summarizePoint(pts[0], out.hereHrs, out.hereHrs);
-        }
+        out.multiDayPts = syncMultiDayWithHourly(out.multiDayPts, out.hereHrs.slice(0, 9));
+        if (out.dirResults[0]) out.dirResults[0] = summarizeCompassPoint(pos, pts[0], out.hereHrs, out.hereHrs);
         // Only apply ground station OI to same-basin corridors (<=20 km); never smear coastal stratus across fjord rain shadows
         for (let i = 1; i < pts.length; i++) {
           if (!dirHrsList[i]?.length || pts[i]?.isOcean) continue;
@@ -985,27 +930,20 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
             const cFus = assimilateMetarNowcast(dirHrsList[i], metarForFusion, dMetar);
             if (cFus.applied) {
               dirHrsList[i] = cFus.hours;
-              out.dirResults[i] = summarizePoint(pts[i], cFus.hours, out.hereHrs);
+              out.dirResults[i] = summarizeCompassPoint(pos, pts[i], cFus.hours, out.hereHrs);
               continue;
             }
           }
-          // Re-sync hereAtEtaAvg3h against the METAR-updated origin forecast
-          out.dirResults[i] = summarizePoint(pts[i], dirHrsList[i], out.hereHrs);
+          out.dirResults[i] = summarizeCompassPoint(pos, pts[i], dirHrsList[i], out.hereHrs);
         }
       }
     }
 
-    // Live GPS nowcast refinement: 5-min Nordic Doppler radar (rain/snow squalls + surface temp/wind)
-    // and global 15-min Open-Meteo `current` (for remote GPS locations outside fresh local weather-station range)
+    // Live GPS nowcast refinement: 5-min Nordic Doppler radar + global 15-min Open-Meteo `current`
     if (out.hereHrs.length) {
-      const omCurrent = omList[0] ? parseOpenMeteoCurrent(omList[0], now.getTime()) : null;
+      const omCurrent = omList[0] ? parseOpenMeteoCurrent(omList[0], nowMs) : null;
       const hasFreshMetar = Boolean(out.metarObs && out.metarFusion?.applied && (out.metarObs.distKm ?? 99) <= 25 && (out.metarObs.ageMin ?? 99) <= 60);
-      const gpsNow = assimilateLiveGpsNowcast(out.hereHrs, {
-        radarNowcast,
-        omCurrent,
-        hasFreshMetar,
-        usedMet: out.usedMet
-      });
+      const gpsNow = assimilateLiveGpsNowcast(out.hereHrs, { radarNowcast, omCurrent, hasFreshMetar, usedMet: out.usedMet });
       if (gpsNow.applied) {
         out.hereHrs = gpsNow.hours;
         out.nowcastObs = {
@@ -1014,20 +952,11 @@ export async function fetchWeatherBundle({ pos, now, signal, isCurrent = () => t
           precipRate: radarNowcast?.precipRate ?? omCurrent?.precip ?? 0,
           ageMin: radarNowcast?.ageMin ?? omCurrent?.ageMin ?? 0
         };
-        if (out.dirResults[0]) {
-          out.dirResults[0] = summarizePoint(pts[0], out.hereHrs, out.hereHrs);
-        }
+        if (out.dirResults[0]) out.dirResults[0] = summarizeCompassPoint(pos, pts[0], out.hereHrs, out.hereHrs);
         for (let i = 1; i < pts.length; i++) {
-          if (dirHrsList[i]?.length && out.dirResults[i]) {
-            out.dirResults[i] = summarizePoint(pts[i], dirHrsList[i], out.hereHrs);
-          }
+          if (dirHrsList[i]?.length && out.dirResults[i]) out.dirResults[i] = summarizeCompassPoint(pos, pts[i], dirHrsList[i], out.hereHrs);
         }
-        if (out.multiDayPts.length && Number.isFinite(out.hereHrs[0]?.dtMs)) {
-          const h0 = out.hereHrs[0];
-          out.multiDayPts = out.multiDayPts.map(p => (
-            Math.abs(p.dtMs - h0.dtMs) <= 15 * 60000 ? { ...p, block: h0.block, clear: h0.clear } : p
-          ));
-        }
+        out.multiDayPts = syncMultiDayWithHourly(out.multiDayPts, out.hereHrs.slice(0, 1));
       }
     }
   } catch {}

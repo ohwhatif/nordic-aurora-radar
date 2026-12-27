@@ -867,8 +867,12 @@ function buildInterceptorScript(sc) {
         return afterDisp === 'none';
       })(),
       docLang: document.documentElement.lang,
-      hotLangSwitch: (() => {
+      hotLangSwitch: await (async () => {
         if (!SC.checkHotLangSwitch) return null;
+        const preloadedUnused = performance.getEntriesByType('resource')
+          .map(e => e.name)
+          .filter(n => /locale-(ja|ko|zh-hans)\.js/.test(n));
+        const expectBcp = { ja: 'ja', ko: 'ko', 'zh-Hans': 'zh-Hans', en: 'en', zh: 'zh-Hant' };
         const steps = ['ja', 'ko', 'zh-Hans', 'en', 'zh'];
         const results = [];
         const langBtn = document.getElementById('langBtn');
@@ -880,12 +884,15 @@ function buildInterceptorScript(sc) {
           const barWasOpen = Boolean(bar && !bar.hidden);
           const opt = document.querySelector('#langPickerBar [data-lang-opt="' + code + '"]');
           opt?.click();
+          for (let t = 0; t < 60 && document.documentElement.lang !== expectBcp[code]; t++) {
+            await new Promise(r => setTimeout(r, 15));
+          }
           const curLang = document.documentElement.lang;
           const navHome = document.getElementById('navHome')?.textContent?.trim() || '';
           const langLbl = document.getElementById('langLblTxt')?.textContent?.trim() || '';
           const langVal = document.getElementById('langValTxt')?.textContent?.trim() || '';
           const barClosed = Boolean(bar && bar.hidden);
-          results.push({ code, curLang, navHome, langLbl, langVal, barWasOpen, barClosed });
+          results.push({ code, curLang, navHome, langLbl, langVal, barWasOpen, barClosed, preloadedUnusedCount: preloadedUnused.length });
         }
         return results;
       })(),
@@ -1754,6 +1761,9 @@ const SCENARIOS = [
         if (st.langLbl !== expectLbl[st.code]) errs.push(`After switching to ${st.code}, #langLblTxt=${st.langLbl} != ${expectLbl[st.code]}`);
         if (st.langVal !== expectVal[st.code]) errs.push(`After switching to ${st.code}, #langValTxt=${st.langVal} != ${expectVal[st.code]}`);
         seenNav.add(st.navHome);
+      }
+      if (res[0]?.preloadedUnusedCount !== 0) {
+        errs.push(`Expected 0 unused locale packs on cold zh startup, got ${res[0]?.preloadedUnusedCount}`);
       }
       if (seenNav.size < 4) errs.push(`Expected distinct #navHome labels across 5 locales, got ${JSON.stringify([...seenNav])}`);
       return errs;

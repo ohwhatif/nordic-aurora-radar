@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'aurora-radar-shell-';
-const CACHE_NAME = 'aurora-radar-shell-v104';
+const CACHE_NAME = 'aurora-radar-shell-v105';
 const FETCH_TIMEOUT_MS = 3500;
 const SHELL_ASSETS = [
   './',
@@ -12,6 +12,10 @@ const SHELL_ASSETS = [
   './src/locale-zh-hans.js',
   './src/horizon-data.js',
   './src/geo-catalog.js',
+  './src/aurora-physics.js',
+  './src/space-weather-parsers.js',
+  './src/weather-assimilation.js',
+  './src/verdict-copy.js',
   './src/aurora-engine.js',
   './src/charts.js',
   './src/storage.js',
@@ -22,6 +26,9 @@ const SHELL_ASSETS = [
   './src/share-card.js',
   './src/spot-live.js',
   './src/verification-page.js',
+  './src/standby-hud.js',
+  './src/trip-watchlist.js',
+  './src/trust-sheet.js',
   './src/app.js',
   './manifest.json',
   './icon.svg',

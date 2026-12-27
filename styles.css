@@ -249,7 +249,7 @@ body.is-syncing .sync-bar::after { animation: syncSlide 1.15s ease-in-out infini
 .icon-btn:disabled { opacity: 0.5; cursor: wait; }
 .icon-btn svg { width: 17px; height: 17px; display: block; flex-shrink: 0; }
 .hdr-btn-lbl { display: none; }
-.icon-btn.spinning svg, .qa-btn.spinning .qa-ico, .qa-btn.spinning .qa-svg, .btn-gps-primary.spinning svg, .rail-gps-btn.spinning svg, .hdr-act-btn.spinning svg { animation: spin 0.9s linear infinite; }
+.icon-btn.spinning svg, .qa-btn.spinning .qa-svg, .btn-gps-primary.spinning svg, .rail-gps-btn.spinning svg, .hdr-act-btn.spinning svg { animation: spin 0.9s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 .icon-btn.alert-on { color: var(--green); background: var(--green-bg); border-color: var(--green-border); }
@@ -268,7 +268,6 @@ body.is-syncing .sync-bar::after { animation: syncSlide 1.15s ease-in-out infini
 }
 .btn:active { transform: scale(0.96); }
 .btn:disabled { opacity: 0.5; cursor: wait; }
-.btn-ghost { background: var(--surface-2); border-color: var(--border); color: var(--text); padding: 7px 12px; min-height: 44px; font-size: 0.82rem; border-radius: 11px; }
 .btn-blue { background: var(--green-bg); border-color: var(--green-border); color: var(--green-text); }
 .btn-hazard { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
 .btn-area { background: var(--surface-2); border-color: var(--border); color: var(--text-soft); font-weight: 600; }
@@ -300,7 +299,6 @@ body.is-syncing .sync-bar::after { animation: syncSlide 1.15s ease-in-out infini
 .qa-btn:hover { border-color: var(--border-strong); color: var(--text); }
 .qa-btn:active { transform: scale(0.96); }
 .qa-btn:disabled { opacity: 0.5; cursor: wait; }
-.qa-ico { font-size: 1rem; line-height: 1; display: inline-block; }
 .qa-svg { width: 16px; height: 16px; flex-shrink: 0; }
 .qa-btn-standby .qa-svg { color: var(--green); }
 .qa-btn-card { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
@@ -747,7 +745,6 @@ body.is-loading .skel-day .od-stat {
 .meta-item.t-amber { color: var(--amber); }
 .meta-item.t-red { color: var(--red); }
 .meta-item.t-muted { color: var(--muted); }
-.meta-sep { width: 0.5px; height: 10px; background: var(--border-strong); flex-shrink: 0; }
 .ts-noaa-note {
   margin: 8px 0 9px; font-size: 0.8rem; line-height: 1.5; color: var(--muted);
 }
@@ -813,14 +810,6 @@ body.is-loading .skel-day .od-stat {
   color: var(--text-soft); font-variant-numeric: tabular-nums;
 }
 .wave-peak strong { color: var(--text); font-weight: 600; }
-.wave-peak-note { color: var(--muted); font-size: 0.80rem; font-weight: 400; }
-
-.leg-strip {
-  display: inline-block; width: 18px; height: 7px; border-radius: 3px;
-  margin: 0 5px 0 10px; vertical-align: middle;
-  background: linear-gradient(90deg, rgba(243,245,248,0.14), rgba(243,245,248,0.82));
-  border: 0.5px solid var(--border-strong);
-}
 
 /* Calm De-Striped Status Callout (Compass Radar & Live Cams) */
 .callout {
@@ -1309,7 +1298,6 @@ body.red-mode .toast.t-alert { background: #220303; }
 body.red-mode .sky-hero { box-shadow: none; }
 body.red-mode .sky-stage { background: transparent; }
 body.red-mode .chart-box { background: transparent; }
-body.red-mode .leg-strip { background: linear-gradient(90deg, rgba(255,84,72,0.18), rgba(255,84,72,0.85)); }
 body.red-mode .sat-img-wrap { background: #060000; }
 body.red-mode .sat-loader { background: rgba(6, 0, 0, 0.94); }
 body.red-mode .sat-spinner { border-color: var(--border-strong); border-top-color: var(--text); }
@@ -1333,8 +1321,6 @@ body.red-mode .sat-cam-frame.daylight .sat-img {
 }
 .ring-btn:active { transform: scale(0.96); }
 .ring-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
-
-.hr-legend-top { margin-top: 0; margin-bottom: 8px; }
 
 /* ====== Native Bottom-Sheet Modals (#picker & #trustSheet) ====== */
 body.sheet-open { overflow: hidden; overscroll-behavior-y: none; }
