@@ -136,7 +136,9 @@ export const SKY_CAMS = {
 
 /** Declarative [zh, en] text map for every static element ID in index.html */
 export const STATIC_TEXT_MAP = {
-  langBtn: ['繁體中文', 'English'],
+  langLblTxt: ['語言', 'Language'],
+  langValTxt: ['繁體中文', 'English'],
+  unitLblTxt: ['溫度單位', 'Temperature'],
   ptrText: ['下拉更新', 'Pull to refresh'],
   lineTipTxt: [
     '若在 App 內建瀏覽器無法使用 GPS，請改用 Safari / Chrome 開啟，或點上方地名切換。',

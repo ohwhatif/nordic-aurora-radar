@@ -4,7 +4,9 @@
  */
 export const LOCALE_KO = Object.freeze({
   staticText: Object.freeze({
-    langBtn: '한국어',
+    langLblTxt: '언어',
+    langValTxt: '한국어',
+    unitLblTxt: '온도 단위',
     ptrText: '당겨서 새로고침',
     lineTipTxt: '앱 내장 브라우저에서 GPS가 차단되면 Safari/Chrome으로 열거나 위 도시 이름을 눌러 변경하세요.',
     gpsSuggestBtn: '여기로 이동',

@@ -50,7 +50,7 @@ export function getLang() { return currentLang; }
 export function setLang(l) { currentLang = normalizeLang(l, 'zh'); return currentLang; }
 export function isEn(lang) { return resolveLang(lang ?? currentLang, 'zh') === 'en'; }
 
-export const ENGINE_VERSION = 'v103';
+export const ENGINE_VERSION = 'v104';
 
 export function escapeHtml(str) {
   return String(str ?? '')

@@ -1553,15 +1553,19 @@ const fmtTemp = (t) => {
 };
 function syncTempUnitBtn() {
   const isF = state.tempUnit === 'F';
-  const html = `<span class="${isF ? '' : 'u-on'}">°C</span><span class="u-sep">/</span><span class="${isF ? 'u-on' : ''}">°F</span>`;
-  const en = isEn();
   const lbl = tl('app.syncTempUnitBtn_1', { v: isF ? 'Fahrenheit' : 'Celsius', v2: isF ? '華氏 °F' : '攝氏 °C', unit: isF ? tl('app.unitF', null, '華氏 °F', 'Fahrenheit') : tl('app.unitC', null, '攝氏 °C', 'Celsius') }, `溫度單位：${isF ? '華氏 °F' : '攝氏 °C'}`, `Temperature unit: ${isF ? 'Fahrenheit' : 'Celsius'}`);
-  for (const id of ['unitBtn', 'railUnitBtn']) {
-    const btn = $(id);
-    if (!btn) continue;
-    btn.innerHTML = html;
-    btn.setAttribute('aria-label', lbl);
-    btn.title = lbl;
+  const unitBtn = $('unitBtn');
+  if (unitBtn) {
+    unitBtn.querySelector('[data-unit="C"]')?.classList.toggle('u-on', !isF);
+    unitBtn.querySelector('[data-unit="F"]')?.classList.toggle('u-on', isF);
+    unitBtn.setAttribute('aria-label', lbl);
+    unitBtn.title = lbl;
+  }
+  const railUnitBtn = $('railUnitBtn');
+  if (railUnitBtn) {
+    railUnitBtn.innerHTML = `<span class="${isF ? '' : 'u-on'}">°C</span><span class="u-sep">/</span><span class="${isF ? 'u-on' : ''}">°F</span>`;
+    railUnitBtn.setAttribute('aria-label', lbl);
+    railUnitBtn.title = lbl;
   }
 }
 function toggleTempUnit() {
@@ -4308,7 +4312,11 @@ function bindEvents() {
   });
   $('outlookInfoBtn')?.addEventListener('click', (e) => openTrustSheet(e.currentTarget));
   $('langBtn')?.addEventListener('click', () => setLangPickerOpen('sheet', $('langPickerBar')?.hidden !== false));
-  $('unitBtn')?.addEventListener('click', toggleTempUnit);
+  $('unitBtn')?.addEventListener('click', (e) => {
+    const picked = e.target.closest?.('[data-unit]')?.dataset.unit;
+    if (picked && picked === state.tempUnit) return;
+    toggleTempUnit();
+  });
   $('alertBtn')?.addEventListener('click', (e) => toggleAlertMode(e.currentTarget));
   $('refBtn')?.addEventListener('click', () => { haptic(8); if (!applyWaitingSwUpdate()) refreshAll(true, { forceNoaa: true }); });
   $('hdrRefBtn')?.addEventListener('click', () => { haptic(8); if (!applyWaitingSwUpdate()) refreshAll(true, { forceNoaa: true }); });

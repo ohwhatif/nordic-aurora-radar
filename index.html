@@ -140,15 +140,17 @@
       </button>
       <div class="rail-foot-sub">
         <div class="rail-lang-wrap">
-          <button id="railLangBtn" class="rail-util-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="railLangMenu">
-            <span id="railLangTxt">繁體中文</span>
+          <button id="railLangBtn" class="rail-util-btn rail-lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="railLangMenu">
+            <svg class="rail-lang-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5a14 14 0 0 1 0 19M12 2.5a14 14 0 0 0 0 19"/></svg>
+            <span id="railLangTxt" class="rail-lang-txt">繁體中文</span>
+            <svg class="rail-lang-chev" viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
           </button>
           <div id="railLangMenu" class="rail-lang-menu" role="group" aria-label="Language" hidden>
-            <button class="rail-lang-opt on" type="button" data-lang-opt="zh" aria-pressed="true">繁體中文</button>
-            <button class="rail-lang-opt" type="button" data-lang-opt="en" aria-pressed="false">English</button>
-            <button class="rail-lang-opt" type="button" data-lang-opt="ja" aria-pressed="false">日本語</button>
-            <button class="rail-lang-opt" type="button" data-lang-opt="ko" aria-pressed="false">한국어</button>
-            <button class="rail-lang-opt" type="button" data-lang-opt="zh-Hans" aria-pressed="false">简体中文</button>
+            <button class="rail-lang-opt on" type="button" data-lang-opt="zh" aria-pressed="true"><span>繁體中文</span><svg class="lang-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.6 12.8 4.6"/></svg></button>
+            <button class="rail-lang-opt" type="button" data-lang-opt="en" aria-pressed="false"><span>English</span><svg class="lang-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.6 12.8 4.6"/></svg></button>
+            <button class="rail-lang-opt" type="button" data-lang-opt="ja" aria-pressed="false"><span>日本語</span><svg class="lang-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.6 12.8 4.6"/></svg></button>
+            <button class="rail-lang-opt" type="button" data-lang-opt="ko" aria-pressed="false"><span>한국어</span><svg class="lang-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.6 12.8 4.6"/></svg></button>
+            <button class="rail-lang-opt" type="button" data-lang-opt="zh-Hans" aria-pressed="false"><span>简体中文</span><svg class="lang-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.6 12.8 4.6"/></svg></button>
           </div>
         </div>
         <button id="railUnitBtn" class="rail-util-btn rail-unit-btn" type="button" title="切換溫度單位" aria-label="切換溫度單位">
@@ -597,7 +599,7 @@
       </div>
 
       <div class="sheet-body">
-        <!-- 0. GLOVE-FRIENDLY QUICK ACTIONS (Share Card / Sync / Share / Language) -->
+        <!-- 0. GLOVE-FRIENDLY QUICK ACTIONS (Standby / Save Card / Sync / Share) -->
         <div class="sheet-quick-actions">
           <button id="standbyOpenBtn" class="qa-btn qa-btn-standby" type="button" title="開啟待機模式" aria-label="開啟待機模式">
             <svg class="qa-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8.5-2.5 8.5h17S18 15 18 8.5"/><path d="M13.7 20.5a2 2 0 0 1-3.4 0"/></svg>
@@ -612,18 +614,37 @@
             <span id="refBtnTxt">更新</span>
           </button>
           <button id="shareBtn" class="qa-btn" type="button" title="分享預報連結" aria-label="分享預報連結">
-            <svg class="qa-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+            <svg class="qa-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
             <span id="shareBtnTxt">分享</span>
           </button>
-          <button id="langBtn" class="qa-btn" type="button" title="Switch Language" aria-label="Switch Language" aria-expanded="false" aria-controls="langPickerBar">繁體中文</button>
-          <button id="unitBtn" class="qa-btn qa-unit" type="button" title="溫度單位：攝氏 °C" aria-label="溫度單位：攝氏 °C"><span class="u-on">°C</span><span class="u-sep">/</span><span>°F</span></button>
         </div>
-        <div id="langPickerBar" class="lang-picker-bar" role="group" aria-label="Language" hidden>
-          <button class="lang-pill on" type="button" data-lang-opt="zh" aria-pressed="true">繁體中文</button>
-          <button class="lang-pill" type="button" data-lang-opt="en" aria-pressed="false">English</button>
-          <button class="lang-pill" type="button" data-lang-opt="ja" aria-pressed="false">日本語</button>
-          <button class="lang-pill" type="button" data-lang-opt="ko" aria-pressed="false">한국어</button>
-          <button class="lang-pill" type="button" data-lang-opt="zh-Hans" aria-pressed="false">简体中文</button>
+
+        <!-- 0b. iOS 18 INSET GROUPED PREFERENCES (Language & Temperature Unit) -->
+        <div class="ts-prefs">
+          <button id="langBtn" class="ts-pref-row ts-pref-btn" type="button" aria-expanded="false" aria-controls="langPickerBar">
+            <span class="ts-pref-lead">
+              <svg class="ts-pref-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5a14 14 0 0 1 0 19M12 2.5a14 14 0 0 0 0 19"/></svg>
+              <span id="langLblTxt" class="ts-pref-lbl">語言</span>
+            </span>
+            <span class="ts-pref-trail">
+              <span id="langValTxt" class="ts-pref-val">繁體中文</span>
+              <svg class="ts-pref-chev" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+            </span>
+          </button>
+          <div id="langPickerBar" class="lang-picker-bar" role="group" aria-labelledby="langLblTxt" hidden>
+            <button class="lang-opt on" type="button" data-lang-opt="zh" aria-pressed="true"><span>繁體中文</span><svg class="lang-check" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.6 12.8 4.6"/></svg></button>
+            <button class="lang-opt" type="button" data-lang-opt="en" aria-pressed="false"><span>English</span><svg class="lang-check" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.6 12.8 4.6"/></svg></button>
+            <button class="lang-opt" type="button" data-lang-opt="ja" aria-pressed="false"><span>日本語</span><svg class="lang-check" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.6 12.8 4.6"/></svg></button>
+            <button class="lang-opt" type="button" data-lang-opt="ko" aria-pressed="false"><span>한국어</span><svg class="lang-check" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.6 12.8 4.6"/></svg></button>
+            <button class="lang-opt" type="button" data-lang-opt="zh-Hans" aria-pressed="false"><span>简体中文</span><svg class="lang-check" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.4 11.6 12.8 4.6"/></svg></button>
+          </div>
+          <div class="ts-pref-row ts-pref-unit-row">
+            <span class="ts-pref-lead">
+              <svg class="ts-pref-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.76V3.5a2 2 0 0 0-4 0v11.26a4 4 0 1 0 4 0Z"/></svg>
+              <span id="unitLblTxt" class="ts-pref-lbl">溫度單位</span>
+            </span>
+            <button id="unitBtn" class="ts-seg" type="button" title="溫度單位：攝氏 °C" aria-label="溫度單位：攝氏 °C"><span class="ts-seg-opt u-on" data-unit="C">°C</span><span class="ts-seg-opt" data-unit="F">°F</span></button>
+          </div>
         </div>
 
         <!-- 1. LIVE SCORE BREAKDOWN (CONCISE) -->

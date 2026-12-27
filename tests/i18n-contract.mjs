@@ -312,7 +312,7 @@ counts['I18N-02'] = i18n02Count;
 let i18n03Count = 0;
 function checkScript(L, label, str) {
   if (typeof str !== 'string') return;
-  const isNativeLangName = label.endsWith('.langBtn') || label.endsWith('.railLangTxt');
+  const isNativeLangName = label.endsWith('.langValTxt') || label.endsWith('.railLangTxt');
   const plain = str.replace(/<[^>]+>/g, '');
   i18n03Count++;
   if (L === 'en' && !isNativeLangName && ANY_CJK_KANA_HANGUL_RE.test(plain)) {

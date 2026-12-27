@@ -5,7 +5,9 @@
  */
 export const LOCALE_ZH_HANS = Object.freeze({
   staticText: Object.freeze({
-    langBtn: '简体中文',
+    langLblTxt: '语言',
+    langValTxt: '简体中文',
+    unitLblTxt: '温度单位',
     ptrText: '下拉刷新',
     lineTipTxt: '若在 App 内置浏览器无法使用 GPS，请改用 Safari / Chrome 打开，或点上方地名切换。',
     gpsSuggestBtn: '切换到这里',

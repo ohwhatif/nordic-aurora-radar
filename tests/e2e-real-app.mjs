@@ -882,8 +882,10 @@ function buildInterceptorScript(sc) {
           opt?.click();
           const curLang = document.documentElement.lang;
           const navHome = document.getElementById('navHome')?.textContent?.trim() || '';
+          const langLbl = document.getElementById('langLblTxt')?.textContent?.trim() || '';
+          const langVal = document.getElementById('langValTxt')?.textContent?.trim() || '';
           const barClosed = Boolean(bar && bar.hidden);
-          results.push({ code, curLang, navHome, barWasOpen, barClosed });
+          results.push({ code, curLang, navHome, langLbl, langVal, barWasOpen, barClosed });
         }
         return results;
       })(),
@@ -908,7 +910,16 @@ function buildInterceptorScript(sc) {
         const openDisp = bar ? getComputedStyle(bar).display : 'none';
         const pill = bar?.querySelector('[data-lang-opt="zh-Hans"]');
         const pillColor = pill ? getComputedStyle(pill).color : '';
-        return { ok: Boolean(bar && !bar.hidden && optCount === 5 && openDisp !== 'none'), optCount, openDisp, pillColor };
+        const langLbl = document.getElementById('langLblTxt')?.textContent?.trim() || '';
+        const unitLbl = document.getElementById('unitLblTxt')?.textContent?.trim() || '';
+        const segOpts = document.querySelectorAll('#unitBtn .ts-seg-opt').length;
+        const prefsH = Math.round(document.querySelector('.ts-prefs')?.getBoundingClientRect().height || 0);
+        const barH = Math.round(bar?.getBoundingClientRect().height || 0);
+        const unitH = Math.round(document.getElementById('unitBtn')?.getBoundingClientRect().height || 0);
+        return {
+          ok: Boolean(bar && !bar.hidden && optCount === 5 && openDisp !== 'none' && langLbl === '语言' && unitLbl === '温度单位' && segOpts === 2 && prefsH >= 280 && barH >= 200 && unitH >= 28),
+          optCount, openDisp, pillColor, langLbl, unitLbl, segOpts, prefsH, barH, unitH
+        };
       })(),
       stormClickOk,
       tsStormNoteText,
@@ -1733,11 +1744,15 @@ const SCENARIOS = [
       const res = r.hotLangSwitch;
       if (!Array.isArray(res) || res.length !== 5) return [`Missing hotLangSwitch results: ${JSON.stringify(res)}`];
       const expectBcp = { ja: 'ja', ko: 'ko', 'zh-Hans': 'zh-Hans', en: 'en', zh: 'zh-Hant' };
+      const expectLbl = { ja: '言語', ko: '언어', 'zh-Hans': '语言', en: 'Language', zh: '語言' };
+      const expectVal = { ja: '日本語', ko: '한국어', 'zh-Hans': '简体中文', en: 'English', zh: '繁體中文' };
       const seenNav = new Set();
       for (const st of res) {
         if (!st.barWasOpen) errs.push(`Picker failed to open for ${st.code}`);
         if (!st.barClosed) errs.push(`Picker failed to close after selecting ${st.code}`);
         if (st.curLang !== expectBcp[st.code]) errs.push(`After switching to ${st.code}, docLang=${st.curLang} != ${expectBcp[st.code]}`);
+        if (st.langLbl !== expectLbl[st.code]) errs.push(`After switching to ${st.code}, #langLblTxt=${st.langLbl} != ${expectLbl[st.code]}`);
+        if (st.langVal !== expectVal[st.code]) errs.push(`After switching to ${st.code}, #langValTxt=${st.langVal} != ${expectVal[st.code]}`);
         seenNav.add(st.navHome);
       }
       if (seenNav.size < 4) errs.push(`Expected distinct #navHome labels across 5 locales, got ${JSON.stringify([...seenNav])}`);

@@ -4,7 +4,9 @@
  */
 export const LOCALE_JA = Object.freeze({
   staticText: Object.freeze({
-    langBtn: '日本語',
+    langLblTxt: '言語',
+    langValTxt: '日本語',
+    unitLblTxt: '温度単位',
     ptrText: '引いて更新',
     lineTipTxt: 'アプリ内ブラウザで位置情報が使えない場合は、Safari / Chrome で開くか、上の地名をタップして切り替えてください。',
     gpsSuggestBtn: 'ここへ切替',
