@@ -141,8 +141,8 @@ export function formatWavePeakSummary({
   }
   if (compassGood === false) {
     return tx(L, 'fmt.waveCloudyRest', { hz },
-      `未來 ${hz} 小時偏多雲，建議先休息稍後再看`,
-      `Mostly cloudy next ${hz}h; check back later`);
+      `未來 ${hz} 小時多雲偏厚，暫無明顯晴空`,
+      `Mostly cloudy next ${hz}h · no clear window`);
   }
   return tx(L, 'fmt.waveCloudyCheck', { hz },
     `未來 ${hz} 小時偏多雲，可看「找晴空」`,
@@ -691,10 +691,10 @@ export function buildHeroViewModel({
       camText = tx(L, 'fmt.camCloudBlocked', null, '需等雲洞開啟', 'Needs a clear gap');
       camTone = 'amber';
     } else if (skyScore < 45) {
-      headline = tx(L, 'fmt.hlCloudyQuiet', null, '雲多且活動偏弱', 'Cloudy · Quiet Activity');
-      eyeText = tx(L, 'fmt.eyeCloudyQuiet', null, '厚雲且活動偏弱', 'Cloudy & quiet overhead');
+      headline = tx(L, 'fmt.hlCloudyQuiet', null, '多雲、極光偏弱', 'Cloudy · Quiet Activity');
+      eyeText = tx(L, 'fmt.eyeCloudyQuiet', null, '雲層太厚，看不到', 'Blocked by thick cloud');
       eyeTone = 'muted';
-      camText = tx(L, 'fmt.camCloudyQuiet', null, '暫不易拍到極光', 'Unlikely to register');
+      camText = tx(L, 'fmt.camCloudyQuiet', null, '厚雲遮擋，暫拍不到', 'Blocked by cloud');
       camTone = 'muted';
     } else {
       const vd = resolveViewDir();
@@ -826,7 +826,7 @@ export function buildHeroViewModel({
     heroCue = startT
       ? (quietNow
           ? tx(L, 'fmt.cueWaitQuietUntil', { time: startT },
-              `目前極光偏弱且多雲，預計 ${startT} 後轉佳`,
+              `目前多雲、極光偏弱，預計 ${startT} 後好轉`,
               `Quiet & cloudy now · better after ${startT}`)
           : tx(L, 'fmt.cueWaitRestUntil', { time: startT },
               `先休息，預計 ${startT} 後有望轉佳`,
@@ -848,7 +848,7 @@ export function buildHeroViewModel({
             `今晚機率偏低，${nextLbl}機會較佳`,
             `Low chance tonight · ${nextLbl} looks better`)
         : tx(L, 'fmt.cueSleepLow', null,
-            '目前機率偏低，可先休息稍後再看',
+            '目前機會不高，先休息晚點再看',
             'Low chance right now · check back later');
     }
   }
@@ -924,14 +924,14 @@ export function formatDarkCountdownSub({
   if (isDarkening) {
     const darking = tx(L, 'fmt.darkening', null, '暮光轉暗中', 'Darkening');
     return moonBright
-      ? `<span class="meta-item nowrap">${darking}</span><span class="meta-item nowrap">${moonLbl}</span>`
+      ? `<span class="meta-item nowrap">${darking}</span><span class="sub-dot" aria-hidden="true">·</span><span class="meta-item nowrap">${moonLbl}</span>`
       : `<span class="meta-item nowrap">${darking}</span>`;
   }
   if (darkWin?.state === 'dark' && darkWin.darkEndHM) {
     const t = escapeHtml(darkWin.darkEndHM);
     const lightTxt = tx(L, 'fmt.lightAt', { time: t }, `${t} 天亮`, `Light ${t}`);
     if (moonBright) {
-      return `<span class="meta-item nowrap">${moonLbl}</span><span class="meta-item nowrap">${lightTxt}</span>`;
+      return `<span class="meta-item nowrap">${moonLbl}</span><span class="sub-dot" aria-hidden="true">·</span><span class="meta-item nowrap">${lightTxt}</span>`;
     }
     return `<span class="meta-item nowrap">${lightTxt}</span>`;
   }
@@ -1024,7 +1024,7 @@ export function buildStandbyHudViewModel({
               : tx(L, 'fmt.sbDaylightBright', null, '白晝過亮', 'Daylight · too bright'))
           : tx(L, 'fmt.sbSyncing', null, '同步中…', 'Syncing…')));
 
-  // Tile 2: Clear Sky % + local obs / temperature / darkness
+  // Tile 2: Clear Sky % + temperature / darkness
   const skyVal = isLocalCloudy ? tx(L, 'fmt.sbCloudyHere', null, '現場陰天', 'Cloudy') : (skyPct !== null ? `${skyPct}%` : '--');
   const skyTone = isLocalCloudy ? 'amber' : (skyPct === null ? 'muted' : (skyPct >= 65 ? 'prime' : (skyPct >= 35 ? 'amber' : 'muted')));
   const skyParts = [];
@@ -1032,9 +1032,7 @@ export function buildStandbyHudViewModel({
     skyParts.push(tx(L, 'fmt.sbYourReport30m', null, '手動回報 · 30 分', 'Your report · 30m'));
   } else {
     if (tempStr) skyParts.push(tempStr);
-    if (metarObs && metarFusion?.applied) {
-      skyParts.push(tx(L, 'fmt.sbLiveObs', null, '當地實測', 'Live obs'));
-    } else if (sc?.isTooBright) {
+    if (sc?.isTooBright) {
       skyParts.push(term(TERMS.status.tooBright, L));
     } else if (darkPct !== null) {
       skyParts.push(`${term(TERMS.darkShort, L)} ${darkPct}%`);

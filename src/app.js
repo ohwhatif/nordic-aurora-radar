@@ -2111,14 +2111,6 @@ function renderFromState(st) {
     } else if (!isBlowingSnow && precip0 >= 0.2) {
       skyParts.push(`<span class="nowrap">${t0Int <= 1 ? (tl('app.renderFromState_5', null, '降雪', 'Snow')) : (tl('app.renderFromState_6', null, '降雨', 'Rain'))}</span>`);
     }
-    if (metarCalibrated) {
-      skyParts.push(`<span class="nowrap">${tl('app.renderFromState_7', null, '附近實測', 'Station obs')}</span>`);
-    } else if (nowcastObs?.source === 'radar-5m') {
-      skyParts.push(`<span class="nowrap">${tl('app.renderFromState_8', null, '雷達實測', 'Live radar')}</span>`);
-    } else if (!sc.isTooBright && !sc.outOfZone && (skyRange || (sc.skyScore >= 25 && sc.skyScore <= 75))) {
-      const hasDistantObs = Boolean(metarObs && metarFusion?.applied && (metarObs.distKm ?? 99) > 25);
-      skyParts.push(`<span class="nowrap">${hasDistantObs ? (tl('app.renderFromState_9', null, '遠距測站', 'Distant obs')) : (tl('app.renderFromState_10', null, '模式預估', 'Model est.'))}</span>`);
-    }
   }
 
   const geomNow = computeViewingGeometry({
@@ -2246,7 +2238,7 @@ function renderFromState(st) {
     skyRange,
     localCloudyOverride: localCloudyActive,
     moon,
-    skySubHtml: skyParts.map(p => `<span class="meta-item nowrap">${p}</span>`).join(''),
+    skySubHtml: skyParts.map(p => `<span class="meta-item nowrap">${p}</span>`).join('<span class="sub-dot" aria-hidden="true">·</span>'),
     aurSubHtml,
     darkSubHtml: formatDarkCountdownSub({ darkWin, moon, en, lang: getLang(), sunAltNow, sunAltNext30, darkScore: effSc.darkScore })
   });

@@ -868,7 +868,7 @@ export function evaluateVerdict({ lat = 69.97, lon = 23.27, bestDark, kp, mlt = 
   if (scoreObj.total >= 65) {
     return {
       kicker: term(TERMS.tier.excellent, L),
-      title: tx(L, 'eng.verdictExcTitle', null, '晴空且極光活躍，現在最適合出門', 'Clear skies and active aurora. Head out now'),
+      title: tx(L, 'eng.verdictExcTitle', null, '天晴、極光活躍，現在最適合出門', 'Clear skies and active aurora. Head out now'),
       lead: `${lookCue}${visSuffix}`
     };
   }
@@ -1239,7 +1239,7 @@ export function synthesizeTonightAction({
   if (sc.total < 18 && sc.skyScore < 45 && bestDark && (bestDark.clear >= 55 || (bestDark.score ?? 0) >= 40)) {
     const quietNow = !auroraWorthDriving;
     const title = quietNow
-      ? tx(L, 'eng.actQuietCloudLater', { time: bestDark.time }, `目前極光偏弱且多雲，預計 ${bestDark.time} 後轉佳`, `Quiet & cloudy now; better around ${bestDark.time}`)
+      ? tx(L, 'eng.actQuietCloudLater', { time: bestDark.time }, `目前多雲、極光偏弱，預計 ${bestDark.time} 後好轉`, `Quiet & cloudy now; better around ${bestDark.time}`)
       : tx(L, 'eng.actCloudLater', { time: bestDark.time }, `現在雲厚，預計 ${bestDark.time} 轉晴`, `Cloudy now; clears around ${bestDark.time}`);
     const lead = tx(L, 'eng.actLaterImproveLead', { time: bestDark.time, clear: bestDark.clear, score: bestDark.score },
       `預計 ${bestDark.time} 晴空率 ${bestDark.clear}%（指數 ${bestDark.score}/99），可先休息稍後再出發。`,
@@ -1283,10 +1283,10 @@ export function synthesizeTonightAction({
             : tx(L, 'eng.actRecPlainCar', null, '這波爆發已進尾聲，可先回暖或休息', 'This burst is fading: good time to warm up or rest'));
       const lead = isFootMode
         ? tx(L, 'eng.actRecLeadFoot', null,
-            '地磁擾動正在衰退，且上游暫無新一波南向太陽風；建議先回室內保暖或開啟「待機模式」等候下一波。',
+            '極光活動正在減弱，上游暫無新一波訊號；建議先回室內保暖，或開啟「待機模式」等下一波。',
             'Substorm activity is tapering off with no fresh southward surge upstream. Head indoors to warm up and let alerts watch for the next wave.')
         : tx(L, 'eng.actRecLeadCar', null,
-            '地磁擾動正在衰退，且上游暫無新一波南向太陽風；建議先回車內保暖或開啟「待機模式」等候下一波。',
+            '極光活動正在減弱，上游暫無新一波訊號；建議先回車內保暖，或開啟「待機模式」等下一波。',
             'Substorm activity is tapering off with no fresh southward surge upstream. Warm up and let alerts watch for the next wave.');
       return {
         ...base, title, lead,
@@ -1302,10 +1302,10 @@ export function synthesizeTonightAction({
     const bestFuture = futureNights[0];
     const lead = bestFuture
       ? tx(L, 'eng.actSleepFuture', { label: bestFuture.label, badge: bestFuture.badge },
-          `目前多雲且極光偏弱，建議先休息養足體力，${bestFuture.label}（${bestFuture.badge}）機會較佳。`,
+          `目前多雲、極光偏弱，先休息養足體力，${bestFuture.label}（${bestFuture.badge}）機會較佳。`,
           `Overcast with weak activity right now; save your energy for ${bestFuture.label} (${bestFuture.badge}).`)
       : tx(L, 'eng.actSleepPlain', null,
-          '目前多雲且太陽風偏弱，建議先休息，稍後或明晚再看。',
+          '目前多雲、太陽風偏弱，先休息一下，晚點或明晚再看。',
           'Overcast with weak solar wind right now; good time to rest and check back later.');
     return {
       ...base,

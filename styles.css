@@ -716,13 +716,15 @@ body.is-loading .skel-day .od-stat {
 .f-val.is-range { font-size: clamp(0.94rem, 3.6vw, 1.16rem); letter-spacing: -0.03em; white-space: nowrap; }
 .f-unit { font-size: 0.62em; font-weight: 400; color: var(--muted); margin-left: 1.5px; }
 .f-sub {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 5px;
   font-size: 0.74rem; color: var(--muted); line-height: 1.32;
   letter-spacing: -0.01em; margin-top: 3px;
   white-space: normal; overflow-wrap: break-word;
   font-variant-numeric: tabular-nums;
 }
 .sub-dot { opacity: 0.6; }
+.f-sub .sub-dot { display: none; }
+body.a11y-large .f-sub .sub-dot { display: inline; }
 
 /* Hairline Condition Footnote Row (Monochrome SVG Meta + Explanation Trigger) */
 .cond-foot {
@@ -1936,6 +1938,7 @@ body.a11y-xlarge .sb-act-row { grid-template-columns: 1fr; }
   .sky-body .f-box:last-child { border-bottom: none; padding-bottom: 6px; }
   .sky-body .f-lbl-row { grid-column: 1; grid-row: 1; margin-bottom: 0; }
   .sky-body .f-sub { grid-column: 1; grid-row: 2; margin-top: 0; font-size: 0.74rem; }
+  .sky-body .f-sub .sub-dot { display: inline; }
   .sky-body .f-val {
     grid-column: 2; grid-row: 1 / span 2;
     font-size: 1.42rem; line-height: 1.05; text-align: right; white-space: nowrap;
@@ -2710,6 +2713,7 @@ body.a11y-xlarge .sb-act-row { grid-template-columns: 1fr; }
   .sky-body .f-box:last-child { border-bottom: none; padding-bottom: 3px; }
   .sky-body .f-lbl-row { grid-column: 1; grid-row: 1; margin-bottom: 0; }
   .sky-body .f-sub { grid-column: 1; grid-row: 2; margin-top: 0; font-size: 0.70rem; }
+  .sky-body .f-sub .sub-dot { display: inline; }
   .sky-body .f-val {
     grid-column: 2; grid-row: 1 / span 2;
     font-size: 1.18rem; line-height: 1.05; text-align: right; white-space: nowrap;
