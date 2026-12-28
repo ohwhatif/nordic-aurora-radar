@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
+      - name: Ensure Python Pillow for calibrated 557.7 nm all-sky optical audit
+        run: python3 -c "import PIL" 2>/dev/null || pip3 install --quiet --break-system-packages pillow || pip3 install --quiet pillow
       - name: Run blind out-of-sample 30-day independent instrument verification
         run: node scripts/generate-verification-scorecard.mjs
       - name: Validate JSON integrity before publishing

@@ -5470,7 +5470,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v106');
+  assert.equal(api.ENGINE_VERSION, 'v107');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5878,7 +5878,7 @@ test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Gl
     'Standby HUD header must wrap cleanly under a11y-large so city name never truncates to ellipsis');
   assert.ok(cssSrc.includes('body.a11y-large .fc-conf-btn { white-space: normal;'),
     '#fcConfBtn must allow clean wrapping under a11y-large/xlarge to prevent 24px XXL horizontal overflow');
-  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v106'"), 'sw.js CACHE_NAME must match v106');
+  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v107'"), 'sw.js CACHE_NAME must match v107');
   assert.ok(!appSrc.includes('附近實測') && !appSrc.includes('模式預估') && !appSrc.includes('遠距測站'), 'Hero #fSkySub must never glue internal weather-source tags onto outdoor temperature');
 
   // (b) Zero NWP/ENS/MHD/Hp30/AUC jargon in traveler-facing Trust Sheet stat grid, verification card & confidence copy
@@ -6401,3 +6401,49 @@ test('105. v103 Global 5-Locale Expansion: normalizeLang, multi-script aliases, 
     assert.ok(htmlSrc.includes(`data-lbl-en="${city}"`), `Missing Asia preset chip ${city}`);
   }
 });
+
+test('106. v107 Optical & Real-Human Ground-Truth Verification: 7 Live All-Sky Cameras, Calibrated 557.7nm Analyzer & Multi-Year Optical Benchmarks', async () => {
+  const { OPTICAL_CAMERAS, MULTI_YEAR_OPTICAL_BENCHMARKS, runLiveOpticalAudit } = await import('../scripts/optical-camera-audit.mjs');
+  assert.equal(OPTICAL_CAMERAS.length, 7, 'Must track 7 live official scientific all-sky cameras (6 UCalgary TREx RGB + 1 UiT Skibotn)');
+  assert.ok(OPTICAL_CAMERAS.some(c => c.site === 'skib' && c.url.includes('fox.phys.uit.no')), 'Must include UiT Skibotn Tromsø corridor camera');
+  assert.ok(OPTICAL_CAMERAS.some(c => c.site === 'yknf' && c.url.includes('api.phys.ucalgary.ca')), 'Must include UCalgary Yellowknife TREx RGB');
+
+  // Verify permanent multi-year blind optical benchmark invariants
+  const au = MULTI_YEAR_OPTICAL_BENCHMARKS.aurorasaurus11yr;
+  assert.equal(au.pureOpticalSamples, 19286);
+  assert.ok(au.fullTelemetryRocAuc > au.rawKpOnlyRocAuc + 0.10, 'Engine must beat raw Kp by >0.10 ROC-AUC on 11-year real human eyes');
+  assert.ok(au.pureL1BlindRocAuc > au.rawKpOnlyRocAuc + 0.08, 'Pure-L1 blind engine must beat raw Kp on real humans');
+  const th = MULTI_YEAR_OPTICAL_BENCHMARKS.themis2025NorthAmerica;
+  assert.equal(th.cleanClear30mWindows, 1244);
+  assert.ok(th.pureL1BlindRocAuc > th.rawKpOnlyRocAuc + 0.10, 'Pure-L1 blind engine must beat raw Kp on 2025 NASA THEMIS ASI');
+
+  // Verify stale-camera rejection & small-sample honesty guard in runLiveOpticalAudit (mocked fetch, zero network!)
+  const nowMs = Date.UTC(2026, 11, 28, 3, 0, 0);
+  const staleRes = await runLiveOpticalAudit({
+    nowMs,
+    hpMap: new Map([[Math.floor(nowMs / 1800000), 2.0]]),
+    l1Latest: { bz: 1, speed: 380, newell: 1200 },
+    causalDstStar: -5,
+    ledgerOpticalGraded: [],
+    prevOpticalAudit: null,
+    fetchWithRetry: async () => ({
+      headers: { get: () => '2026-12-19T05:00:00Z' }, // 9 days stale -> MUST reject!
+      arrayBuffer: async () => new ArrayBuffer(0)
+    }),
+    api
+  });
+  assert.equal(staleRes.opticalAudit.camerasOnlineNow, 0, 'Stale cameras (>25 min old) must never count as online');
+  assert.equal(staleRes.opticalAudit.smallSampleGuard, true, 'Empty optical ledger must enforce smallSampleGuard');
+  assert.equal(staleRes.opticalAudit.rocAuc, null, 'rocAuc must stay null until >=10 aurora and >=10 clear non-aurora windows');
+  assert.ok(staleRes.opticalAudit.latestSnapshots.every(s => s.status === 'stale'), 'All stale mock cameras must be labeled stale');
+
+  // Verify verification/index.html & src/verification-page.js mount optical monitor & multi-year optical proof
+  const verHtml = fs.readFileSync(path.resolve('verification/index.html'), 'utf8');
+  const verJs = fs.readFileSync(path.resolve('src/verification-page.js'), 'utf8');
+  assert.ok(verHtml.includes('id="vOpticalStatus"') && verHtml.includes('id="vOpticalBody"'), 'verification/index.html must mount live optical camera monitor DOM');
+  assert.ok(verHtml.includes('Aurorasaurus') && verHtml.includes('THEMIS ASI'), 'verification/index.html must publish 11-yr Aurorasaurus & 2025 THEMIS benchmarks');
+  assert.ok(verJs.includes('vOpticalStatus') && verJs.includes('vOpticalBody'), 'src/verification-page.js must hydrate opticalAudit');
+  assert.ok(fs.existsSync(path.resolve('scripts/analyze-allsky-frame.py')), 'Calibrated 557.7nm Python analyzer must exist');
+  assert.ok(fs.existsSync(path.resolve('scripts/audit-optical-ground-truth.mjs')), 'Reproducible Aurorasaurus audit CLI must exist');
+});
+

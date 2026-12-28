@@ -23,6 +23,7 @@ import path from 'node:path';
 import dns from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import * as api from '../src/aurora-engine.js';
+import { runLiveOpticalAudit, MULTI_YEAR_OPTICAL_BENCHMARKS } from './optical-camera-audit.mjs';
 
 try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 
@@ -186,12 +187,13 @@ function loadLedger() {
           cloudPending: Array.isArray(parsed.cloudPending) ? parsed.cloudPending : [],
           cloudGraded: Array.isArray(parsed.cloudGraded) ? parsed.cloudGraded : [],
           cloudZeroLead: Array.isArray(parsed.cloudZeroLead) ? parsed.cloudZeroLead : [],
-          l1Graded: Array.isArray(parsed.l1Graded) ? parsed.l1Graded : []
+          l1Graded: Array.isArray(parsed.l1Graded) ? parsed.l1Graded : [],
+          opticalGraded: Array.isArray(parsed.opticalGraded) ? parsed.opticalGraded : []
         };
       }
     }
   } catch {}
-  return { cloudPending: [], cloudGraded: [], cloudZeroLead: [], l1Graded: [] };
+  return { cloudPending: [], cloudGraded: [], cloudZeroLead: [], l1Graded: [], opticalGraded: [] };
 }
 
 function computeHourlyCloudPair(hObj, idx) {
@@ -1054,22 +1056,43 @@ async function run() {
     console.error('Aborting publish: neither cloud nor geomagnetic independent feed succeeded.');
     process.exit(1);
   }
-  if (!hasValidGeomag && fs.existsSync(LATEST_PATH)) {
-    try {
-      const prevLatest = JSON.parse(fs.readFileSync(LATEST_PATH, 'utf8'));
-      const prevGa = prevLatest?.geomagAudit;
-      if (Number.isFinite(prevGa?.gfzHp30Bins30d) && prevGa.gfzHp30Bins30d >= 200) {
-        gfzBins = prevGa.gfzHp30Bins30d;
-        gfzActive = Number.isFinite(prevGa.activeEvents30d) ? prevGa.activeEvents30d : gfzActive;
-        gfzStorm = Number.isFinite(prevGa.stormEvents30d) ? prevGa.stormEvents30d : gfzStorm;
-        console.warn(`GFZ Hp30 transient outage detected; preserved prior valid 30d counts (${gfzBins} bins).`);
-      }
-    } catch {}
+  let prevLatestObj = null;
+  if (fs.existsSync(LATEST_PATH)) {
+    try { prevLatestObj = JSON.parse(fs.readFileSync(LATEST_PATH, 'utf8')); } catch {}
   }
+  if (!hasValidGeomag && prevLatestObj) {
+    const prevGa = prevLatestObj?.geomagAudit;
+    if (Number.isFinite(prevGa?.gfzHp30Bins30d) && prevGa.gfzHp30Bins30d >= 200) {
+      gfzBins = prevGa.gfzHp30Bins30d;
+      gfzActive = Number.isFinite(prevGa.activeEvents30d) ? prevGa.activeEvents30d : gfzActive;
+      gfzStorm = Number.isFinite(prevGa.stormEvents30d) ? prevGa.stormEvents30d : gfzStorm;
+      console.warn(`GFZ Hp30 transient outage detected; preserved prior valid 30d counts (${gfzBins} bins).`);
+    }
+  }
+
+  // ---- TRACK C: Live 7-Camera Official All-Sky Optical Audit (UCalgary TREx RGB + UiT TGO Skibotn) ----
+  const lastL1Row = ledger.l1Graded.length ? ledger.l1Graded[ledger.l1Graded.length - 1] : null;
+  const l1Latest = lastL1Row ? {
+    ...lastL1Row,
+    pre120: calcGapAwarePre(lastL1Row, [0.35, 0.25, 0.18, 0.13, 0.09]),
+    pre360: calcExpIntegral(lastL1Row, 12, 6.0),
+    pre720: calcExpIntegral(lastL1Row, 24, 14.0)
+  } : null;
+  const opticalRes = await runLiveOpticalAudit({
+    nowMs,
+    hpMap,
+    l1Latest,
+    causalDstStar,
+    ledgerOpticalGraded: ledger.opticalGraded,
+    prevOpticalAudit: prevLatestObj?.opticalAudit || null,
+    fetchWithRetry,
+    api
+  });
+  ledger.opticalGraded = opticalRes.opticalGraded;
 
   const latest = {
     version: 3,
-    engineVersion: api.ENGINE_VERSION || 'v97',
+    engineVersion: api.ENGINE_VERSION || 'v107',
     generatedAt: nowIso,
     windowDays: 30,
     cloudAudit: {
@@ -1122,13 +1145,17 @@ async function run() {
       l1V79ScorePrAuc: (l1SmallSample || !l1V79ScoreReady) ? null : l1V79ScorePrAuc,
       smallSampleGuard: l1SmallSample
     },
+    opticalAudit: opticalRes.opticalAudit,
+    opticalBenchmarks: MULTI_YEAR_OPTICAL_BENCHMARKS,
     sources: [
       `AviationWeather.gov & IEM Official Airport METAR Ceilometers (${AIRPORTS.length} global aurora-belt stations)`,
       'GFZ Potsdam 30-min Hp30 Geomagnetic Index',
-      'NOAA SWPC DSCOVR/ACE Real-Time L1 Solar Wind'
+      'NOAA SWPC DSCOVR/ACE Real-Time L1 Solar Wind',
+      'University of Calgary TREx RGB & UiT TGO Skibotn Live Scientific All-Sky Cameras (7 observatories)',
+      'NASA/NSF Aurorasaurus 11-Year Real-Human Sightings (2014–2025) & NASA THEMIS ASI (UIowa Wu et al. 2026 CNN)'
     ],
-    disclaimerZh: `僅驗證數值預報與當地氣象觀測站同化雲量（全球 ${AIRPORTS.length} 座極光帶氣象觀測站、同模型 6h 偏差與 +1/+3/+6h 短臨）及地磁擾動準度（對照雷射測雲儀與 GFZ Hp30，地磁需滿 10 次獨立事件方解鎖 AUC/PR-AUC），非單點肉眼極光保證。`,
-    disclaimerEn: `Verifies raw NWP & causal METAR-assimilated cloud forecasts (${AIRPORTS.length} global aurora-belt airports, matched-cohort same-model bias + +1/+3/+6h nowcast) and geomagnetic activity against independent airport METAR ceilometers and GFZ Hp30 (unlocks AUC/PR-AUC at >=10 independent episodes); not a local naked-eye visibility guarantee.`
+    disclaimerZh: `僅驗證數值預報與當地氣象觀測站同化雲量（全球 ${AIRPORTS.length} 座極光帶氣象觀測站、同模型 6h 偏差與 +1/+3/+6h 短臨）、地磁擾動準度（對照雷射測雲儀與 GFZ Hp30）與 7 座官方全天空光學相機（須滿 10 筆極光與 10 筆晴朗無極光方解鎖滾動 AUC），非單點肉眼極光保證。`,
+    disclaimerEn: `Verifies raw NWP & causal METAR-assimilated cloud forecasts (${AIRPORTS.length} global aurora-belt airports, matched-cohort same-model bias + +1/+3/+6h nowcast), geomagnetic activity against GFZ Hp30, and 7 live official all-sky optical cameras (unlocks rolling optical AUC at >=10 aurora + >=10 clear non-aurora windows); not a local naked-eye visibility guarantee.`
   };
 
   const jsonStr = JSON.stringify(latest, null, 2);
@@ -1147,6 +1174,7 @@ async function run() {
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const ca = latest.cloudAudit || {};
     const ga = latest.geomagAudit || {};
+    const oa = latest.opticalAudit || {};
     const dateStr = nowIso.replace('T', ' ').slice(0, 16) + ' UTC';
     const engTag = latest.engineVersion ? ` · ${latest.engineVersion}` : '';
     const warmTag = (ca.samples || 0) < 30 ? ` · Warming up (${ca.samples || 0} samples)` : '';
@@ -1191,6 +1219,12 @@ async function run() {
       if (Number.isFinite(pre360Ref)) preParts.push(`6h ${pre360Ref}`);
       l1NoteTxt = `${cohortBins} bins (${cohortEp} episodes, base ${cohortBase}%) · ${preParts.join(' → ')}`;
     }
+    const optValTxt = (!oa.smallSampleGuard && Number.isFinite(oa.rocAuc))
+      ? `ROC ${oa.rocAuc} (${oa.clearSamples} clear)`
+      : `${oa.camerasOnlineNow ?? 0}/${oa.camerasTracked ?? 7} live (${oa.samples ?? 0} frames)`;
+    const optNoteTxt = (!oa.smallSampleGuard && Number.isFinite(oa.rocAuc))
+      ? `557.7 nm live optical (${oa.auroraDetectedSamples} aurora / ${oa.clearNoAuroraSamples} clear no-aurora) · ${oa.camerasDarkNow ?? 0} dark now`
+      : `Dark now: ${oa.camerasDarkNow ?? 0} · Logged: ${oa.auroraDetectedSamples ?? 0} aurora, ${oa.clearNoAuroraSamples ?? 0} clear, ${oa.overcastOrMoonlitSamples ?? 0} cloud/moon · unlocks AUC at ≥10 each`;
     const discTxt = [latest.disclaimerEn, latest.disclaimerZh].filter(Boolean).join(' / ');
 
     let vHtml = fs.readFileSync(VERIF_HTML_PATH, 'utf8');
@@ -1211,6 +1245,8 @@ async function run() {
     vHtml = replaceById(vHtml, 'vHp30Events', 'small', hpEvTxt);
     vHtml = replaceById(vHtml, 'vL1Auc', 'strong', l1AucTxt);
     vHtml = replaceById(vHtml, 'vL1Note', 'small', l1NoteTxt);
+    vHtml = replaceById(vHtml, 'vOpticalStatus', 'strong', optValTxt);
+    vHtml = replaceById(vHtml, 'vOpticalNote', 'small', optNoteTxt);
     vHtml = replaceById(vHtml, 'vDisclaimer', 'p', discTxt);
     fs.writeFileSync(VERIF_HTML_PATH, vHtml, 'utf8');
   }

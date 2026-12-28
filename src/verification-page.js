@@ -85,7 +85,60 @@ export async function hydrateVerificationPage() {
         : 'unlocks at ≥10 independent Hp30≥4 episodes';
       set('vL1Note', `${ga.l1MatchedBins ?? 0} bins matched (${epProg}) · unlocks at ≥10 episodes`);
     }
+    const oa = v.opticalAudit || null;
+    if (oa) {
+      const optValTxt = (!oa.smallSampleGuard && Number.isFinite(oa.rocAuc))
+        ? `ROC ${oa.rocAuc} (${oa.clearSamples} clear)`
+        : `${oa.camerasOnlineNow ?? 0}/${oa.camerasTracked ?? 7} live (${oa.samples ?? 0} frames)`;
+      const optNoteTxt = (!oa.smallSampleGuard && Number.isFinite(oa.rocAuc))
+        ? `557.7 nm live optical (${oa.auroraDetectedSamples} aurora / ${oa.clearNoAuroraSamples} clear no-aurora) · ${oa.camerasDarkNow ?? 0} dark now`
+        : `Dark now: ${oa.camerasDarkNow ?? 0} · Logged: ${oa.auroraDetectedSamples ?? 0} aurora, ${oa.clearNoAuroraSamples ?? 0} clear, ${oa.overcastOrMoonlitSamples ?? 0} cloud/moon · unlocks AUC at ≥10 each`;
+      set('vOpticalStatus', optValTxt);
+      set('vOpticalNote', optNoteTxt);
+    }
     set('vDisclaimer', [v.disclaimerEn, v.disclaimerZh].filter(Boolean).join(' / '));
+
+    const optWrap = document.getElementById('vOpticalWrap');
+    const optBody = document.getElementById('vOpticalBody');
+    const OPT_LABELS = {
+      aurora_detected: 'Aurora 557.7nm Detected｜偵測到綠光極光',
+      clear_no_aurora: 'Clear Dark · No Aurora｜晴朗暗夜無極光',
+      overcast_or_moonlit: 'Cloud / Bright Moon｜雲層或強月光',
+      daylight_or_twilight: 'Daylight / Twilight｜白晝或曙暮光',
+      stale: 'Camera Stream Stale｜影像暫停更新',
+      offline: 'Offline｜離線'
+    };
+    if (optWrap && optBody && Array.isArray(oa?.latestSnapshots) && oa.latestSnapshots.length) {
+      optBody.textContent = '';
+      for (const cam of oa.latestSnapshots) {
+        const tr = document.createElement('tr');
+        const tdName = document.createElement('td');
+        const b = document.createElement('strong');
+        b.textContent = cam.name || cam.site;
+        const sm = document.createElement('div');
+        sm.style.fontSize = '0.72rem';
+        sm.style.color = 'var(--text-soft)';
+        sm.textContent = cam.network || '';
+        tdName.append(b, sm);
+        const mk = (txt, isNum = true, cls = '') => {
+          const td = document.createElement('td');
+          if (isNum) td.className = 'num';
+          if (cls) td.style.color = cls;
+          td.textContent = txt;
+          return td;
+        };
+        const stColor = cam.status === 'aurora_detected' ? 'var(--green-text)' : '';
+        tr.append(
+          tdName,
+          mk(Number.isFinite(cam.mlatDeg) ? `${cam.mlatDeg}°` : '--'),
+          mk(OPT_LABELS[cam.status] || cam.status || '--', false, stColor),
+          mk(Number.isFinite(cam.green5577FracPct) ? `${cam.green5577FracPct}%` : '--'),
+          mk(Number.isFinite(cam.predScore) ? `${cam.predScore}/99` : '--')
+        );
+        optBody.appendChild(tr);
+      }
+      optWrap.style.display = '';
+    }
 
     const leadRow = document.getElementById('vLeadRow');
     if (leadRow && Array.isArray(ca.byLead) && ca.byLead.length) {
