@@ -88,11 +88,11 @@ export async function hydrateVerificationPage() {
     const oa = v.opticalAudit || null;
     if (oa) {
       const optValTxt = (!oa.smallSampleGuard && Number.isFinite(oa.rocAuc))
-        ? `ROC ${oa.rocAuc} (${oa.clearSamples} clear)`
-        : `${oa.camerasOnlineNow ?? 0}/${oa.camerasTracked ?? 7} live (${oa.samples ?? 0} frames)`;
+        ? `ROC ${oa.rocAuc}${Number.isFinite(oa.rocAucL1) ? ` · L1 ${oa.rocAucL1}` : ''}`
+        : `${oa.camerasOnlineNow ?? 0}/${oa.camerasTracked ?? 13} dark live (${oa.samples ?? 0} frames)`;
       const optNoteTxt = (!oa.smallSampleGuard && Number.isFinite(oa.rocAuc))
-        ? `557.7 nm live optical (${oa.auroraDetectedSamples} aurora / ${oa.clearNoAuroraSamples} clear no-aurora) · ${oa.camerasDarkNow ?? 0} dark now`
-        : `Dark now: ${oa.camerasDarkNow ?? 0} · Logged: ${oa.auroraDetectedSamples ?? 0} aurora, ${oa.clearNoAuroraSamples ?? 0} clear, ${oa.overcastOrMoonlitSamples ?? 0} cloud/moon · unlocks AUC at ≥10 each`;
+        ? `557.7 nm live optical (${oa.auroraDetectedSamples} aurora / ${oa.clearNoAuroraSamples} clear) · ${oa.camerasDarkNow ?? 0} dark, ${oa.camerasDaylightNow ?? 0} daylight`
+        : `Dark: ${oa.camerasDarkNow ?? 0}, Daylight: ${oa.camerasDaylightNow ?? 0} · Logged: ${oa.auroraDetectedSamples ?? 0} aurora, ${oa.clearNoAuroraSamples ?? 0} clear, ${oa.overcastOrMoonlitSamples ?? 0} cloud/moon · unlocks AUC at ≥10 each`;
       set('vOpticalStatus', optValTxt);
       set('vOpticalNote', optNoteTxt);
     }
@@ -104,8 +104,8 @@ export async function hydrateVerificationPage() {
       aurora_detected: 'Aurora 557.7nm Detected｜偵測到綠光極光',
       clear_no_aurora: 'Clear Dark · No Aurora｜晴朗暗夜無極光',
       overcast_or_moonlit: 'Cloud / Bright Moon｜雲層或強月光',
-      daylight_or_twilight: 'Daylight / Twilight｜白晝或曙暮光',
-      stale: 'Camera Stream Stale｜影像暫停更新',
+      daylight_or_twilight: 'Daylight (Shutter Closed)｜白晝快門關閉',
+      stale: 'Night Stream Stale｜夜間影像暫停',
       offline: 'Offline｜離線'
     };
     if (optWrap && optBody && Array.isArray(oa?.latestSnapshots) && oa.latestSnapshots.length) {
@@ -128,12 +128,15 @@ export async function hydrateVerificationPage() {
           return td;
         };
         const stColor = cam.status === 'aurora_detected' ? 'var(--green-text)' : '';
+        const scoreStr = Number.isFinite(cam.predScore)
+          ? (Number.isFinite(cam.predScoreL1) ? `${cam.predScore} / ${cam.predScoreL1}` : `${cam.predScore}/99`)
+          : '--';
         tr.append(
           tdName,
           mk(Number.isFinite(cam.mlatDeg) ? `${cam.mlatDeg}°` : '--'),
           mk(OPT_LABELS[cam.status] || cam.status || '--', false, stColor),
           mk(Number.isFinite(cam.green5577FracPct) ? `${cam.green5577FracPct}%` : '--'),
-          mk(Number.isFinite(cam.predScore) ? `${cam.predScore}/99` : '--')
+          mk(scoreStr)
         );
         optBody.appendChild(tr);
       }

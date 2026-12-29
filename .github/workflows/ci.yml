@@ -47,6 +47,8 @@ jobs:
         run: node tests/state-machine-audit.mjs
       - name: Run Gate 13 5-Locale i18n Contract, Script Purity, Width Budget & Cross-Locale Physics Parity
         run: node tests/i18n-contract.mjs
+      - name: Run Gate 14 Real-Human (NASA Aurorasaurus) & Official Optical Camera (NASA THEMIS 2025) KPI Gate
+        run: node tests/optical-ground-truth.test.mjs
       - name: Install CJK/Japanese/Korean fonts for Chromium rendering audits
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - name: Run 47-case real-iPhone (Portrait + Safe-Area Landscape), iPad Mini/Air, Desktop (1024/1280 5-Locale), multi-font & red-mode UI QA gate
@@ -73,7 +75,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Run live NOAA + MET Norway + Open-Meteo + METAR + 4-Network Mags + 60-Screen 5-Locale Semantic Coherence Audit
+      - name: Ensure Python Pillow for live 13-camera 557.7 nm optical smoke test
+        run: python3 -c "import PIL" 2>/dev/null || pip3 install --quiet --break-system-packages pillow || pip3 install --quiet pillow
+      - name: Run live NOAA + MET Norway + Open-Meteo + METAR + 4-Network Mags + 13-Camera Optical + 60-Screen Coherence Audit
         run: LIVE_TEST=1 node --test tests/live-smoke.test.mjs
       - name: Run live multi-source cross-validation benchmark
         run: LIVE_TEST=1 node tests/benchmark.mjs

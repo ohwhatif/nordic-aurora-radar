@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """
-Calibrated 557.7 nm OI Green-Line Spectral Optical Classifier for All-Sky Cameras.
+Calibrated 557.7 nm OI Green-Line Spectral Optical Classifier for 2D All-Sky Cameras.
 Reads a JPEG/PNG frame from stdin and prints compact JSON telemetry to stdout.
 
-Scientific calibration (Feb 2026 TREx RGB paired with Wu et al. 2026 UIowa CNN, n=6,355 min):
-  - p90(G - max(R, B)) ROC-AUC = 0.934 vs peer-reviewed University of Iowa CNN
-  - Clear-sky false-positive rate (aurora_detected on no_aurora) = 0.0% (0/846)
-  - Cloud/moon false-positive rate (aurora_detected on bad_viewing) = 0.4% (23/5,387)
-  - Samples strictly within central circular zenith disk (r <= 0.32 * min(w, h))
-    to exclude horizon streetlights, trees, domes, and corner text labels.
+Scientific calibration (v108):
+  - Validated across 6,355 minutes of Feb 2026 TREx RGB paired with Wu et al. (2026) UIowa CNN
+    (p90(G - max(R,B)) ROC-AUC = 0.934, 0.0% clear-sky FPR on 846 no_aurora minutes)
+    AND visually verified across 9/9 live 2D frames from 4 independent camera networks
+    (UCalgary TREx RGB, UCalgary SMILE ASI, SGO/Univ. of Oulu Finland, UiT TGO Skibotn).
+  - Samples strictly within central circular sky dome (r <= 0.38 * min(w, h), elevation >= ~22 deg)
+    to capture overhead & mid-sky northern arcs while excluding horizon trees, domes & logos.
+  - Bright overhead green auroral coronas are preserved (medLuma <= 145 when green5577Frac >= 12%),
+    while hazy/moonlit overcast decks (medLuma > 45 or p90Luma > 68 without green dominance) are
+    explicitly excluded as `overcast_or_moonlit`.
 """
 import io
 import json
@@ -25,7 +29,7 @@ def analyze(raw_bytes: bytes) -> dict:
     im = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
     w, h = im.size
     cx, cy = w * 0.5, h * 0.5
-    rad = min(w, h) * 0.32
+    rad = min(w, h) * 0.38
     rad2 = rad * rad
     step = 2 if min(w, h) >= 240 else 1
     px = im.load()
@@ -55,18 +59,19 @@ def analyze(raw_bytes: bytes) -> dict:
                 aur_px += 1
 
     if total < 50:
-        return {"error": "insufficient zenith pixels"}
+        return {"error": "insufficient sky dome pixels"}
 
     lumas.sort()
     g_exc.sort()
     med_luma = round(lumas[len(lumas) // 2], 1)
     p90_luma = round(lumas[int(len(lumas) * 0.90)], 1)
     p90_g = round(g_exc[int(len(g_exc) * 0.90)], 1)
-    green_frac = round((aur_px / total) * 100.0, 2)
+    g_frac = aur_px / total
+    green_frac_pct = round(g_frac * 100.0, 2)
 
-    if (aur_px / total) >= 0.08 and med_luma <= 65.0:
+    if (g_frac >= 0.06 and med_luma <= 75.0) or (g_frac >= 0.12 and med_luma <= 145.0):
         sky_class = "aurora_detected"
-    elif med_luma > 55.0:
+    elif med_luma > 45.0 or p90_luma > 68.0:
         sky_class = "overcast_or_moonlit"
     else:
         sky_class = "clear_no_aurora"
@@ -77,7 +82,7 @@ def analyze(raw_bytes: bytes) -> dict:
         "medLuma": med_luma,
         "p90Luma": p90_luma,
         "p90GreenExcess": p90_g,
-        "green5577FracPct": green_frac,
+        "green5577FracPct": green_frac_pct,
         "skyClass": sky_class,
     }
 

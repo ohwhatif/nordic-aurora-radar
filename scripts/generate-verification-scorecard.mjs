@@ -1092,7 +1092,7 @@ async function run() {
 
   const latest = {
     version: 3,
-    engineVersion: api.ENGINE_VERSION || 'v107',
+    engineVersion: api.ENGINE_VERSION || 'v108',
     generatedAt: nowIso,
     windowDays: 30,
     cloudAudit: {
@@ -1151,11 +1151,11 @@ async function run() {
       `AviationWeather.gov & IEM Official Airport METAR Ceilometers (${AIRPORTS.length} global aurora-belt stations)`,
       'GFZ Potsdam 30-min Hp30 Geomagnetic Index',
       'NOAA SWPC DSCOVR/ACE Real-Time L1 Solar Wind',
-      'University of Calgary TREx RGB & UiT TGO Skibotn Live Scientific All-Sky Cameras (7 observatories)',
-      'NASA/NSF Aurorasaurus 11-Year Real-Human Sightings (2014–2025) & NASA THEMIS ASI (UIowa Wu et al. 2026 CNN)'
+      'UiT TGO Skibotn, SGO/Univ. of Oulu Finland, UCalgary SMILE ASI (Alaska/Arctic) & TREx RGB (13 live all-sky optical cameras)',
+      'NASA/NSF Aurorasaurus 11-Year Human Sightings (2014–2025), NASA THEMIS ASI (UIowa Wu et al. 2026 CNN) & UCalgary TREx RGB Cloud CNN'
     ],
-    disclaimerZh: `僅驗證數值預報與當地氣象觀測站同化雲量（全球 ${AIRPORTS.length} 座極光帶氣象觀測站、同模型 6h 偏差與 +1/+3/+6h 短臨）、地磁擾動準度（對照雷射測雲儀與 GFZ Hp30）與 7 座官方全天空光學相機（須滿 10 筆極光與 10 筆晴朗無極光方解鎖滾動 AUC），非單點肉眼極光保證。`,
-    disclaimerEn: `Verifies raw NWP & causal METAR-assimilated cloud forecasts (${AIRPORTS.length} global aurora-belt airports, matched-cohort same-model bias + +1/+3/+6h nowcast), geomagnetic activity against GFZ Hp30, and 7 live official all-sky optical cameras (unlocks rolling optical AUC at >=10 aurora + >=10 clear non-aurora windows); not a local naked-eye visibility guarantee.`
+    disclaimerZh: `僅驗證數值預報與當地氣象觀測站同化雲量（全球 ${AIRPORTS.length} 座極光帶氣象觀測站、同模型 6h 偏差與 +1/+3/+6h 短臨）、地磁擾動準度（對照雷射測雲儀與 GFZ Hp30）與 13 座官方全天空光學相機（須滿 10 筆極光與 10 筆晴朗無極光方解鎖滾動 AUC），非單點肉眼極光保證。`,
+    disclaimerEn: `Verifies raw NWP & causal METAR-assimilated cloud forecasts (${AIRPORTS.length} global aurora-belt airports, matched-cohort same-model bias + +1/+3/+6h nowcast), geomagnetic activity against GFZ Hp30, and 13 live official all-sky optical cameras across Europe, Alaska & Canada (unlocks rolling optical AUC at >=10 aurora + >=10 clear non-aurora windows); not a local naked-eye visibility guarantee.`
   };
 
   const jsonStr = JSON.stringify(latest, null, 2);
@@ -1220,11 +1220,11 @@ async function run() {
       l1NoteTxt = `${cohortBins} bins (${cohortEp} episodes, base ${cohortBase}%) · ${preParts.join(' → ')}`;
     }
     const optValTxt = (!oa.smallSampleGuard && Number.isFinite(oa.rocAuc))
-      ? `ROC ${oa.rocAuc} (${oa.clearSamples} clear)`
-      : `${oa.camerasOnlineNow ?? 0}/${oa.camerasTracked ?? 7} live (${oa.samples ?? 0} frames)`;
+      ? `ROC ${oa.rocAuc}${Number.isFinite(oa.rocAucL1) ? ` · L1 ${oa.rocAucL1}` : ''}`
+      : `${oa.camerasOnlineNow ?? 0}/${oa.camerasTracked ?? 13} dark live (${oa.samples ?? 0} frames)`;
     const optNoteTxt = (!oa.smallSampleGuard && Number.isFinite(oa.rocAuc))
-      ? `557.7 nm live optical (${oa.auroraDetectedSamples} aurora / ${oa.clearNoAuroraSamples} clear no-aurora) · ${oa.camerasDarkNow ?? 0} dark now`
-      : `Dark now: ${oa.camerasDarkNow ?? 0} · Logged: ${oa.auroraDetectedSamples ?? 0} aurora, ${oa.clearNoAuroraSamples ?? 0} clear, ${oa.overcastOrMoonlitSamples ?? 0} cloud/moon · unlocks AUC at ≥10 each`;
+      ? `557.7 nm live optical (${oa.auroraDetectedSamples} aurora / ${oa.clearNoAuroraSamples} clear) · ${oa.camerasDarkNow ?? 0} dark, ${oa.camerasDaylightNow ?? 0} daylight`
+      : `Dark: ${oa.camerasDarkNow ?? 0}, Daylight: ${oa.camerasDaylightNow ?? 0} · Logged: ${oa.auroraDetectedSamples ?? 0} aurora, ${oa.clearNoAuroraSamples ?? 0} clear, ${oa.overcastOrMoonlitSamples ?? 0} cloud/moon · unlocks AUC at ≥10 each`;
     const discTxt = [latest.disclaimerEn, latest.disclaimerZh].filter(Boolean).join(' / ');
 
     let vHtml = fs.readFileSync(VERIF_HTML_PATH, 'utf8');

@@ -313,3 +313,48 @@ test('live-smoke 5: Live Global 4-Network Ground Magnetometers (FMI, USGS, Auror
   }
   assert.ok(okCount >= 2, `Expected at least 2/4 global magnetometer networks live & valid, got ${okCount}`);
 });
+
+test('live-smoke 6: Live 13-Observatory Official All-Sky Optical Cameras (Nordic EU, Alaska & Canada) & 557.7 nm Pipeline', async () => {
+  const { OPTICAL_CAMERAS, runLiveOpticalAudit } = await import('../scripts/optical-camera-audit.mjs');
+  const nowMs = Date.now();
+  const res = await runLiveOpticalAudit({
+    nowMs,
+    hpMap: new Map([[Math.floor(nowMs / 1800000), 2.33]]),
+    l1Latest: { bz: -1.5, speed: 420, pdyn: 2.0, newell: 3200, pre120: 3000, pre360: 2800, pre720: 2500, sigmaB: 1.8 },
+    causalDstStar: -10,
+    ledgerOpticalGraded: [],
+    prevOpticalAudit: null,
+    fetchWithRetry: async (url, { timeoutMs = 10000 } = {}) => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA } });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r;
+      } finally {
+        clearTimeout(t);
+      }
+    },
+    api
+  });
+
+  const oa = res.opticalAudit;
+  assert.equal(oa.camerasTracked, 13, `Expected 13 tracked scientific all-sky cameras, got ${oa.camerasTracked}`);
+  assert.equal(oa.latestSnapshots.length, OPTICAL_CAMERAS.length);
+  const activeOrDaylight = oa.latestSnapshots.filter(s =>
+    ['aurora_detected', 'clear_no_aurora', 'overcast_or_moonlit', 'daylight_or_twilight'].includes(s.status)
+  );
+  assert.ok(activeOrDaylight.length >= 6, `Expected >=6/13 cameras healthy (live dark or normal daytime shutter), got ${activeOrDaylight.length}: ${JSON.stringify(oa.latestSnapshots.map(s => `${s.site}:${s.status}`))}`);
+
+  // Verify every live dark-sky graded frame has physically valid 557.7nm optical telemetry & multi-channel causal scores
+  for (const s of oa.latestSnapshots) {
+    if (['aurora_detected', 'clear_no_aurora', 'overcast_or_moonlit'].includes(s.status)) {
+      assert.ok(Number.isFinite(s.medLuma) && s.medLuma >= 0 && s.medLuma <= 255, `${s.site} invalid medLuma: ${s.medLuma}`);
+      assert.ok(Number.isFinite(s.green5577FracPct) && s.green5577FracPct >= 0 && s.green5577FracPct <= 100, `${s.site} invalid green5577FracPct: ${s.green5577FracPct}`);
+      assert.ok(Number.isFinite(s.predScore) && s.predScore >= 0 && s.predScore <= 99, `${s.site} invalid predScore: ${s.predScore}`);
+      assert.ok(Number.isFinite(s.predScoreL1) && s.predScoreL1 >= 0 && s.predScoreL1 <= 99, `${s.site} invalid predScoreL1: ${s.predScoreL1}`);
+    }
+  }
+  console.log(`Live optical check OK: ${oa.camerasOnlineNow} dark-online, ${oa.camerasDaylightNow} daytime-shutter, ${oa.samples} dark frames graded`);
+});
+
