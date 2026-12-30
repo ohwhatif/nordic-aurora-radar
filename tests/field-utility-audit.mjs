@@ -331,7 +331,7 @@ for (let i = 0; i < N; i++) {
 
   // Pain 6: Urban glare unwarned when clear + viewing in strong light-polluted city
   const glareApp = inUrbanGlare && !urbanGlare.stormPierces && !sc.isTooBright && !sc.outOfZone && sc.skyScore >= 55 && sc.total >= 18;
-  const glareFail = glareApp && !/光害|路燈|路灯|街灯|街明かり|市街地|빛공해|불빛|가로등|도심|glare|city light|streetlamp|暗處|暗处|暗い場所|어두운 곳|dark spot/i.test(heroTxt);
+  const glareFail = glareApp && !/光害|光污染|城市灯光|路燈|路灯|街灯|街明かり|市街地|빛공해|불빛|가로등|도심|glare|city light|streetlamp|暗處|暗处|暗い場所|어두운 곳|dark spot/i.test(heroTxt);
   if (record('urban_glare_unwarned', glareApp, glareFail, `${hub.name} [${lang}] sc=${sc.total}: cue="${vm.heroCue}"`)) anyPain = true;
 
   // Pain 7: True >=35% 4-center disagreement hidden

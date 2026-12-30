@@ -22,7 +22,7 @@ import { TERMS, SUPPORTED_LOCALES, LOCALE_META } from '../src/glossary.js';
 import { STATIC_TEXT_MAP, LOADING_PLACEHOLDER_MAP, SKY_CAMS } from '../src/i18n.js';
 import { KNOWN_CITIES, URBAN_GLARE_CENTERS, NORDIC_CORRIDORS, GLOBAL_CORRIDORS, EXTENDED_CORRIDORS, ASIA_CORRIDORS } from '../src/geo-catalog.js';
 import { LOCALE_PACKS } from '../src/locale-runtime.js';
-import { buildHeroViewModel, formatStormBannerViewModel, buildShareStatusText, buildStandbyHudViewModel } from '../src/copy-formatters.js';
+import { buildHeroViewModel, formatStormBannerViewModel, formatStormAlertDetail, buildShareStatusText, buildStandbyHudViewModel } from '../src/copy-formatters.js';
 import { buildShareCardPayload } from '../src/share-card.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -228,7 +228,8 @@ const TW_ONLY_IN_SC = [
   '資訊', '機率', '螢幕', '預設', '紐西蘭', '荷巴特', '羅浮敦', '特羅姆瑟',
   '雷克雅維克', '「', '」', '快取', '設定', '繁體', '觀測', '極光', '預報',
   '雲量', '切換', '關閉', '搜尋', '說明', '載入', '顯示', '太陽風', '網路',
-  '費爾班克斯', '阿爾塔', '基律納', '伊納里', '希爾克內斯', '黃刀鎮', '哈爾濱', '陸別', '網走', '摩爾曼斯克'
+  '費爾班克斯', '阿爾塔', '基律納', '伊納里', '希爾克內斯', '黃刀鎮', '哈爾濱', '陸別', '網走', '摩爾曼斯克',
+  '光害', '图卡', '位在', '门槛', '副磁暴', '点选', '暖身', '琥珀线', '实绩'
 ];
 
 // Technical jargon forbidden in traveler-facing UI copy across all 5 locales
@@ -236,6 +237,11 @@ const JARGON_RE = /\b(?:OI|BMA|MEPS|NWP|AUC|Hp30|C0)\b|卡爾曼|卡尔曼|カ�
 
 // Batchim-sensitive Korean particles attached directly after dynamic city/place/name placeholders
 const KO_BATCHIM_RE = /\{(?:city|pos|label|escCity|stName|wName|dir|name)\}(?:은|는|이|가|을|를|과|와)(?=[\s.,!?·:)\]'"]|$)/;
+
+// Locale-specific naturalness & factual regression guards (v109)
+const JA_BUG_RE = /月齢[^日]*%|ますため|なり中|雲況|光帯|試撮影|晴れかつ|曇りかつ|確認してみて(?![くだ])|見えるかも/;
+const KO_BUG_RE = /관측 지도|빛공해 등짐|맑음 확률|북 쪽|북쪽 쪽|약 \{[^}]+\}쯤|자차/;
+const EN_BUG_RE = /\b(?:colour|grey|favourable)\b|miles away/i;
 
 const failures = [];
 const counts = {};
@@ -439,8 +445,16 @@ counts['I18N-05'] = i18n05Count;
 let i18n06Count = 0;
 for (const L of ['en', 'ja', 'ko']) {
   if (L === 'en') {
-    for (const [k, [, en]] of Object.entries(STATIC_TEXT_MAP)) { i18n06Count++; if (en.includes('—')) fail('I18N-06', `en.staticText.${k} has em-dash`); }
-    for (const [k, m] of Object.entries(inv.msg)) { i18n06Count++; if (m.en.includes('—')) fail('I18N-06', `en.msg.${k} has em-dash: "${m.en.slice(0, 60)}"`); }
+    for (const [k, [, en]] of Object.entries(STATIC_TEXT_MAP)) {
+      i18n06Count++;
+      if (en.includes('—')) fail('I18N-06', `en.staticText.${k} has em-dash`);
+      if (EN_BUG_RE.test(en)) fail('I18N-06', `en.staticText.${k} has spelling/unit drift: "${en.slice(0, 60)}"`);
+    }
+    for (const [k, m] of Object.entries(inv.msg)) {
+      i18n06Count++;
+      if (m.en.includes('—')) fail('I18N-06', `en.msg.${k} has em-dash: "${m.en.slice(0, 60)}"`);
+      if (EN_BUG_RE.test(m.en)) fail('I18N-06', `en.msg.${k} has spelling/unit drift: "${m.en.slice(0, 60)}"`);
+    }
   } else {
     const pack = LOCALE_PACKS[L];
     for (const sec of sections) {
@@ -448,6 +462,12 @@ for (const L of ['en', 'ja', 'ko']) {
         if (typeof v !== 'string') continue;
         i18n06Count++;
         if (v.includes('—')) fail('I18N-06', `${L}.${sec}.${k} has forbidden em-dash: "${v.slice(0, 60)}"`);
+        if (L === 'ja' && JA_BUG_RE.test(v)) {
+          fail('I18N-06', `ja.${sec}.${k} has grammar/astronomy regression: "${v.slice(0, 80)}"`);
+        }
+        if (L === 'ko' && KO_BUG_RE.test(v)) {
+          fail('I18N-06', `ko.${sec}.${k} has mistranslation/tab/spacing regression: "${v.slice(0, 80)}"`);
+        }
         if (L === 'ko' && sec === 'msg' && KO_BATCHIM_RE.test(v)) {
           fail('I18N-06', `ko.msg.${k} has batchim-unsafe particle attached to placeholder: "${v.slice(0, 80)}"`);
         }
@@ -519,7 +539,7 @@ const CITIES = [
   { name: '美國 · Fairbanks', nameEn: 'USA · Fairbanks', lat: 64.8378, lon: -147.7164, tz: 'America/Anchorage' },
   { name: '日本 · 北海道陸別', nameEn: 'Japan · Rikubetsu', lat: 43.4622, lon: 143.7736, tz: 'Asia/Tokyo' },
   { name: '中國 · 哈爾濱', nameEn: 'China · Harbin', lat: 45.7567, lon: 126.6424, tz: 'Asia/Shanghai' },
-  { name: '俄國 · 摩爾曼斯克', nameEn: 'Russia · Murmansk', lat: 68.9585, lon: 33.0827, tz: 'Europe/Moscow' },
+  { name: '俄羅斯 · 摩爾曼斯克', nameEn: 'Russia · Murmansk', lat: 68.9585, lon: 33.0827, tz: 'Europe/Moscow' },
   { name: '紐西蘭 · Queenstown', nameEn: 'New Zealand · Queenstown', lat: -45.0312, lon: 168.6626, tz: 'Pacific/Auckland' }
 ];
 
@@ -598,6 +618,27 @@ for (const city of CITIES) {
     const cur = baseResults[L];
     if (JSON.stringify({ ...cur, bcp47: '' }) !== JSON.stringify({ ...ref, bcp47: '' })) {
       fail('I18N-08', `${city.nameEn} [${L}] physics/decision drift vs zh: ${JSON.stringify(cur)} vs ${JSON.stringify(ref)}`);
+    }
+  }
+}
+
+// v109 Cross-locale G3 storm localization & Hokkaido red-aurora honesty guard
+{
+  const hokSc = Engine.computeAuroraScore({
+    lat: 43.4622, lon: 143.7736, cloudNow: 10, sunAlt: -22, kp: 7.0, bz: -12, speed: 600, mlt: 23, effMoonPct: 0
+  });
+  for (const L of SUPPORTED_LOCALES) {
+    i18n08Count += 2;
+    const vHok = Engine.evaluateVerdict({ lat: 43.4622, lon: 143.7736, kp: 7.0, mlt: 23, effMoonPct: 0, scoreObj: hokSc, lang: L });
+    if (/地磁活動偏弱|地磁活动偏弱|geomagnetic activity is quiet|地磁気活動が穏やか|지자기 활동이 조용/i.test(vHok.title)) {
+      fail('I18N-08', `Hokkaido G3 (Kp 7.0) [${L}] verdict falsely claimed quiet geomagnetic activity: "${vHok.title}"`);
+    }
+    const g3Det = formatStormAlertDetail({
+      scales: { active: true, currentScale: 3, maxForecastScale: 3, peakDate: '2026-01-15' },
+      sc: hokSc, lat: 43.4622, lon: 143.7736, lang: L
+    });
+    if (L !== 'en' && /\b(?:Minor|Moderate|Strong|Severe|Extreme)\b/.test(g3Det?.title || '')) {
+      fail('I18N-08', `G3 storm alert title [${L}] leaked raw English scale word: "${g3Det?.title}"`);
     }
   }
 }

@@ -1343,7 +1343,7 @@ test('39. WSA-ENLIL CME/HSS parser handles reverse-chronological feed & tags mat
     lat: 69.97, lon: 23.27, timeZone: 'UTC', nowDate, lang: 'en', enlilForecast: enlil
   });
   assert.equal(nights[0].enlilTag, '');
-  assert.ok(nights[1].enlilTag.includes('CME ~680 km/s'), `Expected Tomorrow night CME tag, got "${nights[1].enlilTag}"`);
+  assert.ok(nights[1].enlilTag.includes('Solar storm 680 km/s'), `Expected Tomorrow night Solar storm tag, got "${nights[1].enlilTag}"`);
 
   // GPS reverse-geocoding anti-Simplified-Chinese guard (BigDataCloud returns 北雷萨 even for zh-Hant)
   const zhGeo = { countryCode: 'NO', countryName: '挪威', city: '北雷萨', locality: '北雷萨' };
@@ -3050,7 +3050,7 @@ test('58. v53 Clear-Sky Navigation Safety: No Generic Drive Links, EXTENDED_CORR
   const clearDirs = svalPts.map((p) => ({ ...p, avg3h: 0, nowC: 0, temp: -10, maxWind3h: 2, maxPrecip3h: 0 }));
   const sumClearZh = api.summarizeCompass(clearDirs, 'zh');
   const sumClearEn = api.summarizeCompass(clearDirs, 'en');
-  assert.ok(sumClearZh.bestKey === 'here' && sumClearZh.text.includes('已晴空'));
+  assert.ok(sumClearZh.bestKey === 'here' && /已晴/.test(sumClearZh.text));
   assert.ok(sumClearEn.bestKey === 'here' && sumClearEn.text.includes('Already clear'));
   const sumGenZh = api.summarizeCompass(genDirs, 'zh');
   const sumGenEn = api.summarizeCompass(genDirs, 'en');
@@ -3134,7 +3134,7 @@ test('59. v54 Wave 1 Field-Reliability & Scientific-Accuracy Blitz', async () =>
     lat: 69.65, lon: 18.96, cloudNow: 20, sunAlt: -18, bz: -3, speed: 450, kp: 3,
     substormJumpNt: 45, substormSource: 'FMI', lang: 'zh'
   });
-  assert.ok(fmiExp.bottleneck.detail.includes('FMI substorm'), `Expected FMI substorm in detail: ${fmiExp.bottleneck.detail}`);
+  assert.ok(fmiExp.bottleneck.detail.includes('FMI burst'), `Expected FMI burst in detail: ${fmiExp.bottleneck.detail}`);
   assert.ok(fmiExpZh.bottleneck.detail.includes('FMI 地磁爆發'), `Expected FMI 地磁爆發 in detail: ${fmiExpZh.bottleneck.detail}`);
 
   // (e) Compass SVG closed-road tag ONLY on explicit closedDirs (Akureyri S = yes, Vík S Atlantic = no)
@@ -4101,7 +4101,7 @@ test('75. Hero Dual-Track Redesign, Sky Cam Long-Exposure Note & Restrained Veri
     kp: 1.3, mltNow: 1, act: { actionType: 'wait', title: 'wait' }, en: true
   });
   assert.equal(vm20En.headline, 'Faint Glow Possible');
-  assert.equal(vm20En.eyeText, 'Faint, often grey-white');
+  assert.equal(vm20En.eyeText, 'Faint, often gray-white');
   assert.equal(vm20En.camText, 'Night mode may catch green');
   assert.ok(!`${vm20En.headline} ${vm20En.heroCue} ${vm20En.eyeText} ${vm20En.camText}`.includes('—'), 'EN Hero copy must contain zero em-dashes');
 
@@ -4116,7 +4116,7 @@ test('75. Hero Dual-Track Redesign, Sky Cam Long-Exposure Note & Restrained Veri
 
   renderSkyCamCaption(fake$, 'uit', true);
   assert.equal(noteEl.style.display, '');
-  assert.ok(noteEl.textContent.includes('multi-second exposures') && !noteEl.textContent.includes('—'), 'All-sky EN note must explain exposure with zero em-dash');
+  assert.ok(noteEl.textContent.includes('long exposures') && !noteEl.textContent.includes('—'), 'All-sky EN note must explain exposure with zero em-dash');
 
   renderSkyCamCaption(fake$, 'fmi', true);
   assert.equal(noteEl.style.display, 'none', 'Magnetometer plots must hide optical exposure note');
@@ -4383,8 +4383,8 @@ test('79. v77 Double Breakthrough: 120m Preconditioning, Pdyn-Coupled Newell 4D 
   // (e) explainAuroraScore reports 120m preconditioning label
   const expZh = api.explainAuroraScore({ ...baseParams, newell: 12000, preconditionedNewell60: 11000, lang: 'zh' });
   const expEn = api.explainAuroraScore({ ...baseParams, newell: 12000, preconditionedNewell60: 11000, lang: 'en' });
-  assert.ok(expZh.bottleneck.detail.includes('120m 磁尾蓄能'), `Expected 120m ZH label, got: ${expZh.bottleneck.detail}`);
-  assert.ok(expEn.bottleneck.detail.includes('120m preconditioning'), `Expected 120m EN label, got: ${expEn.bottleneck.detail}`);
+  assert.ok(expZh.bottleneck.detail.includes('近 2 小時蓄能'), `Expected 2h ZH label, got: ${expZh.bottleneck.detail}`);
+  assert.ok(expEn.bottleneck.detail.includes('recent solar wind buildup'), `Expected recent buildup EN label, got: ${expEn.bottleneck.detail}`);
 
   // (f) STEPS damped-tendency Kalman nowcast: dampens false NWP sudden-clearing jump at +1h/+2h while preserving incoming t+2h altostratus under CAVOK
   const ovcObs = api.parseMetarSkyCover(['OVC'], [1200], '', 'ENTC 040120Z 18008KT OVC012 M03/M05 Q1010');
@@ -4713,7 +4713,7 @@ test('83. v80 Real-World Human-Centered Scenarios: 4-Center Disagreement Honesty
     ],
     lang: 'zh'
   });
-  assert.ok(ediQuiet.lead.includes('暫無需為極光熬夜'), `Quiet 3-night mid-lat forecast should let user sleep peacefully, got: ${ediQuiet.lead}`);
+  assert.ok(ediQuiet.lead.includes('暫時不用為極光熬夜'), `Quiet 3-night mid-lat forecast should let user sleep peacefully, got: ${ediQuiet.lead}`);
 
   // (d) Midnight Sun seasonal guidance + Daytime peak-hour cue
   const midSunEn = api.synthesizeTonightAction({
@@ -4792,7 +4792,7 @@ test('84. v81 Midnight Stay-or-Sleep Advisor & Field Stability Contracts', () =>
     lang: 'en'
   });
   assert.equal(fadeZh.actionType, 'sleep');
-  assert.ok(fadeZh.title.includes('尾聲') && fadeZh.lead.includes('保暖'), `Recovery ZH must advise warming up/resting, got: ${fadeZh.title}`);
+  assert.ok(fadeZh.title.includes('尾聲') && fadeZh.lead.includes('取暖'), `Recovery ZH must advise warming up/resting, got: ${fadeZh.title}`);
   assert.ok(fadeEn.title.includes('fading') && !fadeEn.title.includes('—') && !fadeEn.lead.includes('—'),
     `Recovery EN must advise warming up with zero em-dash, got: ${fadeEn.title}`);
 
@@ -5219,7 +5219,7 @@ test('90. v87 Physics-Ceiling Field UX: Honest Sky Range, 1-Tap Local Cloudy Res
   const fairVmZh = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: scFair, kp: 2.0, act: { actionType: 'go', title: 'go' }, en: false });
   const fairVmEn = copyFmt.buildHeroViewModel({ pos: { lat: 69.65, lon: 18.96 }, sc: scFair, kp: 2.0, act: { actionType: 'go', title: 'go' }, en: true });
   assert.ok(fairVmZh.heroSub.includes('灰雲') && fairVmZh.heroSub.includes('3 秒'), `Fair ZH heroSub must warn about grey-cloud 3s test: ${fairVmZh.heroSub}`);
-  assert.ok(fairVmEn.heroSub.includes('grey cloud') && fairVmEn.heroSub.includes('3s') && !fairVmEn.heroSub.includes('—'), `Fair EN heroSub mismatch: ${fairVmEn.heroSub}`);
+  assert.ok(fairVmEn.heroSub.includes('gray cloud') && fairVmEn.heroSub.includes('3s') && !fairVmEn.heroSub.includes('—'), `Fair EN heroSub mismatch: ${fairVmEn.heroSub}`);
 
   // (d) Universal urban-glare safety net: even recovery/wait states on clear urban nights warn about city lights
   const glareObj = { level: 'strong', cityName: 'Tromsø', escapeDir: 'north', escapeDirShort: '北', stormPierces: false };
@@ -5470,7 +5470,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v108');
+  assert.equal(api.ENGINE_VERSION, 'v109');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5504,7 +5504,7 @@ test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Ali
   });
   assert.ok(nullKpDetZh.plainText.includes('Kp --') && !nullKpDetZh.plainText.includes('  '), `Null-Kp ZH scrub must say Kp -- cleanly: "${nullKpDetZh.plainText}"`);
   assert.ok(nullKpDetZh.plainText.includes('13 m/s'), `ZH scrub wind must use SI space: "${nullKpDetZh.plainText}"`);
-  assert.ok(nullKpDetEn.plainText.includes('Kp --') && nullKpDetEn.plainText.includes('13 m/s'), `EN scrub must say Kp -- and 13 m/s: "${nullKpDetEn.plainText}"`);
+  assert.ok(nullKpDetEn.plainText.includes('Kp --') && nullKpDetEn.plainText.includes('47 km/h'), `EN scrub must say Kp -- and 47 km/h: "${nullKpDetEn.plainText}"`);
 
   // (f) buildStandbyHudViewModel emits atomic statusParts for clean zero-orphan-middot wrapping
   const sbVm = copyFmt.buildStandbyHudViewModel({
@@ -5878,7 +5878,7 @@ test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Gl
     'Standby HUD header must wrap cleanly under a11y-large so city name never truncates to ellipsis');
   assert.ok(cssSrc.includes('body.a11y-large .fc-conf-btn { white-space: normal;'),
     '#fcConfBtn must allow clean wrapping under a11y-large/xlarge to prevent 24px XXL horizontal overflow');
-  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v108'"), 'sw.js CACHE_NAME must match v108');
+  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v109'"), 'sw.js CACHE_NAME must match v109');
   assert.ok(!appSrc.includes('附近實測') && !appSrc.includes('模式預估') && !appSrc.includes('遠距測站'), 'Hero #fSkySub must never glue internal weather-source tags onto outdoor temperature');
 
   // (b) Zero NWP/ENS/MHD/Hp30/AUC jargon in traveler-facing Trust Sheet stat grid, verification card & confidence copy
@@ -6013,8 +6013,8 @@ test('102. v99 Asia & Global Low-Lat Full-Stack Upgrade: 139+ METARs, MMB/ARS Ma
   const { renderTrustStatGrid } = await import('../src/i18n.js');
   const fakeJma = { innerHTML: '' };
   renderTrustStatGrid((id) => (id === 'tsStatGrid' ? fakeJma : null), { lat: 43.4622, lon: 143.7736 }, true);
-  assert.ok(fakeJma.innerHTML.includes('JMA 5 km') && fakeJma.innerHTML.includes('MMB 1m Mag'),
-    `Hokkaido Trust Sheet must show JMA 5 km and MMB 1m Mag, got ${fakeJma.innerHTML}`);
+  assert.ok(fakeJma.innerHTML.includes('Japan Met 5 km') && fakeJma.innerHTML.includes('MMB station'),
+    `Hokkaido Trust Sheet must show Japan Met 5 km and MMB station, got ${fakeJma.innerHTML}`);
 
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');

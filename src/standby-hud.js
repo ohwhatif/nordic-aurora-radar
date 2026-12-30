@@ -66,7 +66,7 @@ export function createStandbyController({
       const wlTag = state.wakeLockFailed
         ? (tl('app.renderMonitorBar_3', null, '（請保持螢幕常亮）', ' (keep screen awake)'))
         : '';
-      const txt = tl('app.renderMonitorBar_4', { thrTxt, wlTag }, `常亮監測中 · 指數 ${thrTxt} 或爆發將響鈴${wlTag}`, `Monitor active · alerts at index ${thrTxt} or surge${wlTag}`);
+      const txt = tl('app.renderMonitorBar_4', { thrTxt, wlTag }, `待機監測中 · 指數 ${thrTxt} 或爆發將響鈴${wlTag}`, `Monitor active · alerts at index ${thrTxt} or surge${wlTag}`);
       bar.innerHTML = `<span class="monitor-main"><span class="monitor-pulse"></span><span>${escapeHtml(txt)}</span></span><span class="monitor-acts"><button class="monitor-act monitor-act-hud" type="button" data-mon-act="hud">${tl('app.renderMonitorBar_5', null, '待機畫面', 'Standby')}</button><button class="monitor-act" type="button" data-mon-act="off">${tl('app.renderMonitorBar_6', null, '關閉', 'Off')}</button></span>`;
       syncBannerBudget();
       return;

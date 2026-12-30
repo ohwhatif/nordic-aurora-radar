@@ -49,12 +49,12 @@ export const TERMS = Object.freeze({
   score:         Object.freeze({ zh: '觀測指數', en: 'Score',      ja: '観測指数',   ko: '관측 지수', 'zh-Hans': '观测指数' }),
   index:         Object.freeze({ zh: '觀測指數', en: 'Index',      ja: '観測指数',   ko: '관측 지수', 'zh-Hans': '观测指数' }),
   scoreShort:    Object.freeze({ zh: '指數',     en: 'Score',      ja: '指数',       ko: '지수',      'zh-Hans': '指数' }),
-  clearSky:      Object.freeze({ zh: '晴空率',   en: 'Clear sky',  ja: '晴天率',     ko: '맑음 확률', 'zh-Hans': '晴空率' }),
+  clearSky:      Object.freeze({ zh: '晴空率',   en: 'Clear sky',  ja: '晴天率',     ko: '맑은 하늘', 'zh-Hans': '晴空率' }),
   clearShort:    Object.freeze({ zh: '晴空',     en: 'Clear',      ja: '晴天',       ko: '맑음',      'zh-Hans': '晴空' }),
   aurora:        Object.freeze({ zh: '極光活動', en: 'Aurora',     ja: 'オーロラ',   ko: '오로라',    'zh-Hans': '极光活动' }),
-  darkness:      Object.freeze({ zh: '夜空暗度', en: 'Darkness',   ja: '夜空の暗さ', ko: '어두움',    'zh-Hans': '夜空暗度' }),
-  darkShort:     Object.freeze({ zh: '暗度',     en: 'Dark',       ja: '暗さ',       ko: '어두움',    'zh-Hans': '暗度' }),
-  darkFull:      Object.freeze({ zh: '天文暗空', en: 'Astro dark', ja: '完全な暗夜', ko: '완전 암야', 'zh-Hans': '天文暗空' }),
+  darkness:      Object.freeze({ zh: '夜空暗度', en: 'Darkness',   ja: '夜空の暗さ', ko: '밤 어둠',   'zh-Hans': '夜空暗度' }),
+  darkShort:     Object.freeze({ zh: '暗度',     en: 'Dark',       ja: '暗さ',       ko: '어둠',      'zh-Hans': '暗度' }),
+  darkFull:      Object.freeze({ zh: '天文暗空', en: 'Astro dark', ja: '完全な暗夜', ko: '완전한 밤', 'zh-Hans': '天文暗空' }),
 
   // Unified 4 Score Tiers (65 / 40 / 18)
   tier: Object.freeze({
@@ -68,7 +68,7 @@ export const TERMS = Object.freeze({
   // Sky / Environment / Gate Status
   status: Object.freeze({
     tooBright:     Object.freeze({ zh: '天色過亮',   en: 'Too bright',           ja: '明るすぎ',       ko: '하늘 밝음',     'zh-Hans': '天色过亮' }),
-    twilight:      Object.freeze({ zh: '暮光',       en: 'Twilight',             ja: '薄明',           ko: '박명',          'zh-Hans': '暮光' }),
+    twilight:      Object.freeze({ zh: '暮光',       en: 'Twilight',             ja: '薄明',           ko: '여명',          'zh-Hans': '暮光' }),
     twilightFull:  Object.freeze({ zh: '暮光漸暗',   en: 'Twilight',             ja: '薄明中',         ko: '어두워지는 중', 'zh-Hans': '暮光渐暗' }),
     outOfZone:     Object.freeze({ zh: '不在極光帶', en: 'Out of zone',          ja: 'オーロラ帯外',   ko: '관측권 밖',     'zh-Hans': '不在极光带' }),
     outOfZoneLong: Object.freeze({ zh: '不在極光帶', en: 'Outside auroral zone', ja: 'オーロラ帯の外', ko: '오로라 관측권 밖', 'zh-Hans': '不在极光带' }),
@@ -77,7 +77,7 @@ export const TERMS = Object.freeze({
     lowActivity:   Object.freeze({ zh: '極光偏弱',   en: 'Low activity',         ja: '活動弱め',       ko: '활동 약함',     'zh-Hans': '极光偏弱' }),
     cloudy:        Object.freeze({ zh: '雲層過厚',   en: 'Cloudy',               ja: '厚い雲',         ko: '흐림',          'zh-Hans': '云层过厚' }),
     updating:      Object.freeze({ zh: '更新中',     en: 'Updating',             ja: '更新中',         ko: '업데이트 중',   'zh-Hans': '更新中' }),
-    noDarkSky:     Object.freeze({ zh: '無暗空',     en: 'No dark sky',          ja: '暗夜なし',       ko: '암야 없음',     'zh-Hans': '无暗空' }),
+    noDarkSky:     Object.freeze({ zh: '無暗空',     en: 'No dark sky',          ja: '暗夜なし',       ko: '어둠 없음',     'zh-Hans': '无暗空' }),
     closedWinter:  Object.freeze({ zh: '冬季封閉',   en: 'Closed in winter',     ja: '冬季閉鎖',       ko: '동계 폐쇄',     'zh-Hans': '冬季封闭' }),
     sea:           Object.freeze({ zh: '海面',       en: 'Sea',                  ja: '海上',           ko: '해상',          'zh-Hans': '海面' })
   }),
@@ -91,8 +91,8 @@ export const TERMS = Object.freeze({
 
   // Moon & Darkness Timing (kept for diagnostic details; Overview uses unified darkness/darkShort/darkFull)
   moon: Object.freeze({
-    label: Object.freeze({ zh: '夜空暗度', en: 'Darkness',  ja: '夜空の暗さ', ko: '어두움',    'zh-Hans': '夜空暗度' }),
-    down:  Object.freeze({ zh: '全暗',     en: 'Full dark', ja: '月なし',     ko: '완전 어둠', 'zh-Hans': '全暗' })
+    label: Object.freeze({ zh: '夜空暗度', en: 'Darkness',  ja: '夜空の暗さ', ko: '밤 어둠',   'zh-Hans': '夜空暗度' }),
+    down:  Object.freeze({ zh: '全暗',     en: 'Full dark', ja: '月なし',     ko: '완전한 밤', 'zh-Hans': '全暗' })
   }),
 
   // Solar Wind Early-Warning States (30-60 min L1 upstream radar)
@@ -107,14 +107,14 @@ export const TERMS = Object.freeze({
 
   // Feature & Navigation Titles
   nav: Object.freeze({
-    overview:       Object.freeze({ zh: '總覽',     en: 'Overview',           ja: '概要',       ko: '개요',        'zh-Hans': '总览' }),
+    overview:       Object.freeze({ zh: '總覽',     en: 'Overview',           ja: '概要',       ko: '요약',        'zh-Hans': '总览' }),
     findClear:      Object.freeze({ zh: '找晴空',   en: 'Find clear skies',   ja: '晴天を探す', ko: '맑은 곳 찾기', 'zh-Hans': '找晴空' }),
     findClearShort: Object.freeze({ zh: '找晴空',   en: 'Clear skies',        ja: '晴天探し',   ko: '맑은 곳',     'zh-Hans': '找晴空' }),
     nearbyClear:    Object.freeze({ zh: '周邊晴空', en: 'Clear skies nearby', ja: '周辺の晴天', ko: '주변 맑은 곳', 'zh-Hans': '周边晴空' }),
     liveMap:        Object.freeze({ zh: '觀測地圖', en: 'Sky & maps',         ja: '空と地図',   ko: '하늘·지도',   'zh-Hans': '观测地图' }),
     cloudMap:       Object.freeze({ zh: '觀測地圖', en: 'Sky & maps',         ja: '空と地図',   ko: '하늘·지도',   'zh-Hans': '观测地图' }),
     hourlyTrend:    Object.freeze({ zh: '逐時趨勢', en: 'Hourly trend',       ja: '時間別推移', ko: '시간별 추이', 'zh-Hans': '逐时趋势' }),
-    next3Nights:    Object.freeze({ zh: '未來三晚', en: 'Next 3 nights',      ja: '今後3晩',    ko: '향후 3일간',  'zh-Hans': '未来三晚' }),
+    next3Nights:    Object.freeze({ zh: '未來三晚', en: 'Next 3 nights',      ja: '今後3晩',    ko: '3일 밤 예보', 'zh-Hans': '未来三晚' }),
     range24h:       Object.freeze({ zh: '24 小時',  en: '24h',                ja: '24時間',     ko: '24시간',      'zh-Hans': '24 小时' })
   }),
 
@@ -128,7 +128,7 @@ export const TERMS = Object.freeze({
   }),
 
   // Outlook & Chart Accents
-  best:         Object.freeze({ zh: '最佳',     en: 'Best',          ja: '最良',     ko: '최적',      'zh-Hans': '最佳' }),
+  best:         Object.freeze({ zh: '最佳',     en: 'Best',          ja: 'ベスト',   ko: '최적',      'zh-Hans': '最佳' }),
   tomorrow:     Object.freeze({ zh: '明天',     en: 'Tomorrow',      ja: '明日',     ko: '내일',      'zh-Hans': '明天' }),
   peak:         Object.freeze({ zh: '約',       en: 'Peak',          ja: '見頃',     ko: '절정',      'zh-Hans': '约' }),
   confidence:   Object.freeze({ zh: '可信度',   en: 'Confidence',    ja: '信頼度',   ko: '신뢰도',    'zh-Hans': '可信度' }),

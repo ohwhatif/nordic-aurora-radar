@@ -571,7 +571,7 @@
               <button class="chip" type="button" data-zh="中國 · 哈爾濱" data-en="China · Harbin" data-lbl-zh="哈爾濱 Harbin" data-lbl-en="Harbin" data-lat="45.7567" data-lon="126.6424">哈爾濱 Harbin</button>
               <button class="chip" type="button" data-zh="中國 · 漠河" data-en="China · Mohe" data-lbl-zh="漠河 Mohe" data-lbl-en="Mohe" data-lat="52.9718" data-lon="122.5362">漠河 Mohe</button>
               <button class="chip" type="button" data-zh="中國 · 阿勒泰禾木" data-en="China · Altay / Hemu" data-lbl-zh="阿勒泰禾木 Altay" data-lbl-en="Altay / Hemu" data-lat="48.5720" data-lon="87.4410">阿勒泰禾木 Altay</button>
-              <button class="chip" type="button" data-zh="俄國 · 摩爾曼斯克" data-en="Russia · Murmansk" data-lbl-zh="摩爾曼斯克 Murmansk" data-lbl-en="Murmansk" data-lat="68.9585" data-lon="33.0827">摩爾曼斯克 Murmansk</button>
+              <button class="chip" type="button" data-zh="俄羅斯 · 摩爾曼斯克" data-en="Russia · Murmansk" data-lbl-zh="摩爾曼斯克 Murmansk" data-lbl-en="Murmansk" data-lat="68.9585" data-lon="33.0827">摩爾曼斯克 Murmansk</button>
             </div>
           </div>
           <div class="picker-grp">
@@ -690,10 +690,10 @@
         <section class="ts-sec">
           <h3 id="tsSciTitle" class="ts-h3">官方資料來源與驗證</h3>
           <div class="ts-stat-grid" id="tsStatGrid">
-            <div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°）· IGRF-14</span></div>
-            <div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · 1h 地磁預報</span></div>
-            <div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內實測融合（METAR · SMHI）</span></div>
-            <div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>北歐 Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>
+            <div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>官方天文曆 · 國際地磁模型</span></div>
+            <div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1 分鐘太陽風 · 衛星 · 1 小時地磁預報</span></div>
+            <div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內氣象站實測校正（+0–6h）</span></div>
+            <div class="ts-stat"><strong>4 氣象中心 · 51 組預報</strong><span>Yr.no 2.5 km + 全球多模型集成</span></div>
           </div>
           <div id="tsVerifCard" class="ts-verif-card" style="display:none;"></div>
           <p id="tsNoaaSyncNote" class="ts-noaa-note">太陽風約 1 分鐘更新 · Kp 與警報每 3 小時滾動更新；核對警報請看「NOAA 風暴警報」，今晚範圍請看「NOAA 極光總覽」。</p>
@@ -701,14 +701,14 @@
             <a id="pNoaa" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://www.spaceweather.gov/communities/aurora-dashboard-experimental">NOAA 極光總覽 ↗</a>
             <a id="linkNoaaAlerts" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://www.spaceweather.gov/products/alerts-watches-and-warnings">NOAA 風暴警報 ↗</a>
             <a id="linkSolarWind" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://www.spaceweather.gov/products/solar-wind">NOAA 太陽風 ↗</a>
-            <a id="linkGfz" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://kp.gfz.de/en/hp30-hp60">GFZ 30 分地磁 ↗</a>
+            <a id="linkGfz" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://kp.gfz.de/en/hp30-hp60">GFZ 30 分鐘地磁 ↗</a>
             <a id="pMet" class="tpill tpill-link" target="_blank" rel="noopener noreferrer" href="https://www.yr.no/en/forecast/daily-table/69.969,23.272">Yr.no 天氣 ↗</a>
           </div>
           <div class="ts-src-links" style="margin-top:8px;">
             <a id="tsSealLink" class="ts-seal ts-seal-link" target="_blank" rel="noopener noreferrer" href="https://github.com/ohwhatif/nordic-aurora-radar">GitHub 開源（MIT · 無 Cookie）↗</a>
             <a id="tsValReportLink" class="ts-seal ts-seal-link" target="_blank" rel="noopener noreferrer" href="verification/">每日實測驗證頁 ↗</a>
             <a id="tsFeedbackLink" class="ts-seal ts-seal-link" target="_blank" rel="noopener noreferrer" href="https://github.com/ohwhatif/nordic-aurora-radar/issues/new/choose">GitHub 現場回報 ↗</a>
-            <a id="tsEmailLink" class="ts-seal ts-seal-link" href="mailto:hello@ohwhatif.com?subject=Aurora%20Radar">免登入信箱回饋 ↗</a>
+            <a id="tsEmailLink" class="ts-seal ts-seal-link" href="mailto:hello@ohwhatif.com?subject=Aurora%20Radar">Email 回報問題 ↗</a>
             <a id="tsStudioLink" class="ts-seal ts-seal-link" target="_blank" rel="noopener noreferrer" href="https://ohwhatif.com/">更多免費工具 · OhWhatIf ↗</a>
           </div>
           <p id="tsPwaTip" class="ts-pwa-tip">離線使用：Safari 點「分享 → 加入主畫面」或 Chrome 點「安裝」，極區無訊號時仍可開啟快取。</p>
@@ -746,7 +746,7 @@
       </header>
 
       <div id="sbStatusBar" class="sb-status" role="status" aria-live="polite">
-        <span class="sb-status-main"><span class="monitor-pulse"></span><span id="sbStatusTxt">待機監測中 · 達指數 ≥40 或爆發響鈴</span></span>
+        <span class="sb-status-main"><span class="monitor-pulse"></span><span id="sbStatusTxt">監測中 · ≥40 響鈴</span></span>
         <span class="sb-status-acts">
           <button id="sbTestBtn" class="sb-test-pill" type="button">試聽提示音</button>
           <button id="sbAckBtn" class="sb-ack-btn" type="button" style="display:none;">知道了</button>
@@ -765,14 +765,14 @@
           <div id="sbSubSky" class="sb-tile-sub">分層雲量</div>
         </div>
         <div class="sb-tile">
-          <div id="sbLblBz" class="sb-tile-lbl">太陽風 Bz</div>
+          <div id="sbLblBz" class="sb-tile-lbl">太陽風</div>
           <div id="sbValBz" class="sb-tile-val">--</div>
-          <div id="sbSubBz" class="sb-tile-sub">L1 上游太陽風</div>
+          <div id="sbSubBz" class="sb-tile-sub">即時太陽風</div>
         </div>
         <div class="sb-tile">
-          <div id="sbLblMag" class="sb-tile-lbl">當地地磁 ΔB</div>
+          <div id="sbLblMag" class="sb-tile-lbl">頭頂地磁</div>
           <div id="sbValMag" class="sb-tile-val">--</div>
-          <div id="sbSubMag" class="sb-tile-sub">地面磁力儀</div>
+          <div id="sbSubMag" class="sb-tile-sub">地面感測器</div>
         </div>
       </div>
 

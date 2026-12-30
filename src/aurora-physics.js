@@ -901,7 +901,7 @@ export function classifyViewingMode({ scoreObj, geom, effMoonPct = 0, lang } = {
       tier: 'naked-eye-soft',
       text: tx(L, 'eng.visNakedSoft', null,
         '肉眼可見微綠／灰白光帶 · 手機夜拍色彩鮮明',
-        'Visible to naked eye (faint green/grey) · vivid on phone')
+        'Visible to naked eye (faint green/gray) · vivid on phone')
     };
   }
   if (scoreObj.total >= 15 || (scoreObj.auroraScore >= 45 && scoreObj.skyScore >= 20)) {

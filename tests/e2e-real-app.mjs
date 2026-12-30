@@ -1344,7 +1344,7 @@ const SCENARIOS = [
         errs.push(`Expected USGS ΔH magnetometer SVG in Fairbanks Trust Sheet Pro panel`);
       }
       const sb = r.standbyHudCheck;
-      if (!sb || !sb.opened || sb.bg !== 'rgb(0, 0, 0)' || !sb.bzTxt.includes('nT') || !sb.magLbl.includes('ΔH') || !sb.magTxt.includes('-') || !sb.sensOn || !sb.dimOn || !sb.minimized || !sb.monTxt.includes('待機畫面')) {
+      if (!sb || !sb.opened || sb.bg !== 'rgb(0, 0, 0)' || !sb.bzTxt.includes('nT') || !sb.magLbl.includes('CMO') || !sb.magTxt.includes('-') || !sb.sensOn || !sb.dimOn || !sb.minimized || !sb.monTxt.includes('待機畫面')) {
         errs.push(`Standby HUD E2E check failed: ${JSON.stringify(sb)}`);
       }
       if (!r.compassHtml.includes('抵達後 3h')) errs.push(`Expected ETA arrival-window label 抵達後 3h on long Fairbanks corridors`);
@@ -1522,8 +1522,8 @@ const SCENARIOS = [
       if (!r.roadVisible || !r.roadText.includes('北海道北之道') || !r.roadText.includes('國土交通省')) {
         errs.push(`Hokkaido Rikubetsu must show official Hokkaido MLIT/CERI road links, got visible=${r.roadVisible} "${r.roadText}"`);
       }
-      if (!r.tsStatText.includes('MMB') || !r.tsStatText.includes('JMA 5 km')) {
-        errs.push(`Hokkaido Trust Sheet must credit MMB magnetometer and JMA 5 km model, got "${r.tsStatText}"`);
+      if (!r.tsStatText.includes('MMB') || !r.tsStatText.includes('日本氣象廳 5 km')) {
+        errs.push(`Hokkaido Trust Sheet must credit MMB magnetometer and 日本氣象廳 5 km model, got "${r.tsStatText}"`);
       }
       if (!r.compassHtml.includes('網走海岸') && !r.compassHtml.includes('足寄十勝')) {
         errs.push('Hokkaido Rikubetsu must use curated Hokkaido corridors instead of generic 60 km spokes');

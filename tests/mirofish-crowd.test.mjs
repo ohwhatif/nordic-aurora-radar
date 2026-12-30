@@ -338,7 +338,7 @@ function runMiroFishGate() {
 
       // 6. Oslo mid-lat urban glare & northern horizon cue
       if (ep.id === 'oslo_urban_glare_midlat_trap' && rIdx === 1) {
-        const mentionsGlare = /光害|北方低空|避開|市區|避开|市区|街明かり|市街地|빛공해|도심|북쪽|city light|northern horizon|away from|urban/i.test(`${allCopy} ${ui.urbanGlare?.tagText || ''}`);
+        const mentionsGlare = /光害|光污染|城市灯光|北方低空|避開|市區|避开|市区|街明かり|市街地|빛공해|도심|북쪽|city light|northern horizon|away from|urban/i.test(`${allCopy} ${ui.urbanGlare?.tagText || ''}`);
         if (!mentionsGlare) {
           contraHit = true;
           trust -= 12;

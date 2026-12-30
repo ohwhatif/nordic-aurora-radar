@@ -48,7 +48,7 @@ export function createTrustSheetController({
     setText('tsLblSky', isLocalCloudy
       ? (tl('app.renderTrustSheetLive_3', null, '現場回報晴空', 'Local report'))
       : (skyEffPct !== sc.skyScore
-          ? (tl('app.renderTrustSheetLive_4', null, '晴空係數', 'Sky factor'))
+          ? (tl('app.renderTrustSheetLive_4', null, '有效晴空', 'Eff. sky'))
           : term(TERMS.clearSky, getLang())));
     setCell('tsValSky', `${skyEffPct}<span class="ts-unit">%</span>`, isLocalCloudy ? 'var(--amber)' : barColor(sc.skyScore));
     setCell('tsValAur', isBlind ? (tl('app.renderTrustSheetLive_5', null, '離線', 'Offline')) : `${sc.auroraScore}<span class="ts-unit">/100</span>`, isBlind ? 'var(--amber)' : barColor(sc.auroraScore));
@@ -78,8 +78,8 @@ export function createTrustSheetController({
         ? (tl('app.renderTrustSheetLive_9', null, '已依你回報的「現場陰天」暫將目前晴空設為 8%（30 分鐘後自動恢復）。', 'Using your local cloudy report (clear sky set to 8% for 30 min). '))
         : '';
       const diagBase = exp.bottleneck.headline || '';
-      const skyDeltaNote = (!isLocalCloudy && skyEffPct !== sc.skyScore && sc.skyScore > 0 && !/(?:晴空係數|sky factor|晴天係数|맑음 계수|晴空系数)/i.test(diagBase))
-        ? (tl('app.renderTrustSheetLive_10', { skyEffPct }, `晴空係數 ${skyEffPct}% 已計入薄雲透光。`, ` Sky factor ${skyEffPct}% reflects thin-cloud transmittance.`))
+      const skyDeltaNote = (!isLocalCloudy && skyEffPct !== sc.skyScore && sc.skyScore > 0 && !/(?:晴空係數|有效晴空|sky factor|effective clear|晴天係数|実効晴天|맑음 계수|실효 맑음|晴空系数|有效晴空)/i.test(diagBase))
+        ? (tl('app.renderTrustSheetLive_10', { skyEffPct }, `薄雲可部分透光，有效晴空約 ${skyEffPct}%。`, ` Thin clouds let some aurora through (~${skyEffPct}% effective clear).`))
         : '';
       setText('tsDiagTxt', `${localNote}${diagBase}${skyDeltaNote}`);
     }
@@ -154,7 +154,7 @@ export function createTrustSheetController({
           const hiClr = Math.max(c1, c2);
           const loClr = Math.min(c1, c2);
           const srcA = isMet ? tl('app.srcMetNo', null, '挪威官方', 'MET Norway') : tl('app.srcPrimary', null, '主模型', 'Primary');
-          const srcB = isMet ? tl('app.srcMulti', null, '多中心全球模型', 'ECMWF/UKMO/ICON') : tl('app.srcSecondary', null, '對照模型', 'Secondary');
+          const srcB = isMet ? tl('app.srcMulti', null, '多組全球模型', 'Global models') : tl('app.srcSecondary', null, '對照模型', 'Secondary');
           const camRef = hasCam ? tl('app.camRefLive', null, '即時天空實拍', 'Sky & maps live cams') : tl('app.camRefCloud', null, '動態雲量預報', 'Sky & maps cloud forecast');
           const dv = { multiN, loClr, hiClr, c1, c2, srcA, srcB, camRef };
           detailTxt = pr === 'obs-calibrated'
@@ -211,7 +211,7 @@ export function createTrustSheetController({
             ? (tl('app.renderTrustSheetLive_15', { fog }, `目前有地面霧約 ${fog}%，視野可能受限。`, ` Ground fog (~${fog}%) may limit visibility.`))
             : '';
           const metarLayerNote = (stLive?.metarFusion?.applied && stLive?.metarFusion?.discrepancyFlag)
-            ? (tl('app.renderTrustSheetLive_16', null, '分層為原始氣象模型數值，上方晴空率已以附近測站實測校正。', ' Layers show raw forecast model output; headline clear-sky % above is adjusted by nearby station obs.'))
+            ? (tl('app.renderTrustSheetLive_16', null, '分層為原始氣象模型數值，上方晴空率已以附近測站實測校正。', ' Layers show raw forecast model output; headline clear-sky % above is adjusted by nearby weather station readings.'))
             : '';
           const noteTxt = (lo !== null && lo < 25 && hi !== null && hi >= 45)
             ? (tl('app.renderTrustSheetLive_17', { fogNote, metarLayerNote }, `以薄高雲為主，極光強時仍可穿透拍攝。${fogNote}${metarLayerNote}`, `Mostly thin high cirrus; bright aurora can still shine through.${fogNote}${metarLayerNote}`))
@@ -237,8 +237,8 @@ export function createTrustSheetController({
                 : `±${Math.round(fmiMag.amp60Nt || 0)} nT/h`);
           const srcTag = fmiMag.source === 'AWUK' ? 'AuroraWatch UK' : (fmiMag.source || 'FMI');
           const magNote = isUnsigned
-            ? (tl('app.renderTrustSheetLive_22', null, '曲線向上突破琥珀線（50 nT）代表英國上空地磁擾動升溫，高緯區有機會觀測。', 'Hourly disturbance rising above the amber guide (50 nT) signals elevated UK auroral activity.'))
-            : (tl('app.renderTrustSheetLive_23', null, '曲線向下跌破琥珀線代表上空副磁暴增強，極光常在短時間內變亮。', 'Sharp negative dip below the amber guide signals an overhead auroral substorm.'));
+            ? (tl('app.renderTrustSheetLive_22', null, '曲線向上突破橘黃線（50 nT）代表英國上空地磁活動升溫，高緯區有機會觀測。', 'Hourly disturbance rising above the amber guide (50 nT) signals elevated UK auroral activity.'))
+            : (tl('app.renderTrustSheetLive_23', null, '曲線向下跌破橘黃線代表頭頂極光正爆發，短時間內常會明顯變亮。', 'Sharp dip below the amber guide signals an aurora burst overhead.'));
           blocks.push(
             `<div class="ts-pro-mag-hd"><span>${tl('app.renderTrustSheetLive_24', { srcTag, stName, v: distTxt ? ` (${distTxt})` : '', v2: distTxt ? `（${distTxt}）` : '' }, `當地地磁實測（${srcTag}）· ${stName}${distTxt ? `（${distTxt}）` : ''}`, `${srcTag} Magnetometer · ${stName}${distTxt ? ` (${distTxt})` : ''}`)}</span><strong>${escapeHtml(dropVal)}</strong></div>` +
             `<svg class="ts-pro-mag-svg" viewBox="0 0 380 96" role="img" aria-label="${tl('app.renderTrustSheetLive_25', { srcTag }, `${srcTag} 地面磁力儀波形圖`, `${srcTag} ground magnetometer chart`)}">${magSvg}</svg>` +
@@ -255,8 +255,8 @@ export function createTrustSheetController({
     const noaaStampRaw = stLive?.noaaAlert?.issueTime || stLive?.noaaScales?.updatedUtc || null;
     const noaaStampHM = noaaStampRaw ? utcTagToLocalHM(noaaStampRaw, tzLive) : '';
     setText('tsNoaaSyncNote', noaaStampHM
-      ? (tl('app.renderTrustSheetLive_26', { noaaStampHM }, `太陽風約 1 分鐘更新 · Kp 與警報每 3 小時滾動更新（最新 ${noaaStampHM} 當地時間）；核對警報請看「NOAA 風暴警報」，今晚範圍請看「NOAA 極光總覽」。`, `1m solar wind · 3h Kp & alerts (updated ${noaaStampHM} local); verify G1–G5 watches in "NOAA Storm Alerts" and tonight's oval in "NOAA Aurora Map".`))
-      : (tl('app.renderTrustSheetLive_27', null, '太陽風約 1 分鐘更新 · Kp 與警報每 3 小時滾動更新；核對警報請看「NOAA 風暴警報」，今晚範圍請看「NOAA 極光總覽」。', '1m solar wind · 3h Kp & alerts; verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".')));
+      ? (tl('app.renderTrustSheetLive_26', { noaaStampHM }, `太陽風約 1 分鐘更新 · Kp 與警報每 3 小時滾動更新（最新 ${noaaStampHM} 當地時間）；核對警報請看「NOAA 風暴警報」，今晚範圍請看「NOAA 極光總覽」。`, `1-min solar wind · 3h Kp & alerts (updated ${noaaStampHM} local); verify G1–G5 watches in "NOAA Storm Alerts" and tonight's oval in "NOAA Aurora Map".`))
+      : (tl('app.renderTrustSheetLive_27', null, '太陽風約 1 分鐘更新 · Kp 與警報每 3 小時滾動更新；核對警報請看「NOAA 風暴警報」，今晚範圍請看「NOAA 極光總覽」。', '1-min solar wind · 3h Kp & alerts; verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".')));
     const fbLink = $('tsFeedbackLink');
     const emailLink = $('tsEmailLink');
     if (fbLink || emailLink) {
@@ -322,7 +322,7 @@ export function createTrustSheetController({
           const fcRatio = (Number.isFinite(stRow.falseClearCount) && Number.isFinite(stRow.clearPredCount) && stRow.clearPredCount > 0)
             ? (tl('app.renderVerificationCard_8', { falseClearCount: stRow.falseClearCount, clearPredCount: stRow.clearPredCount }, ` · 假晴空 ${stRow.falseClearCount}/${stRow.clearPredCount}`, ` · false-clear ${stRow.falseClearCount}/${stRow.clearPredCount}`))
             : '';
-          lines.push(tl('app.renderVerificationCard_9', { name: stRow.name, samples: stRow.samples, layeredMaePct: stRow.layeredMaePct, fcRatio }, `本地測站實績（${stRow.name}，${stRow.samples} 筆）：誤差 ${stRow.layeredMaePct}%${fcRatio}`, `Local station (${stRow.name}, ${stRow.samples} checks): avg error ${stRow.layeredMaePct}%${fcRatio}`));
+          lines.push(tl('app.renderVerificationCard_9', { name: stRow.name, samples: stRow.samples, layeredMaePct: stRow.layeredMaePct, fcRatio }, `附近氣象站近期準確度（${stRow.name}，${stRow.samples} 筆）：誤差 ${stRow.layeredMaePct}%${fcRatio}`, `Local station (${stRow.name}, ${stRow.samples} checks): avg error ${stRow.layeredMaePct}%${fcRatio}`));
         }
       }
     }
@@ -334,7 +334,7 @@ export function createTrustSheetController({
     }
     if (!lines.length) { el.style.display = 'none'; return; }
     const stCount = Number.isFinite(ca.airportsTracked) ? ca.airportsTracked : 24;
-    const disc = tl('app.renderVerificationCard_13', { stCount }, `每 6 小時自動比對全球 ${stCount} 座極光帶氣象站與官方地磁觀測；僅供參考，完整科學數據見下方驗證頁。`, `Checked every 6h against ${stCount} aurora-belt weather stations & official geomagnetic records; not a naked-eye guarantee. Full report below.`);
+    const disc = tl('app.renderVerificationCard_13', { stCount }, `每 6 小時自動比對全球 ${stCount} 座極光帶氣象站與官方地磁觀測；僅供參考，完整驗證紀錄見下方頁面。`, `Checked every 6h against ${stCount} aurora-belt weather stations & official geomagnetic records; not a naked-eye guarantee. Full report below.`);
     el.innerHTML =
       `<div class="ts-verif-hd"><span>${tl('app.renderVerificationCard_14', null, '近 30 天獨立儀器自動驗證', 'Rolling 30d Instrument Verification')}</span><span class="ts-verif-date">${escapeHtml(dateStr)}</span></div>` +
       lines.map(l => `<div>${escapeHtml(l)}</div>`).join('') +

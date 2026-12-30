@@ -745,7 +745,7 @@ export const KNOWN_CITIES = [
   { zh: '中國 · 漠河', en: 'China · Mohe', lat: 52.9718, lon: 122.5362, tz: 'Asia/Shanghai' },
   { zh: '中國 · 阿勒泰禾木', en: 'China · Altay / Hemu', lat: 48.5720, lon: 87.4410, tz: 'Asia/Shanghai' },
   { zh: '中國 · 哈爾濱', en: 'China · Harbin', lat: 45.7567, lon: 126.6424, tz: 'Asia/Shanghai' },
-  { zh: '俄國 · 摩爾曼斯克', en: 'Russia · Murmansk', lat: 68.9585, lon: 33.0827, tz: 'Europe/Moscow' },
+  { zh: '俄羅斯 · 摩爾曼斯克', en: 'Russia · Murmansk', lat: 68.9585, lon: 33.0827, tz: 'Europe/Moscow' },
   { zh: '英國 · 愛丁堡', en: 'UK · Edinburgh', lat: 55.9533, lon: -3.1883, tz: 'Europe/London' }
 ];
 

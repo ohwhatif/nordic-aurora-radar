@@ -250,7 +250,8 @@ export function formatHourScrubDetail({
         ? tx(L, 'fmt.feelsTemp', { temp: fmtTempFn(wcInt) }, `體感 ${fmtTempFn(wcInt)}`, `Feels ${fmtTempFn(wcInt)}`)
         : fmtTempFn(tInt))
     : '';
-  const windPart = windMs >= 10 ? tx(L, 'fmt.windMs', { wind: windMs }, `風速 ${windMs} m/s`, `Wind ${windMs} m/s`) : '';
+  const windKmh = Math.round(windMs * 3.6);
+  const windPart = windMs >= 10 ? tx(L, 'fmt.windMs', { wind: windMs, kmh: windKmh }, `風速 ${windMs} m/s`, `Wind ${windKmh} km/h`) : '';
   const metaParts = [clearPart, darkPart, moonPart, tempPart, windPart, kpBadge].filter(Boolean);
   const rightMeta = metaParts.map(p => `<span class="meta-item nowrap">${p}</span>`).join('');
   const effCol = (noaaBlind && !isGated) ? 'var(--amber)' : scCol;
@@ -362,9 +363,12 @@ export function resolveStormEvent({
 }
 
 function gScaleName(lvl, L) {
-  const zhMap = { 1: '輕度', 2: '中度', 3: '強烈', 4: '嚴重', 5: '極端' };
-  const enMap = { 1: 'Minor', 2: 'Moderate', 3: 'Strong', 4: 'Severe', 5: 'Extreme' };
-  return tx(L, `fmt.gScale${lvl}`, null, zhMap[lvl] || '', enMap[lvl] || 'Geomagnetic');
+  if (lvl === 1) return tx(L, 'fmt.gScale1', null, '輕度', 'Minor');
+  if (lvl === 2) return tx(L, 'fmt.gScale2', null, '中度', 'Moderate');
+  if (lvl === 3) return tx(L, 'fmt.gScale3', null, '強烈', 'Strong');
+  if (lvl === 4) return tx(L, 'fmt.gScale4', null, '嚴重', 'Severe');
+  if (lvl === 5) return tx(L, 'fmt.gScale5', null, '極端', 'Extreme');
+  return L === 'en' ? 'Geomagnetic' : '';
 }
 
 /**
@@ -442,17 +446,17 @@ export function formatStormAlertDetail({
       body = shockPendingKp
         ? tx(L, 'fmt.stormShockPendingBody', { localNote, cloudNote },
             `已測得太陽風衝擊，但目前地磁反應仍偏弱（通常滯後 15–45 分鐘，若後續太陽風條件未配合則不一定爆發）。${localNote}${cloudNote}`,
-            `A solar wind shock was detected, though geomagnetic activity is still low (response often lags 15 to 45 min, and bursts only build if incoming wind turns favourable). ${localNote}${cloudNote}`)
+            `A solar wind shock was detected, though geomagnetic activity is still low (response often lags 15 to 45 min, and bursts only build if incoming wind turns favorable). ${localNote}${cloudNote}`)
         : tx(L, 'fmt.stormShockBody', { localNote, cloudNote },
             `太陽風暴衝擊可能在 30–60 分鐘內引發爆發。${localNote}${cloudNote}`,
-            `A CME shock can trigger sudden bursts within 30–60 min. ${localNote}${cloudNote}`);
+            `A solar storm shock can trigger sudden bursts within 30–60 min. ${localNote}${cloudNote}`);
     } else {
       title = isWarn
         ? tx(L, 'fmt.stormWatchTitle', { lvl, gName }, `NOAA G${lvl} ${gName}地磁暴預警`, `NOAA G${lvl} (${gName}) Storm Watch`)
         : tx(L, 'fmt.stormActiveTitle', { lvl, gName }, `NOAA G${lvl} ${gName}地磁暴進行中`, `NOAA G${lvl} (${gName}) Storm Active`);
       body = isWarn
         ? tx(L, 'fmt.stormWatchAlertBody', { stormKp, localNote, cloudNote },
-            `屬預先警報（尚未抵達），預估強度約 Kp ${stormKp}。${localNote}${cloudNote}`,
+            `這是提前預警（還沒抵達），預估強度約 Kp ${stormKp}。${localNote}${cloudNote}`,
             `Advance watch (not yet active), up to Kp ${stormKp}. ${localNote}${cloudNote}`)
         : tx(L, 'fmt.stormActiveAlertBody', { stormKp, localNote, cloudNote },
             `目前進行中，強度約達 Kp ${stormKp}。${localNote}${cloudNote}`,
@@ -471,7 +475,7 @@ export function formatStormAlertDetail({
           `目前進行中，最高可達 G${lvl}（Kp ${stormKp}）。${localNote}${cloudNote}可搭配 24 小時預報看晴空時段。`,
           `Active now up to G${lvl} (Kp ${stormKp}). ${localNote}${cloudNote} Check the 24h chart for clear dark hours.`)
       : tx(L, 'fmt.stormWatchScaleBody', { lvl, stormKp, localNote, cloudNote },
-          `屬預先警報（尚未抵達），預估最高達 G${lvl}（Kp ${stormKp}）。${localNote}${cloudNote}可搭配未來三晚與逐時預報看晴空時段。`,
+          `這是提前預警（還沒抵達），預估最高達 G${lvl}（Kp ${stormKp}）。${localNote}${cloudNote}可搭配未來三晚與逐時預報看晴空時段。`,
           `Advance watch (not yet active), forecast up to G${lvl} (Kp ${stormKp}). ${localNote}${cloudNote} Check the 3-night and hourly forecast for clear dark hours.`);
   }
 
@@ -532,7 +536,7 @@ export function buildHeroViewModel({
   const displayNeedKp = (sc.isTooBright && nightNeedKp !== null) ? nightNeedKp : sc.neededKp;
   const showNeedKp = sc.outOfZone === 'need-storm' || (Number.isFinite(displayNeedKp) && displayNeedKp >= 2.5 && (sc.auroraScore ?? 0) < 55);
   const aurSubHtml = sc.outOfZone === 'low-lat'
-    ? `<span class="nowrap">${tx(L, 'fmt.magLatShort', { mag: sc.magLat }, `地磁 ${sc.magLat}°`, `Mag ${sc.magLat}°`)}</span>`
+    ? `<span class="nowrap">${tx(L, 'fmt.magLatShort', { mag: sc.magLat }, `地磁 ${sc.magLat}°`, `Mag lat ${sc.magLat}°`)}</span>`
     : (noaaBlind
         ? `<span class="nowrap">${tx(L, 'fmt.noaaOfflineShort', null, 'NOAA 離線', 'NOAA offline')}</span>`
         : (showNeedKp
@@ -551,7 +555,8 @@ export function buildHeroViewModel({
       geom,
       lookSouth,
       isOverhead,
-      dirWord: tDirWord(lookSouth, L, 'long')
+      dirWord: tDirWord(lookSouth, L, 'long'),
+      dirAdj: tDirWord(lookSouth, L, L === 'en' ? 'adj' : 'long')
     };
   };
 
@@ -653,11 +658,11 @@ export function buildHeroViewModel({
     camText = tx(L, 'fmt.camStrong', null, '短曝 1–2 秒即清晰', 'Crisp in 1–2s exposure');
     camTone = 'prime';
   } else if (total >= 40) {
-    headline = tx(L, 'fmt.hlGood', null, '肉眼有機會見光帶', 'Naked-Eye Arc Likely');
+    headline = tx(L, 'fmt.hlGood', null, '肉眼有機會見極光', 'Likely Visible to Eye');
     pillTone = 'good';
-    eyeText = tx(L, 'fmt.eyeGood', null, '可見淡綠至翠綠弧', 'Soft to clear green arc');
+    eyeText = tx(L, 'fmt.eyeGood', null, '可見淡綠到明顯綠光', 'Soft to clear green glow');
     eyeTone = 'good';
-    camText = tx(L, 'fmt.camGood', null, '長曝色彩層次清晰', 'Clear colour & structure');
+    camText = tx(L, 'fmt.camGood', null, '長曝色彩層次清晰', 'Clear color & structure');
     camTone = 'prime';
   } else if (total >= 18) {
     pillTone = 'amber';
@@ -669,7 +674,7 @@ export function buildHeroViewModel({
       camTone = 'good';
     } else {
       headline = tx(L, 'fmt.hlFaintGlow', null, '有機會拍到微光', 'Faint Glow Possible');
-      eyeText = tx(L, 'fmt.eyeFaintGlow', null, '偏淡，多似灰白霧', 'Faint, often grey-white');
+      eyeText = tx(L, 'fmt.eyeFaintGlow', null, '偏淡，多似灰白霧', 'Faint, often gray-white');
       eyeTone = 'amber';
       camText = tx(L, 'fmt.camFaintGlow', null, '長曝有機會顯綠', 'Night mode may catch green');
       camTone = 'good';
@@ -707,9 +712,9 @@ export function buildHeroViewModel({
         headline = tx(L, 'fmt.hlLowLatRed', null, '低空紅極光 · 建議長曝試拍', 'Low-Horizon Red Glow (Camera)');
         eyeText = tx(L, 'fmt.eyeLowLatRed', null, '肉眼難見，僅極淡紅暈', 'Too faint for naked eye');
         eyeTone = 'muted';
-        camText = tx(L, 'fmt.camLowLatRed', { dir: vd.dirWord },
+        camText = tx(L, 'fmt.camLowLatRed', { dir: vd.dirAdj },
           `${vd.dirWord}低空，長曝試拍紅光`,
-          `Try 5–10s ${vd.dirWord} horizon`);
+          `Try 5–10s ${vd.dirAdj} horizon`);
         camTone = 'amber';
       } else {
         headline = tx(L, 'fmt.hlQuiet', null, '極光活動偏弱', 'Quiet Geomagnetic Activity');
@@ -752,10 +757,10 @@ export function buildHeroViewModel({
         : (isOverhead
             ? tx(L, 'fmt.cueGoStrongGlareOverhead', { dir: dirWord },
                 `現在適合出門，避開市區光害，朝頭頂與${dirWord}觀察`,
-                `Go out now · move away from city lights, look ${dirWord}`)
+                `Go out now · step away from city lights, look overhead and ${dirWord}`)
             : tx(L, 'fmt.cueGoStrongLow', { dir: dirWord },
                 `現在適合出門，避開市區光害，朝${dirWord}低空觀察`,
-                `Go out now · move away from city lights, look ${dirWord}`));
+                `Go out now · step away from city lights, look ${dirWord}`));
     } else if (total >= 40) {
       heroCue = (isOverhead && !inStrongGlare)
         ? tx(L, 'fmt.cueGoGoodOverhead', { dir: dirWord },
@@ -763,8 +768,8 @@ export function buildHeroViewModel({
             `Good time to head out · watch overhead and ${dirWord}`)
         : (isOverhead
             ? tx(L, 'fmt.cueGoGoodGlareOverhead', { dir: dirWord },
-                `適合出門，避開光害，留意${dirWord}`,
-                `Good time to head out · look ${dirWord} away from city lights`)
+                `適合出門，避開光害，留意頭頂與${dirWord}`,
+                `Good time to head out · step away from city lights, watch overhead and ${dirWord}`)
             : tx(L, 'fmt.cueGoGoodLow', { dir: dirWord },
                 `適合出門，避開光害，留意${dirWord}低空`,
                 `Good time to head out · look ${dirWord} away from city lights`));
@@ -848,21 +853,21 @@ export function buildHeroViewModel({
             `今晚機率偏低，${nextLbl}機會較佳`,
             `Low chance tonight · ${nextLbl} looks better`)
         : tx(L, 'fmt.cueSleepLow', null,
-            '目前機會不高，先休息晚點再看',
-            'Low chance right now · check back later');
+            '先休息養足體力，晚點或明晚再看',
+            'Save your energy · check back later');
     }
   }
 
   if (lowLatRedActive && act.actionType !== 'drive') {
-    const { dirWord } = resolveViewDir();
-    heroCue = tx(L, 'fmt.cueLowLatRed', { dir: dirWord },
+    const { dirWord, dirAdj } = resolveViewDir();
+    heroCue = tx(L, 'fmt.cueLowLatRed', { dir: dirAdj },
       `避開市區光害，朝${dirWord}低空長曝 5–10 秒試拍暗紅極光`,
-      `Avoid city lights · try 5–10s camera exposure low on the ${dirWord} horizon`);
+      `Avoid city lights · try 5–10s exposure low on the ${dirAdj} horizon`);
   }
 
   // Universal urban-glare safety net across all 5 locales: never let a clear-sky strong-glare session slip through unwarned
   if (inStrongGlare && !sc.isTooBright && !sc.outOfZone && skyScore >= 55 && total >= 18) {
-    if (!/光害|路燈|路灯|glare|city light|streetlamp|暗處|暗处|dark spot|街灯|明かり|光공해|가로등|불빛|빛 공해/i.test(`${heroCue} ${heroSub}`)) {
+    if (!/光害|光污染|城市灯光|路燈|路灯|glare|city light|streetlamp|暗處|暗处|dark spot|街灯|明かり|빛공해|가로등|불빛|빛 공해/i.test(`${heroCue} ${heroSub}`)) {
       heroCue = heroCue
         ? tx(L, 'fmt.cueAvoidGlareAppend', { base: heroCue }, `${heroCue} · 避開市區光害`, `${heroCue} · step away from city lights`)
         : tx(L, 'fmt.cueAvoidGlareOnly', null, '請避開市區光害', 'Step away from city lights');
@@ -878,7 +883,7 @@ export function buildHeroViewModel({
     } else if (total >= 18 && total < 40 && skyScore >= 45) {
       heroSub = tx(L, 'fmt.subFaintGreyCloud', null,
         '微弱極光肉眼常像不會動的灰雲，先用手機拍 3 秒確認',
-        'Often looks like a faint grey cloud to the eye · test with a 3s phone photo');
+        'Often looks like a faint gray cloud to the eye · test with a 3s phone photo');
     }
   }
 
@@ -1029,7 +1034,7 @@ export function buildStandbyHudViewModel({
   const skyTone = isLocalCloudy ? 'amber' : (skyPct === null ? 'muted' : (skyPct >= 65 ? 'prime' : (skyPct >= 35 ? 'amber' : 'muted')));
   const skyParts = [];
   if (isLocalCloudy) {
-    skyParts.push(tx(L, 'fmt.sbYourReport30m', null, '手動回報 · 30 分', 'Your report · 30m'));
+    skyParts.push(tx(L, 'fmt.sbYourReport30m', null, '手動回報 · 30 分鐘', 'Your report · 30m'));
   } else {
     if (tempStr) skyParts.push(tempStr);
     if (sc?.isTooBright) {
@@ -1040,7 +1045,7 @@ export function buildStandbyHudViewModel({
   }
   const skySub = skyParts.join(' · ') || tx(L, 'fmt.sbCloudCover', null, '分層雲量', 'Cloud cover');
 
-  // Tile 3: Solar Wind Bz + Speed + Earth-arrival ETA
+  // Tile 3: Solar Wind Bz + Speed + Earth-arrival ETA (plain status first, exact nT kept in val)
   const liveBz = Number.isFinite(bal?.cleanLatestBz) ? bal.cleanLatestBz : (Number.isFinite(bz) ? bz : null);
   const spdInt = Number.isFinite(speed) && speed > 0 ? Math.round(speed) : null;
   const etaMin = Number.isFinite(bal?.etaMin) ? Math.round(bal.etaMin) : null;
@@ -1048,18 +1053,18 @@ export function buildStandbyHudViewModel({
   const bzTone = liveBz === null ? 'muted'
     : (liveBz <= -5 ? 'prime' : (liveBz <= -2 ? 'amber' : 'muted'));
   const bzDir = liveBz === null ? ''
-    : (liveBz <= -5 ? tx(L, 'fmt.sbBzStrongSouth', null, '強南向', 'Strong south')
-      : (liveBz <= -2 ? tx(L, 'fmt.sbBzSouth', null, '南向有利', 'Southward')
-        : tx(L, 'fmt.sbBzNorth', null, '北向偏靜', 'Northward')));
+    : (liveBz <= -5 ? tx(L, 'fmt.sbBzStrongSouth', null, '有利增強', 'Favorable')
+      : (liveBz <= -2 ? tx(L, 'fmt.sbBzSouth', null, '略有利', 'Helpful')
+        : tx(L, 'fmt.sbBzNorth', null, '偏平靜', 'Quiet')));
   const bzMeta = [
     bzDir,
     spdInt !== null ? `${spdInt} km/s` : '',
-    (etaMin !== null && liveBz !== null && liveBz <= -2) ? tx(L, 'fmt.sbEtaMin', { min: etaMin }, `約 ${etaMin} 分`, `~${etaMin}m`) : ''
+    (etaMin !== null && liveBz !== null && liveBz <= -2) ? tx(L, 'fmt.sbEtaMin', { min: etaMin }, `約 ${etaMin} 分鐘`, `~${etaMin}m`) : ''
   ].filter(Boolean);
-  const bzSub = bzMeta.join(' · ') || (isBlind ? tx(L, 'fmt.noaaOfflineShort', null, 'NOAA 離線', 'NOAA offline') : tx(L, 'fmt.sbL1Wind', null, 'L1 上游太陽風', 'L1 upstream wind'));
+  const bzSub = bzMeta.join(' · ') || (isBlind ? tx(L, 'fmt.noaaOfflineShort', null, 'NOAA 離線', 'NOAA offline') : tx(L, 'fmt.sbL1Wind', null, '即時太陽風', 'Live solar wind'));
 
   // Tile 4: Local Ground Magnetometer ΔB (FMI / USGS / AWUK) OR graceful Kp / GOES fallback
-  let magLbl = tx(L, 'fmt.sbLocalMag', null, '當地地磁 ΔB', 'Local Mag ΔB');
+  let magLbl = tx(L, 'fmt.sbLocalMag', null, '頭頂地磁', 'Overhead mag');
   let magVal = '--';
   let magTone = 'muted';
   let magSub = '';
@@ -1067,17 +1072,17 @@ export function buildStandbyHudViewModel({
     const isUnsigned = Boolean(fmiMag.unsigned);
     const comp = isUnsigned ? '|ΔB|' : (fmiMag.source === 'USGS' ? 'ΔH' : 'ΔBx');
     const srcLbl = fmiMag.source === 'AWUK' ? 'UK' : (fmiMag.code || fmiMag.source || 'MAG');
-    magLbl = tx(L, 'fmt.sbMagComp', { comp, src: srcLbl }, `當地地磁 ${comp}`, `Mag ${comp} (${srcLbl})`);
+    magLbl = tx(L, 'fmt.sbMagComp', { comp, src: srcLbl }, `頭頂地磁 (${srcLbl})`, `Overhead (${srcLbl})`);
     magVal = isUnsigned
       ? `${Math.round(fmiMag.bayDropNt)} nT`
       : (fmiMag.bayDropNt >= 15 ? `-${Math.round(fmiMag.bayDropNt)} nT` : `±${Math.round(fmiMag.amp60Nt || 0)} nT`);
     magTone = fmiMag.active ? 'prime' : (fmiMag.level && fmiMag.level !== 'quiet' ? 'amber' : 'muted');
     const stName = fmiMag.stationName || srcLbl;
     const distPart = Number.isFinite(fmiMag.distKm) ? `${Math.round(fmiMag.distKm)} km` : '';
-    const agePart = Number.isFinite(fmiMag.ageMin) ? tx(L, 'fmt.sbMinAgo', { min: fmiMag.ageMin }, `${fmiMag.ageMin} 分前`, `${fmiMag.ageMin}m ago`) : '';
+    const agePart = Number.isFinite(fmiMag.ageMin) ? tx(L, 'fmt.sbMinAgo', { min: fmiMag.ageMin }, `${fmiMag.ageMin} 分鐘前`, `${fmiMag.ageMin}m ago`) : '';
     magSub = [stName, distPart, agePart].filter(Boolean).join(' · ');
   } else {
-    magLbl = tx(L, 'fmt.sbGeomagKp', null, '地磁活動 Kp', 'Geomagnetic Kp');
+    magLbl = tx(L, 'fmt.sbGeomagKp', null, '地磁活動 Kp', 'Activity Kp');
     const hasKp = !isBlind && kp != null && Number.isFinite(Number(kp));
     magVal = hasKp ? `Kp ${Number(kp).toFixed(1)}` : '--';
     const kpNum = hasKp ? Number(kp) : 0;
@@ -1085,24 +1090,24 @@ export function buildStandbyHudViewModel({
     magSub = isBlind
       ? tx(L, 'fmt.noaaOfflineShort', null, 'NOAA 離線', 'NOAA offline')
       : (goesSub?.active
-          ? tx(L, 'fmt.sbGoesSubstorm', { nt: Math.round(goesSub.jumpNt || 0) }, `GOES 副磁暴 +${Math.round(goesSub.jumpNt || 0)} nT`, `GOES substorm +${Math.round(goesSub.jumpNt || 0)} nT`)
-          : tx(L, 'fmt.sbGoesQuiet', null, 'GOES 衛星磁場平靜', 'GOES magnetic field quiet'));
+          ? tx(L, 'fmt.sbGoesSubstorm', { nt: Math.round(goesSub.jumpNt || 0) }, `衛星偵測爆發 +${Math.round(goesSub.jumpNt || 0)} nT`, `Satellite surge +${Math.round(goesSub.jumpNt || 0)} nT`)
+          : tx(L, 'fmt.sbGoesQuiet', null, '高空磁場平靜', 'Magnetic field quiet'));
   }
 
-  // Status banner text + atomic parts (prevents orphan leading "·" when wrapping on 390px screens)
+  // Status banner text + atomic parts (3 short segments for crisp single-line 375px OLED layout)
   const threshMap = {
-    sensitive: tx(L, 'fmt.sbThrSens', null, '指數 ≥20 或爆發', 'index ≥20 or surge'),
-    standard:  tx(L, 'fmt.sbThrStd', null, '指數 ≥40 或爆發', 'index ≥40 or surge'),
-    strong:    tx(L, 'fmt.sbThrStrong', null, '指數 ≥65 或強爆發', 'index ≥65 or strong burst')
+    sensitive: tx(L, 'fmt.sbThrSens', null, '≥20 或爆發', '≥20 or surge'),
+    standard:  tx(L, 'fmt.sbThrStd', null, '≥40 或爆發', '≥40 or surge'),
+    strong:    tx(L, 'fmt.sbThrStrong', null, '≥65 或強爆發', '≥65 or burst')
   };
   const wakeTag = wakeLockFailed
     ? tx(L, 'fmt.sbKeepAwake', null, '請保持螢幕常亮', 'Keep screen awake')
-    : tx(L, 'fmt.sbScreenAwake', null, '螢幕常亮中', 'Screen awake');
+    : tx(L, 'fmt.sbScreenAwake', null, '常亮中', 'Awake');
   const statusParts = activeAlert
     ? [activeAlert.time, activeAlert.msg].filter(Boolean)
     : [
-        tx(L, 'fmt.sbActive', null, '待機監測中', 'Standby active'),
-        tx(L, 'fmt.sbChimesAt', { thr: threshMap[sens] }, `達${threshMap[sens]}響鈴`, `chimes at ${threshMap[sens]}`),
+        tx(L, 'fmt.sbActive', null, '監測中', 'Monitoring'),
+        tx(L, 'fmt.sbChimesAt', { thr: threshMap[sens] }, `${threshMap[sens]}響鈴`, `chimes ${threshMap[sens]}`),
         wakeTag
       ];
   const statusLine = statusParts.join(' · ');

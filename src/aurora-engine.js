@@ -9,7 +9,7 @@
  *   4. verdict-copy.js          — Score explanations, 24h/3-night summaries & compass decisions
  */
 
-export const ENGINE_VERSION = 'v108';
+export const ENGINE_VERSION = 'v109';
 
 export {
   TERMS, term, SUPPORTED_LOCALES, LOCALE_META, normalizeLang, resolveLang

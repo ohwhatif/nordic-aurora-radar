@@ -49,8 +49,8 @@ export const SKY_CAMS = {
     isMag: true,
     url: 'https://cdn.fmi.fi/weather-observations/products/magnetic-disturbance-observations/map-latest-en.png',
     page: 'https://en.ilmatieteenlaitos.fi/auroras-and-space-weather',
-    capZh: '資料來源：芬蘭氣象局 FMI 北歐地面磁力儀即時擾動圖（橘、紅點＝當地正發生副磁暴）',
-    capEn: 'Source: Finnish Meteorological Institute (FMI) Live Nordic Ground Magnetometer Map'
+    capZh: '資料來源：芬蘭氣象局 FMI 北歐地面磁力儀即時擾動圖（橘、紅點＝當地極光正爆發）',
+    capEn: 'Source: Finnish Meteorological Institute (FMI) Nordic Magnetometer Map (orange/red dots = active aurora overhead)'
   },
   uaf: {
     region: 'na',
@@ -73,8 +73,8 @@ export const SKY_CAMS = {
     lat: 64.84, lon: -147.72, tz: 'America/Anchorage',
     url: 'https://services.swpc.noaa.gov/images/geospace/geospace_3_hour.png',
     page: 'https://www.spaceweather.gov/products/geospace-geomagnetic-activity-plot',
-    capZh: '資料來源：NOAA SWPC Geospace 3 小時即時地磁擾動圖（每分鐘更新）',
-    capEn: 'Source: NOAA SWPC Geospace 3-Hour Live Geomagnetic Activity Plot (~1 min live)'
+    capZh: '資料來源：NOAA 3 小時即時地磁擾動圖（每分鐘更新）',
+    capEn: 'Source: NOAA 3-Hour Live Geomagnetic Activity Map (~1 min updates)'
   },
   is_hel: {
     region: 'iceland', isRoadCam: true,
@@ -129,8 +129,8 @@ export const SKY_CAMS = {
     lat: 64.18, lon: -21.70, tz: 'Atlantic/Reykjavik',
     url: 'https://flux.phys.uit.no/Last24/Last24_lrv1a.gif',
     page: 'https://flux.phys.uit.no/geomag.html',
-    capZh: '資料來源：冰島大學 / UiT Leirvogur（LRV）地面磁力儀近 24 小時即時波形（向下驟降＝冰島頭頂副磁暴）',
-    capEn: 'Source: University of Iceland / UiT Leirvogur (LRV) Live 24h Ground Magnetometer (sharp H drop = overhead substorm)'
+    capZh: '資料來源：冰島大學 / UiT Leirvogur（LRV）地面磁力儀近 24 小時即時波形（向下驟降＝冰島頭頂極光正爆發）',
+    capEn: 'Source: University of Iceland / UiT Leirvogur (LRV) 24h Magnetometer (sharp dip = aurora flaring overhead)'
   }
 };
 
@@ -169,7 +169,7 @@ export const STATIC_TEXT_MAP = {
   sbMinBtnTxt: ['收合', 'Hide'],
   sbLblIndex: pair(TERMS.index),
   sbLblSky: pair(TERMS.clearSky),
-  sbLblBz: ['太陽風 Bz', 'Solar wind Bz'],
+  sbLblBz: ['太陽風', 'Solar wind'],
   sbDualEyeLbl: ['肉眼', 'Eye'],
   sbDualCamLbl: ['夜拍', 'Camera'],
   sbSensSensitive: ['微光 ≥20', 'Faint ≥20'],
@@ -235,14 +235,14 @@ export const STATIC_TEXT_MAP = {
   camBtnIsMag: ['冰島地磁圖', 'Iceland magnetic plot'],
   camBtnUaf: ['Fairbanks', 'Fairbanks'],
   camBtnAmax: ['Yellowknife', 'Yellowknife'],
-  camBtnNaMag: ['北美地磁圖', 'Geospace magnetic'],
+  camBtnNaMag: ['北美地磁圖', 'North America magnetic'],
   camBrightBtn: ['日間已調暗 · 點此看原亮度', 'Dimmed in daylight · tap for full'],
   h2Windy: ['動態雲量預報（Windy）', 'Cloud forecast (Windy)'],
   subWindy: ['點左下角 ▶ 可看未來幾小時雲層移動', 'Press ▶ bottom-left to animate cloud movement'],
   subOv: ['未來 30 分鐘極光帶範圍（綠／黃色區）', '30-min aurora oval forecast (green/yellow zone)'],
   windyLayerClouds: ['綜合雲量', 'All clouds'],
   windyLayerLow: ['低層厚雲', 'Low clouds'],
-  windyLayerSat: ['衛星雲圖', 'Satellite IR'],
+  windyLayerSat: ['衛星雲圖', 'Satellite clouds'],
   skyCamLoaderTxt: ['讀取實拍影像中…', 'Loading live sky cam…'],
   windyLoaderTxt: ['讀取 Windy 雲層圖中…', 'Loading Windy cloud map…'],
   ovLoaderTxt: ['讀取 NOAA 極光範圍圖中…', 'Loading NOAA aurora forecast…'],
@@ -254,7 +254,7 @@ export const STATIC_TEXT_MAP = {
   tsLblAur: ['極光活動', 'Aurora'],
   tsLblDark: ['夜空暗度', 'Darkness'],
   tsLblOut: ['觀測指數', 'Score'],
-  tsProSummary: ['進階觀測資料（分層雲量 · 即時地磁）', 'Pro telemetry (cloud layers · magnetometer)'],
+  tsProSummary: ['進階觀測資料（分層雲量 · 即時地磁）', 'Detailed sky & magnetic data (clouds · sensors)'],
   tsTierTitle: ['觀測指數分級（0–99，越高越好）', 'Score tiers (0–99, higher is better)'],
   tsT1: ['極佳（肉眼清楚可見）', 'Excellent (bright to naked eye)'],
   tsT2: ['適合觀測（肉眼可見、手機更亮）', 'Good (visible · brighter on camera)'],
@@ -264,15 +264,15 @@ export const STATIC_TEXT_MAP = {
   pNoaa: ['NOAA 極光總覽 ↗', 'NOAA Aurora Map ↗'],
   linkNoaaAlerts: ['NOAA 風暴警報 ↗', 'NOAA Storm Alerts ↗'],
   linkSolarWind: ['NOAA 太陽風 ↗', 'NOAA Solar Wind ↗'],
-  linkGfz: ['GFZ 30 分地磁 ↗', 'GFZ 30m Geomag ↗'],
+  linkGfz: ['GFZ 30 分鐘地磁 ↗', 'GFZ 30-min Magnetic ↗'],
   tsNoaaSyncNote: [
     '太陽風約 1 分鐘更新 · Kp 與警報每 3 小時滾動更新；核對警報請看「NOAA 風暴警報」，今晚範圍請看「NOAA 極光總覽」。',
-    '1m solar wind · 3h Kp & alerts; verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".'
+    '1-min solar wind · 3h Kp & alerts; verify G1–G5 watches in "NOAA Storm Alerts" and tonight\'s oval in "NOAA Aurora Map".'
   ],
   tsSealLink: ['GitHub 開源（MIT · 無 Cookie）↗', 'Open source (MIT · cookieless) ↗'],
   tsValReportLink: ['每日實測驗證頁 ↗', 'Live verification ↗'],
   tsFeedbackLink: ['GitHub 現場回報 ↗', 'GitHub field report ↗'],
-  tsEmailLink: ['免登入信箱回饋 ↗', 'Email hello@ohwhatif.com ↗'],
+  tsEmailLink: ['Email 回報問題 ↗', 'Email feedback ↗'],
   tsStudioLink: ['更多免費工具 · OhWhatIf ↗', 'More free tools · OhWhatIf ↗'],
   tsPwaTip: [
     '離線使用：Safari 點「分享 → 加入主畫面」或 Chrome 點「安裝」，極區無訊號時仍可開啟快取。',
@@ -349,12 +349,12 @@ export function renderSkyCamCaption($, key, langOrEn) {
       note.style.display = '';
       note.textContent = tx(L, 'i18n.roadCamNote', null,
         '公路鏡頭相距數十公里，局部雲況僅供參考',
-        'Road camera sits miles away; local clouds may differ.');
+        'Road camera is tens of km away; local clouds may differ.');
     } else {
       note.style.display = '';
       note.textContent = tx(L, 'i18n.skyCamNote', null,
         '長曝光畫面較肉眼亮；距數十公里外雲況可能不同',
-        'Note: multi-second exposures look brighter than naked eye; clouds miles away can differ.');
+        'Note: long exposures look brighter than naked eye; clouds tens of km away can differ.');
     }
   }
 }
@@ -373,48 +373,48 @@ export function renderTrustStatGrid($, pos, langOrEn) {
   const interMag = (!inFmiMag && !usgsMag && !inAwuk) ? findNearestIntermagnetStation(lat, lon) : null;
 
   const stat1 = tx(L, 'i18n.statAstro', null,
-    '<div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>JPL 日月曆（月 ≤0.74°）· IGRF-14</span></div>',
-    '<div class="ts-stat"><strong>Sun 0.006° · Mag 0.24°</strong><span>JPL DE441 (Moon ≤0.74°) · IGRF-14</span></div>');
+    '<div class="ts-stat"><strong>太陽 0.006° · 地磁 0.24°</strong><span>官方天文曆 · 國際地磁模型</span></div>',
+    '<div class="ts-stat"><strong>Sun 0.006° · Mag 0.24°</strong><span>NASA sky position · global magnetic model</span></div>');
 
   const stat2 = inFmiMag
     ? tx(L, 'i18n.statMagFmi', null,
-        '<div class="ts-stat"><strong>NOAA + 北歐 FMI 地磁網</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · 當地磁力儀</span></div>',
-        '<div class="ts-stat"><strong>NOAA + FMI Ground Mag</strong><span>L1 Wind · GOES · 1h Geomag · Nordic Bx</span></div>')
+        '<div class="ts-stat"><strong>NOAA + 北歐 FMI 地磁網</strong><span>1 分鐘太陽風 · 衛星 · 當地地磁測站</span></div>',
+        '<div class="ts-stat"><strong>NOAA + Nordic Sensors</strong><span>1-min solar wind · satellites · FMI sensors</span></div>')
     : (usgsMag
         ? tx(L, 'i18n.statMagUsgs', { code: usgsMag.code },
-            `<div class="ts-stat"><strong>NOAA + 美國 USGS 地磁</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · ${usgsMag.code} 實測</span></div>`,
-            `<div class="ts-stat"><strong>NOAA + USGS Ground Mag</strong><span>L1 Wind · GOES · 1h Geomag · ${usgsMag.code} 1m H</span></div>`)
+            `<div class="ts-stat"><strong>NOAA + 美國 USGS 地磁</strong><span>1 分鐘太陽風 · 衛星 · ${usgsMag.code} 地磁測站</span></div>`,
+            `<div class="ts-stat"><strong>NOAA + USGS Sensors</strong><span>1-min solar wind · satellites · ${usgsMag.code} station</span></div>`)
         : (inAwuk
             ? tx(L, 'i18n.statMagAwuk', null,
-                '<div class="ts-stat"><strong>NOAA + 英國 AuroraWatch</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · 英國地磁實測</span></div>',
-                '<div class="ts-stat"><strong>NOAA + AuroraWatch UK</strong><span>L1 Wind · GOES · 1h Geomag · UK Ground Mag</span></div>')
+                '<div class="ts-stat"><strong>NOAA + 英國 AuroraWatch</strong><span>1 分鐘太陽風 · 衛星 · 英國地磁實測</span></div>',
+                '<div class="ts-stat"><strong>NOAA + AuroraWatch UK</strong><span>1-min solar wind · satellites · UK sensors</span></div>')
             : (interMag
                 ? tx(L, 'i18n.statMagInter', { code: interMag.code },
-                    `<div class="ts-stat"><strong>NOAA + INTERMAGNET 地磁</strong><span>1m 太陽風 · GOES · 1h 地磁預報 · ${interMag.code} 觀測站</span></div>`,
-                    `<div class="ts-stat"><strong>NOAA + INTERMAGNET</strong><span>L1 Wind · GOES · 1h Geomag · ${interMag.code} 1m Mag</span></div>`)
+                    `<div class="ts-stat"><strong>NOAA + 全球地磁觀測網</strong><span>1 分鐘太陽風 · 衛星 · ${interMag.code} 觀測站</span></div>`,
+                    `<div class="ts-stat"><strong>NOAA + Global Sensors</strong><span>1-min solar wind · satellites · ${interMag.code} station</span></div>`)
                 : tx(L, 'i18n.statMagNoaa', null,
-                    '<div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1m 太陽風 · GOES · OVATION · 1h 地磁預報</span></div>',
-                    '<div class="ts-stat"><strong>15 NOAA Space Feeds</strong><span>1m L1 Wind · GOES · OVATION · 1h Geomag</span></div>'))));
+                    '<div class="ts-stat"><strong>15 項 NOAA 太空天氣</strong><span>1 分鐘太陽風 · 衛星 · 極光帶預報</span></div>',
+                    '<div class="ts-stat"><strong>15 NOAA Space Feeds</strong><span>1-min solar wind · satellites · aurora oval</span></div>'))));
 
   const stat3 = inNordic
     ? tx(L, 'i18n.statObsNordic', null,
-        '<div class="ts-stat"><strong>北歐三國地面雲量實測</strong><span>METAR · SMHI · FMI 6h 校正（+0–6h）</span></div>',
-        '<div class="ts-stat"><strong>Tri-Nation Sky Sensors</strong><span>METAR · SMHI · FMI ≤55 km (+0–6h)</span></div>')
+        '<div class="ts-stat"><strong>北歐三國地面雲量實測</strong><span>官方地面氣象站 ≤55 km 校正（+0–6h）</span></div>',
+        '<div class="ts-stat"><strong>Nordic Sky Sensors</strong><span>Live local weather stations ≤55 km (+0–6h)</span></div>')
     : tx(L, 'i18n.statObsGlobal', null,
-        '<div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內 METAR 6h 偏差融合（+0–6h）</span></div>',
-        '<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live METAR 6h bias ≤55 km (+0–6h)</span></div>');
+        '<div class="ts-stat"><strong>當地氣象站即時校正</strong><span>55 km 內氣象站實測校正（+0–6h）</span></div>',
+        '<div class="ts-stat"><strong>Local Sky Stations</strong><span>Live weather stations ≤55 km (+0–6h)</span></div>');
 
   const stat4 = inNordic
     ? tx(L, 'i18n.statModelNordic', null,
-        '<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON</span></div>',
-        '<div class="ts-stat"><strong>4 Global Weather Models</strong><span>Yr.no 2.5 km · ECMWF · UKMO · ICON (51 runs)</span></div>')
+        '<div class="ts-stat"><strong>4 氣象中心 · 51 組預報</strong><span>Yr.no 2.5 km + 全球多模型集成</span></div>',
+        '<div class="ts-stat"><strong>4 Global Weather Models</strong><span>Yr.no 2.5 km + global ensemble (51 runs)</span></div>')
     : (inJapan
         ? tx(L, 'i18n.statModelJapan', null,
-            '<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>JMA 5 km · ECMWF · UKMO · ICON</span></div>',
-            '<div class="ts-stat"><strong>4 Global Weather Models</strong><span>JMA 5 km · ECMWF · UKMO · ICON (51 runs)</span></div>')
+            '<div class="ts-stat"><strong>4 氣象中心 · 51 組預報</strong><span>日本氣象廳 5 km + 全球多模型集成</span></div>',
+            '<div class="ts-stat"><strong>4 Global Weather Models</strong><span>Japan Met 5 km + global ensemble (51 runs)</span></div>')
         : tx(L, 'i18n.statModelGlobal', null,
-            '<div class="ts-stat"><strong>4 氣象中心 · 51 組預報成員</strong><span>ECMWF · UKMO · ICON · 51 組動態加權</span></div>',
-            '<div class="ts-stat"><strong>4 Global Weather Models</strong><span>ECMWF · UKMO · ICON · 51-run blend</span></div>'));
+            '<div class="ts-stat"><strong>4 氣象中心 · 51 組預報</strong><span>多組全球氣象模型動態加權</span></div>',
+            '<div class="ts-stat"><strong>4 Global Weather Models</strong><span>Multi-model global ensemble (51 runs)</span></div>'));
 
   tsG.innerHTML = stat1 + stat2 + stat3 + stat4;
 }
