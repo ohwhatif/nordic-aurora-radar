@@ -792,20 +792,23 @@ export function buildOutlookSkyIcon(opts) {
  * (Quiet -> Building -> Burst likely) with zero space-physics jargon on the main surface.
  */
 export function buildSolarWindMeterHtml(opts) {
-  const { bz = null, speed = null, energy = null, en = false, lang = null } = (opts && typeof opts === 'object') ? opts : {};
+  const { bz = null, speed = null, energy = null, burstActive = false, en = false, lang = null } = (opts && typeof opts === 'object') ? opts : {};
   const L = resolveLang(lang ?? (en ? 'en' : 'zh'), 'zh');
   const hasE = energy !== null && Number.isFinite(Number(energy));
   const hasBz = bz !== null && Number.isFinite(Number(bz));
-  if (!hasE && !hasBz) return '';
+  if (!hasE && !hasBz && !burstActive) return '';
   const spdVal = Number.isFinite(Number(speed)) ? Number(speed) : 420;
-  const rawE = hasE ? clampNum(energy, 0, 100, 4) : bzToEnergy(Number(bz), spdVal); // 0..100 normalized incoming aurora coupling
-  const posPct = Math.max(5, Math.min(95, Math.round(rawE)));
-  const isStrong = rawE >= 62;
-  const isBuild = rawE >= 25;
+  const rawE = hasE ? clampNum(energy, 0, 100, 4) : (hasBz ? bzToEnergy(Number(bz), spdVal) : 0);
+  const effE = burstActive ? Math.max(rawE, 88) : rawE;
+  const posPct = Math.max(5, Math.min(95, Math.round(effE)));
+  const isStrong = burstActive || effE >= 62;
+  const isBuild = !isStrong && effE >= 25;
   const dotCol = isStrong ? 'var(--green)' : (isBuild ? 'var(--amber)' : 'var(--muted)');
   const l1 = tx(L, 'chart.swQuiet', null, '平靜', 'Quiet');
   const l2 = tx(L, 'chart.swBuilding', null, '增強', 'Building');
-  const l3 = tx(L, 'chart.swBurst', null, '可能爆發', 'Burst likely');
+  const l3 = burstActive
+    ? tx(L, 'chart.swBurstNow', null, '爆發中', 'Active now')
+    : tx(L, 'chart.swBurst', null, '可能爆發', 'Burst likely');
   const aria = tx(L, 'chart.swAria', { pct: posPct }, `極光爆發訊號強度 ${posPct}%`, `Aurora burst signal ${posPct}%`);
   return `
     <div class="sw-meter-track" role="img" aria-label="${escSvg(aria)}">
@@ -814,8 +817,8 @@ export function buildSolarWindMeterHtml(opts) {
       <div class="sw-meter-dot" style="left:${posPct}%;background:${dotCol};"></div>
     </div>
     <div class="sw-meter-axis">
-      <span class="${!isBuild ? 'sw-axis-on' : ''}">${escSvg(l1)}</span>
-      <span class="${isBuild && !isStrong ? 'sw-axis-on' : ''}">${escSvg(l2)}</span>
+      <span class="${!isBuild && !isStrong ? 'sw-axis-on' : ''}">${escSvg(l1)}</span>
+      <span class="${isBuild ? 'sw-axis-on' : ''}">${escSvg(l2)}</span>
       <span class="${isStrong ? 'sw-axis-on' : ''}">${escSvg(l3)}</span>
     </div>`;
 }

@@ -1189,8 +1189,8 @@ const SCENARIOS = [
     verify(r) {
       const errs = [];
       if (!r.bzBadge.includes('頭頂爆發中')) errs.push(`Expected live overhead substorm badge 頭頂爆發中, got "${r.bzBadge}"`);
-      if (!r.energyBanner.includes('Kilpisjärvi') || !r.energyBanner.includes('nT')) {
-        errs.push(`Expected Kilpisjärvi magnetometer substorm summary, got "${r.energyBanner}"`);
+      if (!r.energyBanner.includes('Kilpisjärvi') || !r.energyBanner.includes('爆發') || /\bnT\b/.test(r.energyBanner)) {
+        errs.push(`Expected plain Kilpisjärvi overhead burst summary (zero nT jargon), got "${r.energyBanner}"`);
       }
       if (!r.tsConfRow.includes('FMI KIL -165 nT')) errs.push(`Expected FMI KIL -165 nT in Trust Sheet telemetry, got "${r.tsConfRow}"`);
       if (!r.tsConfRow.includes('FMI 87% clr')) errs.push(`Expected FMI 87% clr in Trust Sheet telemetry, got "${r.tsConfRow}"`);
@@ -1370,8 +1370,8 @@ const SCENARIOS = [
       if (!r.tsProHtml.includes('ts-pro-mag-svg') || !r.tsProHtml.includes('|ΔB|')) {
         errs.push(`Expected AuroraWatch UK unsigned |ΔB| magnetometer SVG in Trust Sheet Pro panel`);
       }
-      if (!r.energyBanner.includes('UK ground magnetometer')) {
-        errs.push(`Expected UK ground magnetometer burst banner, got "${r.energyBanner}"`);
+      if (!r.energyBanner.includes('Nearby ground sensor') || /\bnT\b/.test(r.energyBanner)) {
+        errs.push(`Expected plain UK ground sensor burst banner (zero nT jargon), got "${r.energyBanner}"`);
       }
       if (r.issues.length) errs.push(...r.issues);
       return errs;

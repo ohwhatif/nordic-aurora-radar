@@ -1623,7 +1623,7 @@ function renderNoaaSection({ magSeries, chartSeries, speed, kp = null, effKp = n
 
   const bzBadge = $('bzBadge');
   if (bzBadge) {
-    const leadTag = tl('app.renderNoaaSection_1', { etaMin }, `約 ${etaMin} 分後`, `~${etaMin}m`);
+    const leadTag = tl('app.renderNoaaSection_1', { etaMin }, `約 ${etaMin} 分鐘後`, `~${etaMin}m`);
     if (groundBurst) {
       bzBadge.innerHTML = `${tl('app.renderNoaaSection_2', null, '即時', 'Now')} · <strong style="color:var(--green);">${tl('app.renderNoaaSection_3', null, '頭頂爆發中', 'Substorm active')}</strong>`;
       bzBadge.className = 'sw-badge sw-good';
@@ -1652,10 +1652,10 @@ function renderNoaaSection({ magSeries, chartSeries, speed, kp = null, effKp = n
     eb.className = 'sw-summary' + (isBurst || isBrighten ? ' sw-sum-good' : ((isBuilding || groundRecovery) ? ' sw-sum-warn' : ''));
     if (groundBurst) {
       eb.textContent = fmiMag?.unsigned
-        ? (tl('app.renderNoaaSection_6', { stationName: fmiMag.stationName, bayDropNt: fmiMag.bayDropNt }, `英國地磁站（${fmiMag.stationName}）測得地磁擾動 ${fmiMag.bayDropNt} nT，極光活動正明顯轉強。`, `UK ground magnetometer (${fmiMag.stationName}) recorded ${fmiMag.bayDropNt} nT disturbance · geomagnetic activity elevated now.`))
-        : (tl('app.renderNoaaSection_7', { stationName: fmiMag.stationName, bayDropNt: fmiMag.bayDropNt }, `當地地磁站（${fmiMag.stationName}）測得頭頂磁場驟降 ${fmiMag.bayDropNt} nT，極光正處於爆發期。`, `Local magnetometer (${fmiMag.stationName}) recorded a ${fmiMag.bayDropNt} nT overhead drop, substorm active now.`));
+        ? (tl('app.renderNoaaSection_6', { stationName: fmiMag.stationName }, `附近測站（${fmiMag.stationName}）偵測到上空極光正在升溫，建議抬頭留意天空。`, `Nearby ground sensor (${fmiMag.stationName}) detects rising aurora activity; check the sky now.`))
+        : (tl('app.renderNoaaSection_7', { stationName: fmiMag.stationName }, `附近測站（${fmiMag.stationName}）偵測到頭頂極光正在爆發，現在抬頭最有機會看到舞動。`, `Nearby ground sensor (${fmiMag.stationName}) detects an aurora burst overhead; look up now for bright movement.`));
     } else if (goesSub?.active) {
-      eb.textContent = tl('app.renderNoaaSection_8', null, '衛星偵測到磁尾能量釋放，極光可能短時間內突然變亮。', 'Sudden magnetic energy release detected; aurora may brighten quickly.');
+      eb.textContent = tl('app.renderNoaaSection_8', null, '衛星偵測到極光能量突然釋放，短時間內可能明顯變亮。', 'Satellites detect a sudden energy burst; aurora may brighten quickly.');
     } else if (coupledShock) {
       eb.textContent = tl('app.renderNoaaSection_9', { etaMin }, `偵測到強太陽風波動，約 ${etaMin} 分鐘後極光可能明顯增強。`, `Strong solar wind shock arriving; aurora may burst in ~${etaMin} min.`);
     } else if (isBrighten) {
@@ -1663,7 +1663,7 @@ function renderNoaaSection({ magSeries, chartSeries, speed, kp = null, effKp = n
     } else if (isBuilding) {
       eb.textContent = tl('app.renderNoaaSection_11', { etaMin }, `極光能量正在累積，未來 ${etaMin} 分鐘內有機會轉強。`, `Solar wind energy is building; aurora may strengthen within ~${etaMin} min.`);
     } else if (groundRecovery) {
-      eb.textContent = tl('app.renderNoaaSection_12', { stationName: fmiMag.stationName, amp60Nt: fmiMag.amp60Nt }, `當地地磁剛有擾動（${fmiMag.stationName}），高空仍可能有餘韻極光。`, `Recent magnetic activity (${fmiMag.stationName}, ${fmiMag.amp60Nt} nT/h); faint recovery glow may persist.`);
+      eb.textContent = tl('app.renderNoaaSection_12', { stationName: fmiMag.stationName }, `附近測站（${fmiMag.stationName}）剛有極光活動，高空仍可能有餘韻微光。`, `Recent aurora activity near ${fmiMag.stationName}; faint glow may still linger.`);
     } else if (liveBz !== null) {
       eb.textContent = tl('app.renderNoaaSection_13', { etaMin }, `未來約 ${etaMin} 分鐘暫無極光爆發訊號，目前維持平靜。`, `No burst signal from upstream satellites for the next ~${etaMin} min.`);
     } else {
@@ -1672,7 +1672,7 @@ function renderNoaaSection({ magSeries, chartSeries, speed, kp = null, effKp = n
   }
   const swMeter = $('swMeter');
   if (swMeter) {
-    const meterHtml = buildSolarWindMeterHtml({ bz: liveBz, speed, energy: latestEnergy, en, lang: getLang() });
+    const meterHtml = buildSolarWindMeterHtml({ bz: liveBz, speed, energy: latestEnergy, burstActive: Boolean(groundBurst || goesSub?.active), en, lang: getLang() });
     swMeter.innerHTML = meterHtml;
     swMeter.style.display = meterHtml ? '' : 'none';
   }

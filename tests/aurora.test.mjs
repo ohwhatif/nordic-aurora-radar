@@ -2257,9 +2257,12 @@ test('50. Bilingual copy, localization & single-metric chart clarity lint gate (
   assert.ok(skyIcoSvg.includes('<svg') && aurIcoSvg.includes('<svg') && odIcoSvg.includes('<svg'), 'All visual micro-icons must render valid SVGs');
   const swMeterOpen = api.buildSolarWindMeterHtml({ bz: -6.8, speed: 540, en: false });
   const swMeterBuild = api.buildSolarWindMeterHtml({ bz: -2.0, speed: 500, energy: 34, en: false });
+  const swMeterBurst = api.buildSolarWindMeterHtml({ bz: 1.0, speed: 380, energy: 28, burstActive: true, en: false });
   const swMeterNull = api.buildSolarWindMeterHtml({ bz: null, speed: null, en: false });
   assert.ok(swMeterOpen.includes('sw-meter-dot') && swMeterOpen.includes('可能爆發'), 'Early-warning signal bar must render human-readable burst signal meter');
   assert.ok(swMeterBuild.includes('var(--amber)') && swMeterBuild.includes('sw-axis-on">增強'), 'Early-warning meter must match curve/badge unified building threshold (>=25)');
+  assert.ok(swMeterBurst.includes('var(--green)') && swMeterBurst.includes('sw-axis-on">爆發中') && !swMeterBurst.includes('sw-axis-on">增強'),
+    'Active overhead ground/GOES burst must lift meter into green 爆發中 zone (never contradict with yellow 增強)');
   assert.equal(swMeterNull, '', 'Early-warning signal bar must hide cleanly when Bz is unavailable');
 
   // 12. v35 interactive 2h satellite curve scrubbing (#bzChart + #bzDetail)
@@ -5470,7 +5473,7 @@ test('94. v91 Natural Auroral-Oval Storm Copy (Never "Kp 0" or "估最高", Clea
 
 test('95. v92 Quality Polish: ENGINE_VERSION, padLatinInZh, Expanded TW City Aliases, Natural Explanations & Null-Kp Scrub Hygiene', () => {
   // (a) ENGINE_VERSION exported cleanly
-  assert.equal(api.ENGINE_VERSION, 'v109');
+  assert.equal(api.ENGINE_VERSION, 'v110');
 
   // (b) padLatinInZh inserts ASCII space ONLY at CJK<->Latin boundaries, never between CJK<->CJK
   assert.equal(api.padLatinInZh('接近', 'Tromsø', '市中心'), '接近 Tromsø 市中心');
@@ -5878,7 +5881,7 @@ test('101. v98 Multi-Device Button/Layout Hardening, Zero Traveler UI Jargon, Gl
     'Standby HUD header must wrap cleanly under a11y-large so city name never truncates to ellipsis');
   assert.ok(cssSrc.includes('body.a11y-large .fc-conf-btn { white-space: normal;'),
     '#fcConfBtn must allow clean wrapping under a11y-large/xlarge to prevent 24px XXL horizontal overflow');
-  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v109'"), 'sw.js CACHE_NAME must match v109');
+  assert.ok(swSrc.includes("CACHE_NAME = 'aurora-radar-shell-v110'"), 'sw.js CACHE_NAME must match v110');
   assert.ok(!appSrc.includes('附近實測') && !appSrc.includes('模式預估') && !appSrc.includes('遠距測站'), 'Hero #fSkySub must never glue internal weather-source tags onto outdoor temperature');
 
   // (b) Zero NWP/ENS/MHD/Hp30/AUC jargon in traveler-facing Trust Sheet stat grid, verification card & confidence copy

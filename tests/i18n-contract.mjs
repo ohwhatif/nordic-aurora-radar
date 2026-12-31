@@ -238,10 +238,11 @@ const JARGON_RE = /\b(?:OI|BMA|MEPS|NWP|AUC|Hp30|C0)\b|卡爾曼|卡尔曼|カ�
 // Batchim-sensitive Korean particles attached directly after dynamic city/place/name placeholders
 const KO_BATCHIM_RE = /\{(?:city|pos|label|escCity|stName|wName|dir|name)\}(?:은|는|이|가|을|를|과|와)(?=[\s.,!?·:)\]'"]|$)/;
 
-// Locale-specific naturalness & factual regression guards (v109)
+// Locale-specific naturalness & factual regression guards (v109-v110)
 const JA_BUG_RE = /月齢[^日]*%|ますため|なり中|雲況|光帯|試撮影|晴れかつ|曇りかつ|確認してみて(?![くだ])|見えるかも/;
 const KO_BUG_RE = /관측 지도|빛공해 등짐|맑음 확률|북 쪽|북쪽 쪽|약 \{[^}]+\}쯤|자차/;
 const EN_BUG_RE = /\b(?:colour|grey|favourable)\b|miles away/i;
+const HOME_BURST_JARGON_RE = /磁場驟降|磁场骤降|overhead drop|\{bayDropNt\}\s*nT|\{amp60Nt\}\s*nT/i;
 
 const failures = [];
 const counts = {};
@@ -426,6 +427,10 @@ function checkJargon(L, label, str) {
   i18n05Count++;
   const jm = JARGON_RE.exec(plain);
   if (jm) fail('I18N-05', `${L}.${label} leaked jargon "${jm[0]}": "${plain.slice(0, 80)}"`);
+  if (label.startsWith('msg.app.renderNoaaSection_')) {
+    const bm = HOME_BURST_JARGON_RE.exec(plain);
+    if (bm) fail('I18N-05', `${L}.${label} leaked home burst nT/drop jargon "${bm[0]}": "${plain.slice(0, 80)}"`);
+  }
 }
 for (const L of PACK_LOCALES) {
   const pack = LOCALE_PACKS[L];
